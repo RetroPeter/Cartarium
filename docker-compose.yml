@@ -1,0 +1,24 @@
+# Cartarium Server – für Synology Container Manager (Projekt) oder docker compose.
+# Vor dem ersten Start: Ordner "data" neben dieser Datei anlegen (z. B. in der File Station).
+
+services:
+  cartarium:
+    image: ghcr.io/retropeter/cartarium:latest
+    container_name: cartarium
+    restart: unless-stopped
+    # Benutzer-ID und Gruppen-ID deines NAS-Benutzers (siehe Anleitung in der README).
+    user: "1026:100"
+    ports:
+      - "8420:8420"
+    volumes:
+      - ./data:/data
+      # Bücherordner der NAS; im Server als Bibliothekspfad "/books" eintragen.
+      - /volume1/ebooks:/books
+    environment:
+      - TZ=Europe/Berlin
+    # Härtung: Dateisystem nur lesbar, keine Sonderrechte.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

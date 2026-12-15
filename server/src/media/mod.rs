@@ -1,0 +1,151 @@
+pub mod audio;
+pub mod comic;
+pub mod epub;
+
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Ebook,
+    Comic,
+    Audiobook,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Ebook => "ebook",
+            Kind::Comic => "comic",
+            Kind::Audiobook => "audiobook",
+        }
+    }
+}
+
+/// Was sich aus einer Datei an Angaben lesen lässt. Alles ist optional.
+#[derive(Debug, Default)]
+pub struct Meta {
+    pub title: Option<String>,
+    pub authors: Vec<String>,
+    pub narrators: Vec<String>,
+    pub description: Option<String>,
+    pub language: Option<String>,
+    pub published: Option<String>,
+    pub isbn: Option<String>,
+    pub series: Option<String>,
+    pub series_index: Option<f64>,
+    pub cover: Option<Vec<u8>>,
+    pub page_count: Option<i64>,
+    /// Gesamtdauer und Dauer je Datei (nur Hörbücher)
+    pub duration_ms: Option<i64>,
+    pub file_durations: Vec<Option<i64>>,
+}
+
+/// Ordnet eine Datei anhand der Endung ein. `None` = kein unterstütztes Format.
+pub fn classify(path: &Path) -> Option<(Kind, &'static str)> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "epub" => (Kind::Ebook, "epub"),
+        "pdf" => (Kind::Ebook, "pdf"),
+        "cbz" => (Kind::Comic, "cbz"),
+        "cbr" => (Kind::Comic, "cbr"),
+        "cb7" => (Kind::Comic, "cb7"),
+        "m4b" => (Kind::Audiobook, "m4b"),
+        "m4a" => (Kind::Audiobook, "m4a"),
+        "mp3" => (Kind::Audiobook, "mp3"),
+        "opus" => (Kind::Audiobook, "opus"),
+        _ => return None,
+    })
+}
+
+/// Liest die Angaben. Fehler in der Datei führen nur zu weniger Angaben, nie zum Abbruch.
+pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
+    let first = &files[0];
+    let result = match (kind, format) {
+        (Kind::Ebook, "epub") => epub::read(first),
+        (Kind::Comic, "cbz") => comic::read_cbz(first),
+        (Kind::Audiobook, _) => audio::read(files),
+        // shortcut: PDF, CBR und CB7 liefern vorerst nur den Dateinamen; Cover folgt mit PDFium/RAR/7z-Unterstützung.
+        _ => Ok(Meta::default()),
+    };
+    let mut meta = result.unwrap_or_else(|e| {
+        tracing::warn!("Konnte {} nicht lesen: {e}", first.display());
+        Meta::default()
+    });
+    if meta.title.as_deref().is_none_or(|t| t.trim().is_empty()) {
+        let source = if files.len() > 1 {
+            first.parent().unwrap_or(first)
+        } else {
+            first.as_path()
+        };
+        meta.title = Some(fallback_title(source));
+    }
+    meta
+}
+
+fn fallback_title(path: &Path) -> String {
+    let stem = if path.is_dir() {
+        path.file_name()
+    } else {
+        path.file_stem()
+    };
+    stem.map(|s| s.to_string_lossy().replace('_', " ").trim().to_string())
+        .unwrap_or_default()
+}
+
+/// Höchstgröße eines einzelnen Eintrags in einem Archiv (Schutz vor Zip-Bomben).
+const MAX_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
+
+pub fn read_limited(entry: impl std::io::Read) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    entry.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut buf)?;
+    if buf.len() as u64 > MAX_ENTRY_BYTES {
+        return Err(std::io::Error::other("Eintrag zu groß"));
+    }
+    Ok(buf)
+}
+
+pub type ReadResult = Result<Meta, Box<dyn std::error::Error>>;
+
+pub fn is_image_name(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    [".jpg", ".jpeg", ".png", ".webp", ".gif"]
+        .iter()
+        .any(|e| n.ends_with(e))
+}
+
+/// Natürliche Sortierung: "2.mp3" vor "10.mp3".
+pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    fn key(s: &str) -> Vec<(u8, u64, String)> {
+        let mut out = Vec::new();
+        let mut chars = s.chars().peekable();
+        while let Some(&c) = chars.peek() {
+            let digit = c.is_ascii_digit();
+            let mut part = String::new();
+            while let Some(&c) = chars.peek() {
+                if c.is_ascii_digit() != digit {
+                    break;
+                }
+                part.push(c);
+                chars.next();
+            }
+            out.push(if digit {
+                (0, part.parse().unwrap_or(u64::MAX), String::new())
+            } else {
+                (1, 0, part.to_lowercase())
+            });
+        }
+        out
+    }
+    key(a).cmp(&key(b))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn natural_order() {
+        let mut v = vec!["Kapitel 10.mp3", "Kapitel 2.mp3", "kapitel 1.mp3"];
+        v.sort_by(|a, b| super::natural_cmp(a, b));
+        assert_eq!(v, ["kapitel 1.mp3", "Kapitel 2.mp3", "Kapitel 10.mp3"]);
+    }
+}
