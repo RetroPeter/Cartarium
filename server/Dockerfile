@@ -1,7 +1,14 @@
 # Baut den Cartarium Server samt Weboberfläche und packt beides in ein minimales Image ohne Shell.
 # Kontext ist das Wurzelverzeichnis des Repos: docker build -f server/Dockerfile .
 
-FROM ghcr.io/cirruslabs/flutter:stable AS web
+# Flutter fest auf die Version, mit der die App entwickelt wird (pubspec.lock passt dazu)
+FROM debian:bookworm-slim AS web
+ARG FLUTTER_VERSION=3.50.3
+RUN apt-get update && apt-get install -y --no-install-recommends git curl unzip xz-utils ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git /flutter
+ENV PATH="/flutter/bin:$PATH"
+RUN flutter --disable-analytics && flutter config --no-cli-animations && flutter precache --web
 WORKDIR /app
 COPY app/pubspec.yaml app/pubspec.lock ./
 RUN flutter pub get
