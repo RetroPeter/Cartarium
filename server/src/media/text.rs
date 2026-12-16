@@ -54,7 +54,8 @@ fn tag(s: &str, out: &mut String) -> usize {
 
 /// Verarbeitet eine Entität wie `&amp;` oder `&#8211;` am Anfang von `s`.
 fn entity(s: &str, out: &mut String) -> usize {
-    let Some(end) = s[..s.len().min(12)].find(';') else {
+    // Byteweise suchen: `;` ist ASCII, der Fund liegt also immer auf einer Zeichengrenze.
+    let Some(end) = s.bytes().take(12).position(|b| b == b';') else {
         out.push('&');
         return 1;
     };
@@ -104,6 +105,13 @@ fn tidy(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::plain;
+
+    #[test]
+    fn ampersand_before_umlauts_does_not_panic() {
+        assert_eq!(plain("Kraft & Straßenfußball"), "Kraft & Straßenfußball");
+        assert_eq!(plain("&Straßenfuß;"), "&Straßenfuß;");
+        assert_eq!(plain("Grüße &amp; mehr"), "Grüße & mehr");
+    }
 
     #[test]
     fn html_becomes_text_with_paragraphs() {
