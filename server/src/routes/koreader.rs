@@ -1,5 +1,5 @@
 //! Fortschrittsabgleich für KOReader (Protokoll „kosync“). In KOReader als
-//! eigenen Sync-Server `http://<server>:8420/koreader` eintragen, Anmeldung mit
+//! eigenen Sync-Server `http://<server>:6060/koreader` eintragen, Anmeldung mit
 //! Benutzername und Gerätepasswort.
 
 use crate::auth::CurrentUser;

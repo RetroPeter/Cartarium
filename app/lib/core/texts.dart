@@ -1,0 +1,41 @@
+import 'package:flutter/widgets.dart';
+
+import '../l10n/app_localizations.dart';
+import 'api.dart';
+
+extension Texts on BuildContext {
+  L get l => L.of(this);
+}
+
+/// Übersetzt einen Fehler des Servers in einen Satz für die Oberfläche.
+String errorText(BuildContext context, Object error) {
+  final l = context.l;
+  if (error is! ApiException) return l.errorGeneric('app');
+  return switch (error.code) {
+    'network' => l.errorNetwork,
+    'invalid_credentials' => l.err_invalid_credentials,
+    'too_many_attempts' => l.err_too_many_attempts,
+    'unauthorized' => l.err_unauthorized,
+    'forbidden' => l.err_forbidden,
+    'already_exists' => l.err_already_exists,
+    'already_set_up' => l.err_already_set_up,
+    'password_too_short' => l.err_password_too_short,
+    'password_too_long' => l.err_password_too_long,
+    'wrong_password' => l.err_wrong_password,
+    'invalid_username' => l.err_invalid_username,
+    'path_not_found' => l.err_path_not_found,
+    'paths_required' => l.err_paths_required,
+    'name_required' => l.err_name_required,
+    'cannot_delete_self' => l.err_cannot_delete_self,
+    'cannot_demote_self' => l.err_cannot_demote_self,
+    'provider_unavailable' => l.err_provider_unavailable,
+    'write_failed' => l.err_write_failed,
+    'unsupported_file' || 'unsupported_format' => l.err_unsupported_file,
+    'email_not_configured' => l.err_email_not_configured,
+    'oidc_failed' ||
+    'oidc_state_invalid' ||
+    'invalid_code' => l.err_oidc_failed,
+    'book_not_found' => l.err_book_not_found,
+    final code => l.errorGeneric(code),
+  };
+}

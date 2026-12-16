@@ -9,7 +9,7 @@ use crate::scan;
 use crate::state::AppState;
 use axum::Json;
 use axum::body::Body;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -75,7 +75,7 @@ pub async fn list(
                         .sum(),
                     title: meta.title,
                     authors: meta.authors,
-                    series: meta.series,
+                    series: meta.series.into_iter().next().map(|s| s.name),
                 }
             })
             .collect()
@@ -171,6 +171,66 @@ pub struct UploadQuery {
 }
 
 /// Lädt eine Datei in den Eingangsordner. Der Inhalt wird gestreamt, nicht im Speicher gehalten.
+/// Schreibt den Inhalt einer Anfrage gestreamt in eine Datei, höchstens [`MAX_UPLOAD_BYTES`].
+async fn receive(body: Body, path: &std::path::Path) -> std::io::Result<()> {
+    let mut file = tokio::fs::File::create(path).await?;
+    let mut written: u64 = 0;
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(std::io::Error::other)?;
+        written += chunk.len() as u64;
+        if written > MAX_UPLOAD_BYTES {
+            return Err(std::io::Error::other("zu groß"));
+        }
+        file.write_all(&chunk).await?;
+    }
+    file.sync_all().await
+}
+
+/// Neue Fassung eines Buchs hochladen (z. B. Web-Serial mit neuen Kapiteln).
+/// Die Datei wird ersetzt, das Buch bleibt dasselbe: Fortschritt, Regale und Metadaten bleiben erhalten.
+pub async fn replace_file(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+    body: Body,
+) -> ApiResult<StatusCode> {
+    require_upload(&user)?;
+    crate::routes::books::require_visible(&state.db, &user, id).await?;
+    let files: Vec<(String, String, i64)> =
+        sqlx::query_as("SELECT b.path, b.format, k.library_id FROM book_files b JOIN books k ON k.id = b.book_id WHERE b.book_id = ?")
+            .bind(id)
+            .fetch_all(&state.db)
+            .await?;
+    // Hörbücher aus mehreren Dateien lassen sich so nicht ersetzen.
+    let [(path, format, library)] = files.as_slice() else {
+        return Err(ApiError::bad_request("unsupported_file"));
+    };
+    let original = PathBuf::from(path);
+    let temp = media::write::temp_path(&original);
+    if let Err(e) = receive(body, &temp).await {
+        tokio::fs::remove_file(&temp).await.ok();
+        tracing::warn!("Upload abgebrochen: {e}");
+        return Err(ApiError::bad_request("upload_failed"));
+    }
+    let format = format.clone();
+    let (temp_check, target) = (temp.clone(), original.clone());
+    tokio::task::spawn_blocking(move || {
+        media::write::finish(&temp_check, &target, |t| media::is_valid(&format, t))
+    })
+    .await
+    .map_err(|_| ApiError::INTERNAL)?
+    .map_err(|_| ApiError::bad_request("unsupported_file"))?;
+    // Der nächste Scan liest die Datei neu ein; von Hand bearbeitete Metadaten bleiben gesperrt.
+    sqlx::query("UPDATE book_files SET modified_at = 0 WHERE book_id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    scan::start(state.clone(), *library);
+    audit(&state.db, user.id, "file_replaced", format!("Buch {id}")).await;
+    Ok(StatusCode::ACCEPTED)
+}
+
 pub async fn upload(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -189,18 +249,7 @@ pub async fn upload(
     let partial = target.with_extension("upload");
 
     let result = async {
-        let mut file = tokio::fs::File::create(&partial).await?;
-        let mut written: u64 = 0;
-        let mut stream = body.into_data_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(std::io::Error::other)?;
-            written += chunk.len() as u64;
-            if written > MAX_UPLOAD_BYTES {
-                return Err(std::io::Error::other("zu groß"));
-            }
-            file.write_all(&chunk).await?;
-        }
-        file.sync_all().await?;
+        receive(body, &partial).await?;
         tokio::fs::rename(&partial, &target).await
     }
     .await;

@@ -38,8 +38,23 @@ async fn load(db: &SqlitePool, id: i64) -> ApiResult<User> {
     Ok(user)
 }
 
-pub async fn me(State(state): State<AppState>, user: CurrentUser) -> ApiResult<Json<User>> {
-    Ok(Json(load(&state.db, user.id).await?))
+#[derive(Serialize)]
+pub struct Me {
+    #[serde(flatten)]
+    user: User,
+    /// Tage ohne Serverkontakt, nach denen die App offline gespeicherte Bücher löscht; 0 = nie
+    offline_max_days: u16,
+}
+
+pub async fn me(State(state): State<AppState>, user: CurrentUser) -> ApiResult<Json<Me>> {
+    let offline_max_days = crate::routes::admin::setting(&state.db, "offline_max_days")
+        .await?
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    Ok(Json(Me {
+        user: load(&state.db, user.id).await?,
+        offline_max_days,
+    }))
 }
 
 #[derive(Deserialize)]

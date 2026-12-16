@@ -4,12 +4,14 @@ pub mod devices;
 pub mod error;
 pub mod inbox;
 pub mod media;
+pub mod names;
 pub mod oidc;
 pub mod providers;
 pub mod routes;
 pub mod scan;
 pub mod state;
 pub mod throttle;
+pub mod web;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -82,6 +84,15 @@ pub fn app(state: state::AppState) -> Router {
         .route("/audit-log", get(admin::audit_log))
         .route("/jobs", get(admin::jobs))
         .route(
+            "/missing-books",
+            get(admin::missing_books).delete(admin::delete_missing),
+        )
+        .route("/missing-books/ignore", post(admin::ignore_missing))
+        .route(
+            "/missing-books/{id}",
+            axum::routing::delete(admin::delete_missing_book),
+        )
+        .route(
             "/inbox",
             get(inbox_routes::list).delete(inbox_routes::delete),
         )
@@ -91,7 +102,15 @@ pub fn app(state: state::AppState) -> Router {
             "/uploads",
             post(inbox_routes::upload).layer(DefaultBodyLimit::disable()),
         )
-        .route("/books/{id}/file", get(books::file))
+        .route("/books/visible", post(books::visible))
+        .route("/books/{id}/stream-ticket", post(books::stream_ticket))
+        .route("/books/{id}/stream", get(books::stream))
+        .route(
+            "/books/{id}/file",
+            get(books::file)
+                .put(inbox_routes::replace_file)
+                .layer(DefaultBodyLimit::disable()),
+        )
         .route("/books/{id}/pages/{number}", get(books::page))
         .route(
             "/books/{id}/annotations",
@@ -120,6 +139,7 @@ pub fn app(state: state::AppState) -> Router {
         .route("/authors/{id}", get(catalog::author))
         .route("/series", get(catalog::series_list))
         .route("/series/{id}", get(catalog::series))
+        .route("/tags", get(catalog::tags))
         .route("/shelves", get(shelves::list).post(shelves::create))
         .route(
             "/shelves/{id}",
@@ -132,7 +152,9 @@ pub fn app(state: state::AppState) -> Router {
         .route(
             "/books/{id}/progress",
             get(books::get_progress).put(books::put_progress),
-        );
+        )
+        // Unbekannte Schnittstellen-Pfade sind ein Fehler, nicht die Weboberfläche
+        .fallback(|| async { error::ApiError::not_found("not_found") });
 
     let opds = Router::new()
         .route("/", get(opds::root))
@@ -144,6 +166,8 @@ pub fn app(state: state::AppState) -> Router {
         .route("/authors/{id}", get(opds::author))
         .route("/series", get(opds::series_list))
         .route("/series/{id}", get(opds::series))
+        .route("/tags", get(opds::tags))
+        .route("/tags/{id}", get(opds::tag))
         .route("/shelves", get(opds::shelves))
         .route("/shelves/{id}", get(opds::shelf))
         .route("/books/{id}/cover", get(opds::cover))
@@ -155,10 +179,12 @@ pub fn app(state: state::AppState) -> Router {
         .route("/syncs/progress", put(koreader::put_progress))
         .route("/syncs/progress/{document}", get(koreader::get_progress));
 
+    let web_dir = state.cfg.web_dir.clone();
     Router::new()
         .nest("/api/v1", api)
         .nest("/opds", opds)
         .nest("/koreader", koreader)
+        .fallback_service(web::service(&web_dir))
         .layer(axum::middleware::map_response(error::normalize_response))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_CONTENT_TYPE_OPTIONS,

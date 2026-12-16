@@ -9,7 +9,7 @@ services:
     # Benutzer-ID und Gruppen-ID deines NAS-Benutzers (siehe Anleitung in der README).
     user: "1026:100"
     ports:
-      - "8420:8420"
+      - "6060:6060"
     volumes:
       - ./data:/data
       # Bücherordner der NAS; im Server als Bibliothekspfad "/books" eintragen.

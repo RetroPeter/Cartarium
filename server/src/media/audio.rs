@@ -37,11 +37,11 @@ pub fn read(files: &[PathBuf]) -> ReadResult {
                     None
                 }
             });
-            meta.authors = text(&ItemKey::AlbumArtist)
-                .or_else(|| text(&ItemKey::TrackArtist))
-                .into_iter()
-                .collect();
-            meta.narrators = text(&ItemKey::Composer).into_iter().collect();
+            // Mehrere Namen stehen durch „;“ getrennt in einem Feld (so schreibt sie auch write_audio).
+            meta.authors =
+                split_list(text(&ItemKey::AlbumArtist).or_else(|| text(&ItemKey::TrackArtist)));
+            meta.narrators = split_list(text(&ItemKey::Composer));
+            meta.tags = split_list(text(&ItemKey::Genre));
             meta.description = text(&ItemKey::Description).or_else(|| text(&ItemKey::Comment));
             meta.published = text(&ItemKey::Year).or_else(|| text(&ItemKey::RecordingDate));
             meta.language = text(&ItemKey::Language);
@@ -50,4 +50,26 @@ pub fn read(files: &[PathBuf]) -> ReadResult {
     }
     meta.duration_ms = Some(total);
     Ok(meta)
+}
+
+fn split_list(value: Option<String>) -> Vec<String> {
+    value
+        .iter()
+        .flat_map(|v| v.split(';'))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn splits_names_like_write_audio_joins_them() {
+        assert_eq!(
+            super::split_list(Some("Anna Thalbach; Rufus Beck ;".into())),
+            ["Anna Thalbach", "Rufus Beck"]
+        );
+        assert!(super::split_list(None).is_empty());
+    }
 }

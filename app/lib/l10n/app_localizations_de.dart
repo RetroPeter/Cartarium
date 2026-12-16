@@ -1,0 +1,792 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for German (`de`).
+class LDe extends L {
+  LDe([String locale = 'de']) : super(locale);
+
+  @override
+  String get appName => 'Cartarium';
+
+  @override
+  String get ok => 'OK';
+
+  @override
+  String get cancel => 'Abbrechen';
+
+  @override
+  String get save => 'Speichern';
+
+  @override
+  String get delete => 'Löschen';
+
+  @override
+  String get retry => 'Erneut versuchen';
+
+  @override
+  String get close => 'Schließen';
+
+  @override
+  String get add => 'Hinzufügen';
+
+  @override
+  String get edit => 'Bearbeiten';
+
+  @override
+  String get saved => 'Gespeichert';
+
+  @override
+  String get loading => 'Wird geladen …';
+
+  @override
+  String get errorNetwork =>
+      'Server nicht erreichbar. Prüfe die Adresse und deine Verbindung.';
+
+  @override
+  String errorGeneric(String code) {
+    return 'Etwas ist schiefgelaufen ($code).';
+  }
+
+  @override
+  String get err_invalid_credentials =>
+      'Benutzername oder Passwort ist falsch.';
+
+  @override
+  String get err_too_many_attempts =>
+      'Zu viele Fehlversuche. Bitte warte 15 Minuten.';
+
+  @override
+  String get err_unauthorized => 'Bitte melde dich erneut an.';
+
+  @override
+  String get err_forbidden => 'Dafür fehlen dir die Rechte.';
+
+  @override
+  String get err_already_exists => 'Das gibt es schon.';
+
+  @override
+  String get err_already_set_up => 'Der Server ist schon eingerichtet.';
+
+  @override
+  String get err_password_too_short =>
+      'Das Passwort ist zu kurz (mindestens 8 Zeichen).';
+
+  @override
+  String get err_password_too_long => 'Das Passwort ist zu lang.';
+
+  @override
+  String get err_wrong_password => 'Das aktuelle Passwort stimmt nicht.';
+
+  @override
+  String get err_invalid_username => 'Ungültiger Benutzername.';
+
+  @override
+  String get err_path_not_found => 'Ordner nicht gefunden.';
+
+  @override
+  String get err_paths_required => 'Bitte mindestens einen Ordner angeben.';
+
+  @override
+  String get err_name_required => 'Bitte einen Namen angeben.';
+
+  @override
+  String get err_cannot_delete_self => 'Du kannst dich nicht selbst löschen.';
+
+  @override
+  String get err_cannot_demote_self =>
+      'Du kannst dir die Admin-Rechte nicht selbst entziehen.';
+
+  @override
+  String get err_provider_unavailable =>
+      'Die Metadatenquelle ist gerade nicht erreichbar.';
+
+  @override
+  String get err_write_failed =>
+      'Schreiben in die Datei fehlgeschlagen. Das Original ist unverändert.';
+
+  @override
+  String get err_unsupported_file => 'Dieses Format wird nicht unterstützt.';
+
+  @override
+  String get err_email_not_configured =>
+      'E-Mail ist auf dem Server nicht eingerichtet.';
+
+  @override
+  String get err_oidc_failed =>
+      'Anmeldung über den Anmeldedienst fehlgeschlagen.';
+
+  @override
+  String get err_book_not_found => 'Buch nicht gefunden.';
+
+  @override
+  String get serverAddress => 'Server-Adresse';
+
+  @override
+  String get serverAddressHint => 'z. B. http://192.168.178.30:6060';
+
+  @override
+  String get username => 'Benutzername';
+
+  @override
+  String get password => 'Passwort';
+
+  @override
+  String get stayLoggedIn => 'Angemeldet bleiben';
+
+  @override
+  String get login => 'Anmelden';
+
+  @override
+  String get loginWelcome => 'Willkommen zurück in deinem Archiv';
+
+  @override
+  String get or => 'oder';
+
+  @override
+  String loginWith(String provider) {
+    return 'Mit $provider anmelden';
+  }
+
+  @override
+  String get setupTitle => 'Server einrichten';
+
+  @override
+  String get setupIntro =>
+      'Lege das erste Konto an. Es bekommt alle Admin-Rechte.';
+
+  @override
+  String get setupCreate => 'Konto anlegen';
+
+  @override
+  String get displayName => 'Anzeigename';
+
+  @override
+  String get passwordRepeat => 'Passwort wiederholen';
+
+  @override
+  String get passwordsDiffer => 'Die Passwörter stimmen nicht überein.';
+
+  @override
+  String get fieldRequired => 'Bitte ausfüllen';
+
+  @override
+  String get connect => 'Verbinden';
+
+  @override
+  String get changeServer => 'Server wechseln';
+
+  @override
+  String get navHome => 'Start';
+
+  @override
+  String get navLibrary => 'Bibliothek';
+
+  @override
+  String get navAudiobooks => 'Hörbücher';
+
+  @override
+  String get navShelves => 'Regale';
+
+  @override
+  String get navSearch => 'Suche';
+
+  @override
+  String get navAdmin => 'Verwaltung';
+
+  @override
+  String get navSettings => 'Einstellungen';
+
+  @override
+  String get navUsers => 'Benutzer';
+
+  @override
+  String get navProfile => 'Profil';
+
+  @override
+  String get mainNavigation => 'Hauptnavigation';
+
+  @override
+  String get continueReading => 'Weiterlesen';
+
+  @override
+  String get newInArchive => 'Neu im Archiv';
+
+  @override
+  String get yourShelves => 'Deine Regale';
+
+  @override
+  String get emptyLibrary =>
+      'Noch keine Bücher. Lege in der Verwaltung eine Bibliothek an.';
+
+  @override
+  String get emptyLibraryUser => 'Noch keine Bücher sichtbar.';
+
+  @override
+  String get showAll => 'Alle anzeigen';
+
+  @override
+  String get filterAll => 'Alle';
+
+  @override
+  String get kindEbook => 'E-Books';
+
+  @override
+  String get kindComic => 'Comics';
+
+  @override
+  String get kindAudiobook => 'Hörbücher';
+
+  @override
+  String get sortBy => 'Sortieren';
+
+  @override
+  String get sortTitle => 'Titel';
+
+  @override
+  String get sortAdded => 'Zuletzt hinzugefügt';
+
+  @override
+  String get sortSeries => 'Reihe';
+
+  @override
+  String get searchHint => 'Titel, Autor, Reihe suchen …';
+
+  @override
+  String get noResults => 'Keine Treffer.';
+
+  @override
+  String get gridView => 'Rasteransicht';
+
+  @override
+  String get listView => 'Listenansicht';
+
+  @override
+  String percentDone(Object percent) {
+    return '$percent %';
+  }
+
+  @override
+  String get read => 'Lesen';
+
+  @override
+  String get listen => 'Anhören';
+
+  @override
+  String continueAt(Object percent) {
+    return 'Weiterlesen · $percent %';
+  }
+
+  @override
+  String get download => 'Herunterladen';
+
+  @override
+  String get sendToReader => 'An E-Reader senden';
+
+  @override
+  String get addToShelf => 'Zum Regal';
+
+  @override
+  String get removeFromShelf => 'Aus Regal entfernen';
+
+  @override
+  String get tabOverview => 'Übersicht';
+
+  @override
+  String get tabMetadata => 'Metadaten';
+
+  @override
+  String get tabFiles => 'Dateien';
+
+  @override
+  String get format => 'Format';
+
+  @override
+  String get language => 'Sprache';
+
+  @override
+  String get published => 'Erschienen';
+
+  @override
+  String get series => 'Reihe';
+
+  @override
+  String get seriesIndex => 'Band';
+
+  @override
+  String get isbn => 'ISBN';
+
+  @override
+  String get title => 'Titel';
+
+  @override
+  String get authors => 'Autoren';
+
+  @override
+  String get authorsHint => 'Mehrere mit Komma trennen';
+
+  @override
+  String get narrators => 'Sprecher';
+
+  @override
+  String get description => 'Beschreibung';
+
+  @override
+  String get searchMetadata => 'Metadaten suchen';
+
+  @override
+  String get writeToFile => 'In Datei schreiben';
+
+  @override
+  String get writeToFileHint =>
+      'Schreibt zuerst in eine Kopie, prüft sie und ersetzt erst dann die Datei.';
+
+  @override
+  String get writtenToFile => 'In die Datei geschrieben.';
+
+  @override
+  String get lockedHint => 'Von Hand bearbeitet · beim Scan geschützt';
+
+  @override
+  String get markRead => 'Als gelesen markieren';
+
+  @override
+  String get markUnread => 'Als ungelesen markieren';
+
+  @override
+  String pageCount(int count) {
+    return '$count Seiten';
+  }
+
+  @override
+  String get duration => 'Dauer';
+
+  @override
+  String get size => 'Größe';
+
+  @override
+  String get added => 'Hinzugefügt';
+
+  @override
+  String metadataResults(String provider) {
+    return 'Treffer aus $provider';
+  }
+
+  @override
+  String get applyResult => 'Übernehmen';
+
+  @override
+  String get sent => 'Gesendet.';
+
+  @override
+  String get recipient => 'Empfänger (E-Mail)';
+
+  @override
+  String get shelves => 'Regale';
+
+  @override
+  String get newShelf => 'Neues Regal';
+
+  @override
+  String get shelfName => 'Name des Regals';
+
+  @override
+  String get smartShelf => 'Intelligentes Regal';
+
+  @override
+  String bookCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bücher',
+      one: '1 Buch',
+      zero: 'Keine Bücher',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get noShelves => 'Noch keine Regale.';
+
+  @override
+  String deleteShelfConfirm(String name) {
+    return 'Regal „$name“ löschen? Die Bücher bleiben erhalten.';
+  }
+
+  @override
+  String missingTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bücher nicht mehr vorhanden',
+      one: '1 Buch nicht mehr vorhanden',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get missingBody =>
+      'Die Dateien wurden beim letzten Scan nicht gefunden. Lesefortschritt, Regale und Metadaten bleiben erhalten, bis du entscheidest. Taucht eine Datei wieder auf, ist das Buch automatisch zurück.';
+
+  @override
+  String get ignore => 'Ignorieren';
+
+  @override
+  String get deleteAll => 'Alle löschen';
+
+  @override
+  String get showList => 'Liste anzeigen';
+
+  @override
+  String get hideList => 'Liste ausblenden';
+
+  @override
+  String deleteMissingConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Einträge endgültig löschen?',
+      one: '1 Eintrag endgültig löschen?',
+    );
+    return '$_temp0 Lesefortschritt und Notizen dazu gehen verloren. Die Dateien selbst sind davon nicht betroffen.';
+  }
+
+  @override
+  String get libraries => 'Bibliotheken';
+
+  @override
+  String get addLibrary => 'Bibliothek hinzufügen';
+
+  @override
+  String get libraryName => 'Name';
+
+  @override
+  String get libraryPaths => 'Ordner im Server';
+
+  @override
+  String get libraryPathsHint => 'Ein Ordner pro Zeile, z. B. /books';
+
+  @override
+  String get folder => 'Ordner';
+
+  @override
+  String get books => 'Bücher';
+
+  @override
+  String get status => 'Status';
+
+  @override
+  String get scanNow => 'Neu scannen';
+
+  @override
+  String get scanning => 'Scan läuft';
+
+  @override
+  String get ready => 'Bereit';
+
+  @override
+  String deleteLibraryConfirm(String name) {
+    return 'Bibliothek „$name“ entfernen? Die Dateien bleiben erhalten.';
+  }
+
+  @override
+  String get users => 'Benutzer';
+
+  @override
+  String get addUser => 'Benutzer anlegen';
+
+  @override
+  String get isAdmin => 'Admin';
+
+  @override
+  String get canUpload => 'Darf hochladen';
+
+  @override
+  String get canEdit => 'Darf Metadaten bearbeiten';
+
+  @override
+  String get libraryAccess => 'Sichtbare Bibliotheken';
+
+  @override
+  String deleteUserConfirm(String name) {
+    return 'Benutzer „$name“ löschen?';
+  }
+
+  @override
+  String get server => 'Server';
+
+  @override
+  String libraryStats(int authors, int books, int series) {
+    return '$books Bücher · $authors Autoren · $series Reihen';
+  }
+
+  @override
+  String get appearance => 'Darstellung';
+
+  @override
+  String get themeSystem => 'System';
+
+  @override
+  String get themeLight => 'Hell';
+
+  @override
+  String get themeDark => 'Dunkel';
+
+  @override
+  String get themeOled => 'OLED';
+
+  @override
+  String get languageSetting => 'Sprache';
+
+  @override
+  String get languageSystem => 'Wie das Gerät';
+
+  @override
+  String get changePassword => 'Passwort ändern';
+
+  @override
+  String get currentPassword => 'Aktuelles Passwort';
+
+  @override
+  String get newPassword => 'Neues Passwort';
+
+  @override
+  String get devicePassword => 'Gerätepasswort';
+
+  @override
+  String get devicePasswordHint =>
+      'Für OPDS-Apps und KOReader. Getrennt vom Anmeldepasswort, damit dieses nie auf dem E-Reader liegt.';
+
+  @override
+  String get devicePasswordSet => 'Eingerichtet';
+
+  @override
+  String get devicePasswordNotSet => 'Nicht eingerichtet';
+
+  @override
+  String get setDevicePassword => 'Gerätepasswort festlegen';
+
+  @override
+  String get removeDevicePassword => 'Gerätepasswort entfernen';
+
+  @override
+  String get logout => 'Abmelden';
+
+  @override
+  String appVersion(String version) {
+    return 'Cartarium $version';
+  }
+
+  @override
+  String serverVersion(String version) {
+    return 'Server $version';
+  }
+
+  @override
+  String get licenses => 'Lizenzen';
+
+  @override
+  String get admin => 'Admin';
+
+  @override
+  String get user => 'Benutzer';
+
+  @override
+  String get pages => 'Seiten';
+
+  @override
+  String get addSession => 'Lesesitzung nachtragen';
+
+  @override
+  String get sessionMinutes => 'Dauer in Minuten';
+
+  @override
+  String get uploadNewVersion => 'Neue Version hochladen';
+
+  @override
+  String get uploadNewVersionHint =>
+      'Ersetzt die Datei. Lesefortschritt, Regale und bearbeitete Metadaten bleiben erhalten.';
+
+  @override
+  String get tags => 'Genres';
+
+  @override
+  String get mainSeries => 'Hauptreihe';
+
+  @override
+  String get addSeries => 'Weitere Reihe';
+
+  @override
+  String get newCoverSelected => 'Neues Cover wird übernommen';
+
+  @override
+  String get usersHint => 'Konten, Rechte, sichtbare Bibliotheken';
+
+  @override
+  String get duplicates => 'Doppelte Bücher';
+
+  @override
+  String get duplicatesHint => 'Gleiche ISBN oder gleicher Titel und Autor';
+
+  @override
+  String get noDuplicates => 'Keine Doppelten gefunden.';
+
+  @override
+  String get duplicateIsbn => 'Gleiche ISBN';
+
+  @override
+  String get duplicateTitle => 'Gleicher Titel und Autor';
+
+  @override
+  String get serverSettings => 'Server-Einstellungen';
+
+  @override
+  String get serverSettingsHint => 'Eingang, Benennung, E-Mail, Anmeldedienst';
+
+  @override
+  String get settingPublicUrl => 'Öffentliche Adresse (für OIDC)';
+
+  @override
+  String get settingInbox => 'Eingangsordner';
+
+  @override
+  String get settingNaming => 'Benennungsmuster';
+
+  @override
+  String get settingSmtpUser => 'SMTP-Benutzer';
+
+  @override
+  String get settingSmtpPassword => 'SMTP-Passwort';
+
+  @override
+  String get settingSmtpFrom => 'Absender';
+
+  @override
+  String get settingOidcLabel => 'Beschriftung des Anmeldeknopfs';
+
+  @override
+  String get passwordKeepHint => 'Leer lassen, um es nicht zu ändern';
+
+  @override
+  String get homeLibraries => 'Auf der Startseite';
+
+  @override
+  String get security => 'Sicherheit';
+
+  @override
+  String get peek => 'Reinschauen';
+
+  @override
+  String get peekHint => 'Fortschritt wird nicht gespeichert';
+
+  @override
+  String get contents => 'Inhalt';
+
+  @override
+  String get textSmaller => 'Schrift kleiner';
+
+  @override
+  String get textLarger => 'Schrift größer';
+
+  @override
+  String get readerNoFile => 'Für dieses Buch gibt es keine lesbare Datei.';
+
+  @override
+  String get readerFailed => 'Das Buch konnte nicht geöffnet werden.';
+
+  @override
+  String track(int n) {
+    return 'Teil $n';
+  }
+
+  @override
+  String get tracks => 'Teile';
+
+  @override
+  String get speed => 'Geschwindigkeit';
+
+  @override
+  String get sleepTimer => 'Schlaftimer';
+
+  @override
+  String sleepMinutes(int n) {
+    return '$n min';
+  }
+
+  @override
+  String get sleepEndOfTrack => 'Ende des Teils';
+
+  @override
+  String get sleepOff => 'Timer aus';
+
+  @override
+  String get sleepStopped => 'Der Schlaftimer hat die Wiedergabe angehalten.';
+
+  @override
+  String get back30 => '30 Sekunden zurück';
+
+  @override
+  String get forward30 => '30 Sekunden vor';
+
+  @override
+  String get previousTrack => 'Voriger Teil';
+
+  @override
+  String get nextTrack => 'Nächster Teil';
+
+  @override
+  String get play => 'Abspielen';
+
+  @override
+  String get pause => 'Pause';
+
+  @override
+  String get playerFailed => 'Das Hörbuch konnte nicht abgespielt werden.';
+
+  @override
+  String get saveOffline => 'Offline speichern';
+
+  @override
+  String get savedOffline => 'Offline gespeichert';
+
+  @override
+  String removeOfflineQuestion(String title) {
+    return 'Offline-Kopie von „$title“ entfernen?';
+  }
+
+  @override
+  String get remove => 'Entfernen';
+
+  @override
+  String get offlineBooks => 'Offline gespeicherte Bücher';
+
+  @override
+  String get offlineTitle => 'Offline';
+
+  @override
+  String get offlineBanner =>
+      'Der Server ist nicht erreichbar. Du siehst deine offline gespeicherten Bücher; der Lesestand wird beim nächsten Kontakt übertragen.';
+
+  @override
+  String get reconnect => 'Erneut verbinden';
+
+  @override
+  String get offlineEmpty =>
+      'Noch keine Bücher offline gespeichert. Auf der Seite eines Buches „Offline speichern“ wählen.';
+
+  @override
+  String offlineSize(int count, String size) {
+    return '$count Bücher · $size auf diesem Gerät';
+  }
+
+  @override
+  String logoutOffline(int count) {
+    return 'Beim Abmelden werden auch die $count offline gespeicherten Bücher von diesem Gerät gelöscht.';
+  }
+
+  @override
+  String get settingOfflineDays =>
+      'Offline-Bücher löschen nach … Tagen ohne Serverkontakt (0 = nie)';
+}

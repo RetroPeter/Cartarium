@@ -1,0 +1,387 @@
+{
+  "@@locale": "de",
+  "appName": "Cartarium",
+  "ok": "OK",
+  "cancel": "Abbrechen",
+  "save": "Speichern",
+  "delete": "Löschen",
+  "retry": "Erneut versuchen",
+  "close": "Schließen",
+  "add": "Hinzufügen",
+  "edit": "Bearbeiten",
+  "saved": "Gespeichert",
+  "loading": "Wird geladen …",
+  "errorNetwork": "Server nicht erreichbar. Prüfe die Adresse und deine Verbindung.",
+  "errorGeneric": "Etwas ist schiefgelaufen ({code}).",
+  "@errorGeneric": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "err_invalid_credentials": "Benutzername oder Passwort ist falsch.",
+  "err_too_many_attempts": "Zu viele Fehlversuche. Bitte warte 15 Minuten.",
+  "err_unauthorized": "Bitte melde dich erneut an.",
+  "err_forbidden": "Dafür fehlen dir die Rechte.",
+  "err_already_exists": "Das gibt es schon.",
+  "err_already_set_up": "Der Server ist schon eingerichtet.",
+  "err_password_too_short": "Das Passwort ist zu kurz (mindestens 8 Zeichen).",
+  "err_password_too_long": "Das Passwort ist zu lang.",
+  "err_wrong_password": "Das aktuelle Passwort stimmt nicht.",
+  "err_invalid_username": "Ungültiger Benutzername.",
+  "err_path_not_found": "Ordner nicht gefunden.",
+  "err_paths_required": "Bitte mindestens einen Ordner angeben.",
+  "err_name_required": "Bitte einen Namen angeben.",
+  "err_cannot_delete_self": "Du kannst dich nicht selbst löschen.",
+  "err_cannot_demote_self": "Du kannst dir die Admin-Rechte nicht selbst entziehen.",
+  "err_provider_unavailable": "Die Metadatenquelle ist gerade nicht erreichbar.",
+  "err_write_failed": "Schreiben in die Datei fehlgeschlagen. Das Original ist unverändert.",
+  "err_unsupported_file": "Dieses Format wird nicht unterstützt.",
+  "err_email_not_configured": "E-Mail ist auf dem Server nicht eingerichtet.",
+  "err_oidc_failed": "Anmeldung über den Anmeldedienst fehlgeschlagen.",
+  "err_book_not_found": "Buch nicht gefunden.",
+  "serverAddress": "Server-Adresse",
+  "serverAddressHint": "z. B. http://192.168.178.30:6060",
+  "username": "Benutzername",
+  "password": "Passwort",
+  "stayLoggedIn": "Angemeldet bleiben",
+  "login": "Anmelden",
+  "loginWelcome": "Willkommen zurück in deinem Archiv",
+  "or": "oder",
+  "loginWith": "Mit {provider} anmelden",
+  "@loginWith": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "setupTitle": "Server einrichten",
+  "setupIntro": "Lege das erste Konto an. Es bekommt alle Admin-Rechte.",
+  "setupCreate": "Konto anlegen",
+  "displayName": "Anzeigename",
+  "passwordRepeat": "Passwort wiederholen",
+  "passwordsDiffer": "Die Passwörter stimmen nicht überein.",
+  "fieldRequired": "Bitte ausfüllen",
+  "connect": "Verbinden",
+  "changeServer": "Server wechseln",
+  "navHome": "Start",
+  "navLibrary": "Bibliothek",
+  "navAudiobooks": "Hörbücher",
+  "navShelves": "Regale",
+  "navSearch": "Suche",
+  "navAdmin": "Verwaltung",
+  "navSettings": "Einstellungen",
+  "navUsers": "Benutzer",
+  "navProfile": "Profil",
+  "mainNavigation": "Hauptnavigation",
+  "continueReading": "Weiterlesen",
+  "newInArchive": "Neu im Archiv",
+  "yourShelves": "Deine Regale",
+  "emptyLibrary": "Noch keine Bücher. Lege in der Verwaltung eine Bibliothek an.",
+  "emptyLibraryUser": "Noch keine Bücher sichtbar.",
+  "showAll": "Alle anzeigen",
+  "filterAll": "Alle",
+  "kindEbook": "E-Books",
+  "kindComic": "Comics",
+  "kindAudiobook": "Hörbücher",
+  "sortBy": "Sortieren",
+  "sortTitle": "Titel",
+  "sortAdded": "Zuletzt hinzugefügt",
+  "sortSeries": "Reihe",
+  "searchHint": "Titel, Autor, Reihe suchen …",
+  "noResults": "Keine Treffer.",
+  "gridView": "Rasteransicht",
+  "listView": "Listenansicht",
+  "percentDone": "{percent} %",
+  "@percentDone": {
+    "placeholders": {
+      "percent": {
+        "type": "Object"
+      }
+    }
+  },
+  "read": "Lesen",
+  "listen": "Anhören",
+  "continueAt": "Weiterlesen · {percent} %",
+  "@continueAt": {
+    "placeholders": {
+      "percent": {
+        "type": "Object"
+      }
+    }
+  },
+  "download": "Herunterladen",
+  "sendToReader": "An E-Reader senden",
+  "addToShelf": "Zum Regal",
+  "removeFromShelf": "Aus Regal entfernen",
+  "tabOverview": "Übersicht",
+  "tabMetadata": "Metadaten",
+  "tabFiles": "Dateien",
+  "format": "Format",
+  "language": "Sprache",
+  "published": "Erschienen",
+  "series": "Reihe",
+  "seriesIndex": "Band",
+  "isbn": "ISBN",
+  "title": "Titel",
+  "authors": "Autoren",
+  "authorsHint": "Mehrere mit Komma trennen",
+  "narrators": "Sprecher",
+  "description": "Beschreibung",
+  "searchMetadata": "Metadaten suchen",
+  "writeToFile": "In Datei schreiben",
+  "writeToFileHint": "Schreibt zuerst in eine Kopie, prüft sie und ersetzt erst dann die Datei.",
+  "writtenToFile": "In die Datei geschrieben.",
+  "lockedHint": "Von Hand bearbeitet · beim Scan geschützt",
+  "markRead": "Als gelesen markieren",
+  "markUnread": "Als ungelesen markieren",
+  "pageCount": "{count} Seiten",
+  "@pageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "duration": "Dauer",
+  "size": "Größe",
+  "added": "Hinzugefügt",
+  "metadataResults": "Treffer aus {provider}",
+  "@metadataResults": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "applyResult": "Übernehmen",
+  "sent": "Gesendet.",
+  "recipient": "Empfänger (E-Mail)",
+  "shelves": "Regale",
+  "newShelf": "Neues Regal",
+  "shelfName": "Name des Regals",
+  "smartShelf": "Intelligentes Regal",
+  "bookCount": "{count, plural, =0{Keine Bücher} =1{1 Buch} other{{count} Bücher}}",
+  "@bookCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noShelves": "Noch keine Regale.",
+  "deleteShelfConfirm": "Regal „{name}“ löschen? Die Bücher bleiben erhalten.",
+  "@deleteShelfConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "missingTitle": "{count, plural, =1{1 Buch nicht mehr vorhanden} other{{count} Bücher nicht mehr vorhanden}}",
+  "@missingTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "missingBody": "Die Dateien wurden beim letzten Scan nicht gefunden. Lesefortschritt, Regale und Metadaten bleiben erhalten, bis du entscheidest. Taucht eine Datei wieder auf, ist das Buch automatisch zurück.",
+  "ignore": "Ignorieren",
+  "deleteAll": "Alle löschen",
+  "showList": "Liste anzeigen",
+  "hideList": "Liste ausblenden",
+  "deleteMissingConfirm": "{count, plural, =1{1 Eintrag endgültig löschen?} other{{count} Einträge endgültig löschen?}} Lesefortschritt und Notizen dazu gehen verloren. Die Dateien selbst sind davon nicht betroffen.",
+  "@deleteMissingConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraries": "Bibliotheken",
+  "addLibrary": "Bibliothek hinzufügen",
+  "libraryName": "Name",
+  "libraryPaths": "Ordner im Server",
+  "libraryPathsHint": "Ein Ordner pro Zeile, z. B. /books",
+  "folder": "Ordner",
+  "books": "Bücher",
+  "status": "Status",
+  "scanNow": "Neu scannen",
+  "scanning": "Scan läuft",
+  "ready": "Bereit",
+  "deleteLibraryConfirm": "Bibliothek „{name}“ entfernen? Die Dateien bleiben erhalten.",
+  "@deleteLibraryConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "users": "Benutzer",
+  "addUser": "Benutzer anlegen",
+  "isAdmin": "Admin",
+  "canUpload": "Darf hochladen",
+  "canEdit": "Darf Metadaten bearbeiten",
+  "libraryAccess": "Sichtbare Bibliotheken",
+  "deleteUserConfirm": "Benutzer „{name}“ löschen?",
+  "@deleteUserConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "server": "Server",
+  "libraryStats": "{books} Bücher · {authors} Autoren · {series} Reihen",
+  "@libraryStats": {
+    "placeholders": {
+      "authors": {
+        "type": "int"
+      },
+      "books": {
+        "type": "int"
+      },
+      "series": {
+        "type": "int"
+      }
+    }
+  },
+  "appearance": "Darstellung",
+  "themeSystem": "System",
+  "themeLight": "Hell",
+  "themeDark": "Dunkel",
+  "themeOled": "OLED",
+  "languageSetting": "Sprache",
+  "languageSystem": "Wie das Gerät",
+  "changePassword": "Passwort ändern",
+  "currentPassword": "Aktuelles Passwort",
+  "newPassword": "Neues Passwort",
+  "devicePassword": "Gerätepasswort",
+  "devicePasswordHint": "Für OPDS-Apps und KOReader. Getrennt vom Anmeldepasswort, damit dieses nie auf dem E-Reader liegt.",
+  "devicePasswordSet": "Eingerichtet",
+  "devicePasswordNotSet": "Nicht eingerichtet",
+  "setDevicePassword": "Gerätepasswort festlegen",
+  "removeDevicePassword": "Gerätepasswort entfernen",
+  "logout": "Abmelden",
+  "appVersion": "Cartarium {version}",
+  "@appVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverVersion": "Server {version}",
+  "@serverVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "licenses": "Lizenzen",
+  "admin": "Admin",
+  "user": "Benutzer",
+  "pages": "Seiten",
+  "addSession": "Lesesitzung nachtragen",
+  "sessionMinutes": "Dauer in Minuten",
+  "uploadNewVersion": "Neue Version hochladen",
+  "uploadNewVersionHint": "Ersetzt die Datei. Lesefortschritt, Regale und bearbeitete Metadaten bleiben erhalten.",
+  "tags": "Genres",
+  "mainSeries": "Hauptreihe",
+  "addSeries": "Weitere Reihe",
+  "newCoverSelected": "Neues Cover wird übernommen",
+  "usersHint": "Konten, Rechte, sichtbare Bibliotheken",
+  "duplicates": "Doppelte Bücher",
+  "duplicatesHint": "Gleiche ISBN oder gleicher Titel und Autor",
+  "noDuplicates": "Keine Doppelten gefunden.",
+  "duplicateIsbn": "Gleiche ISBN",
+  "duplicateTitle": "Gleicher Titel und Autor",
+  "serverSettings": "Server-Einstellungen",
+  "serverSettingsHint": "Eingang, Benennung, E-Mail, Anmeldedienst",
+  "settingPublicUrl": "Öffentliche Adresse (für OIDC)",
+  "settingInbox": "Eingangsordner",
+  "settingNaming": "Benennungsmuster",
+  "settingSmtpUser": "SMTP-Benutzer",
+  "settingSmtpPassword": "SMTP-Passwort",
+  "settingSmtpFrom": "Absender",
+  "settingOidcLabel": "Beschriftung des Anmeldeknopfs",
+  "passwordKeepHint": "Leer lassen, um es nicht zu ändern",
+  "homeLibraries": "Auf der Startseite",
+  "security": "Sicherheit",
+  "peek": "Reinschauen",
+  "peekHint": "Fortschritt wird nicht gespeichert",
+  "contents": "Inhalt",
+  "textSmaller": "Schrift kleiner",
+  "textLarger": "Schrift größer",
+  "readerNoFile": "Für dieses Buch gibt es keine lesbare Datei.",
+  "readerFailed": "Das Buch konnte nicht geöffnet werden.",
+  "track": "Teil {n}",
+  "tracks": "Teile",
+  "speed": "Geschwindigkeit",
+  "sleepTimer": "Schlaftimer",
+  "sleepMinutes": "{n} min",
+  "sleepEndOfTrack": "Ende des Teils",
+  "sleepOff": "Timer aus",
+  "sleepStopped": "Der Schlaftimer hat die Wiedergabe angehalten.",
+  "back30": "30 Sekunden zurück",
+  "forward30": "30 Sekunden vor",
+  "previousTrack": "Voriger Teil",
+  "nextTrack": "Nächster Teil",
+  "play": "Abspielen",
+  "pause": "Pause",
+  "playerFailed": "Das Hörbuch konnte nicht abgespielt werden.",
+  "@track": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@sleepMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "saveOffline": "Offline speichern",
+  "savedOffline": "Offline gespeichert",
+  "removeOfflineQuestion": "Offline-Kopie von „{title}“ entfernen?",
+  "remove": "Entfernen",
+  "offlineBooks": "Offline gespeicherte Bücher",
+  "offlineTitle": "Offline",
+  "offlineBanner": "Der Server ist nicht erreichbar. Du siehst deine offline gespeicherten Bücher; der Lesestand wird beim nächsten Kontakt übertragen.",
+  "reconnect": "Erneut verbinden",
+  "offlineEmpty": "Noch keine Bücher offline gespeichert. Auf der Seite eines Buches „Offline speichern“ wählen.",
+  "offlineSize": "{count} Bücher · {size} auf diesem Gerät",
+  "logoutOffline": "Beim Abmelden werden auch die {count} offline gespeicherten Bücher von diesem Gerät gelöscht.",
+  "settingOfflineDays": "Offline-Bücher löschen nach … Tagen ohne Serverkontakt (0 = nie)",
+  "@removeOfflineQuestion": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@offlineSize": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "@logoutOffline": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

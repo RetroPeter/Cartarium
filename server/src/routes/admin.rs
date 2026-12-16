@@ -6,7 +6,7 @@ use crate::now;
 use crate::routes::books::{Page, offset_from};
 use crate::state::AppState;
 use axum::Json;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -26,6 +26,7 @@ const SETTINGS: &[(&str, bool)] = &[
     ("oidc_client_secret", true),
     ("oidc_button_label", false),
     ("public_url", false),
+    ("offline_max_days", false),
 ];
 const MAX_SETTING_LEN: usize = 2048;
 pub const DEFAULT_NAMING_PATTERN: &str = "{author}/{title}";
@@ -80,6 +81,7 @@ fn validate(key: &str, value: &str) -> ApiResult<()> {
         "inbox_path" => std::path::Path::new(value).is_dir(),
         "naming_pattern" => crate::inbox::check_pattern(value),
         "smtp_port" => value.parse::<u16>().is_ok(),
+        "offline_max_days" => value.parse::<u16>().is_ok_and(|d| d <= 3650),
         "oidc_issuer" | "public_url" => {
             value.starts_with("https://") || value.starts_with("http://")
         }
@@ -174,4 +176,94 @@ pub async fn jobs(State(state): State<AppState>, _: Admin) -> Json<Jobs> {
         .unwrap_or_default();
     scanning_libraries.sort_unstable();
     Json(Jobs { scanning_libraries })
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct MissingBook {
+    id: i64,
+    library_id: i64,
+    title: String,
+    path: Option<String>,
+    missing_since: i64,
+}
+
+#[derive(Serialize)]
+pub struct MissingBooks {
+    /// Seit dem letzten „Ignorieren“ neu hinzugekommen; die App zeigt den Hinweis nur dann.
+    unacknowledged: i64,
+    items: Vec<MissingBook>,
+}
+
+const MISSING_ACK: &str = "missing_acknowledged_at";
+
+/// Bücher, deren Dateien fehlen und die auf die Entscheidung des Admins warten.
+pub async fn missing_books(
+    State(state): State<AppState>,
+    _: Admin,
+) -> ApiResult<Json<MissingBooks>> {
+    let items: Vec<MissingBook> = sqlx::query_as(
+        "SELECT b.id, b.library_id, b.title, f.path, b.missing_since FROM books b
+         LEFT JOIN book_files f ON f.book_id = b.id AND f.position = 0
+         WHERE b.missing_since IS NOT NULL ORDER BY b.missing_since DESC, b.sort_title",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let acknowledged: i64 = setting(&state.db, MISSING_ACK)
+        .await?
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    let unacknowledged = items
+        .iter()
+        .filter(|b| b.missing_since > acknowledged)
+        .count() as i64;
+    Ok(Json(MissingBooks {
+        unacknowledged,
+        items,
+    }))
+}
+
+/// „Ignorieren“: Hinweis ausblenden, bis weitere Bücher fehlen.
+pub async fn ignore_missing(State(state): State<AppState>, admin: Admin) -> ApiResult<StatusCode> {
+    sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(MISSING_ACK)
+        .bind(now().to_string())
+        .execute(&state.db)
+        .await?;
+    audit(&state.db, admin.0.id, "missing_books_ignored", "").await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Alle fehlenden Bücher endgültig löschen.
+pub async fn delete_missing(
+    State(state): State<AppState>,
+    admin: Admin,
+) -> ApiResult<Json<serde_json::Value>> {
+    let deleted = crate::scan::delete_missing(&state, None).await?;
+    audit(
+        &state.db,
+        admin.0.id,
+        "missing_books_deleted",
+        deleted.to_string(),
+    )
+    .await;
+    Ok(Json(serde_json::json!({ "deleted": deleted })))
+}
+
+/// Ein einzelnes fehlendes Buch endgültig löschen.
+pub async fn delete_missing_book(
+    State(state): State<AppState>,
+    admin: Admin,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    if crate::scan::delete_missing(&state, Some(id)).await? == 0 {
+        return Err(ApiError::not_found("book_not_found"));
+    }
+    audit(
+        &state.db,
+        admin.0.id,
+        "missing_books_deleted",
+        id.to_string(),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
 }

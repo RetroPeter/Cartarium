@@ -1,12 +1,13 @@
-use crate::auth::CurrentUser;
+use crate::auth::{self, CurrentUser};
 use crate::error::{ApiError, ApiResult};
-use crate::now;
+use crate::media::SeriesEntry;
 use crate::routes::libraries::can_access;
 use crate::state::AppState;
+use crate::{names, now};
 use axum::Json;
 use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
@@ -51,6 +52,9 @@ pub struct ListQuery {
     pub library_id: Option<i64>,
     pub author_id: Option<i64>,
     pub series_id: Option<i64>,
+    pub tag_id: Option<i64>,
+    /// Bibliotheken ausblenden, z. B. auf der Startseite: „1,3“
+    pub exclude_libraries: Option<String>,
     pub shelf_id: Option<i64>,
     pub kind: Option<String>,
     pub status: Option<String>,
@@ -72,11 +76,13 @@ pub enum Sort {
     Added,
     /// Nach Reihe und Band
     Series,
+    /// Zuletzt gelesen zuerst (für „Weiterlesen“)
+    Recent,
 }
 
-/// Nur Bibliotheken, die der Benutzer sehen darf.
+/// Nur vorhandene Bücher aus Bibliotheken, die der Benutzer sehen darf.
 pub fn push_visible(qb: &mut QueryBuilder<'_, Sqlite>, user: &CurrentUser) {
-    qb.push(" (")
+    qb.push(" b.missing_since IS NULL AND (")
         .push_bind(user.is_admin)
         .push(" OR b.library_id IN (SELECT library_id FROM library_access WHERE user_id = ");
     qb.push_bind(user.id).push("))");
@@ -119,12 +125,19 @@ pub async fn find(
         None => None,
     };
 
+    // Angezeigt wird die Hauptreihe, in der Ansicht einer Reihe aber genau diese mit ihrer Nummer.
     let mut qb = QueryBuilder::new(
-        "SELECT b.id, b.library_id, b.kind, b.title, s.name AS series, b.series_index, b.has_cover, b.added_at,
-                p.status, p.percent
-         FROM books b LEFT JOIN series s ON s.id = b.series_id
-         LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = ",
+        "SELECT b.id, b.library_id, b.kind, b.title, s.name AS series, ps.number AS series_index, b.has_cover,
+                b.added_at, p.status, p.percent
+         FROM books b ",
     );
+    match q.series_id {
+        Some(series) => qb
+            .push("JOIN book_series ps ON ps.book_id = b.id AND ps.series_id = ")
+            .push_bind(series),
+        None => qb.push("LEFT JOIN book_series ps ON ps.book_id = b.id AND ps.position = 0"),
+    };
+    qb.push(" LEFT JOIN series s ON s.id = ps.series_id LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = ");
     qb.push_bind(user.id).push(" WHERE");
     push_visible(&mut qb, user);
     if let Some(lib) = q.library_id {
@@ -133,8 +146,20 @@ pub async fn find(
     if let Some(author) = q.author_id {
         qb.push(" AND EXISTS (SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ").push_bind(author).push(")");
     }
-    if let Some(series) = q.series_id {
-        qb.push(" AND b.series_id = ").push_bind(series);
+    let excluded = q
+        .exclude_libraries
+        .as_deref()
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|id| id.trim().parse::<i64>().ok())
+        .take(50);
+    for lib in excluded {
+        qb.push(" AND b.library_id != ").push_bind(lib);
+    }
+    if let Some(tag) = q.tag_id {
+        qb.push(" AND EXISTS (SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ")
+            .push_bind(tag)
+            .push(")");
     }
     match &shelf {
         Some((_, Some(rules))) => {
@@ -159,18 +184,29 @@ pub async fn find(
             .push_bind(status);
     }
     if let Some(term) = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        // Titel, Autoren, alle Reihen und Schlagwörter
         let like = crate::routes::shelves::like_pattern(term);
         qb.push(" AND (b.title LIKE ")
             .push_bind(like.clone())
-            .push(" ESCAPE '\\' OR s.name LIKE ")
-            .push_bind(like.clone());
-        qb.push(" ESCAPE '\\' OR EXISTS (SELECT 1 FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE ba.book_id = b.id AND a.name LIKE ");
-        qb.push_bind(like).push(" ESCAPE '\\'))");
+            .push(" ESCAPE '\\'");
+        for linked in [
+            "book_authors ba JOIN authors n ON n.id = ba.author_id WHERE ba.book_id",
+            "book_series bs JOIN series n ON n.id = bs.series_id WHERE bs.book_id",
+            "book_tags bt JOIN tags n ON n.id = bt.tag_id WHERE bt.book_id",
+        ] {
+            qb.push(" OR EXISTS (SELECT 1 FROM ")
+                .push(linked)
+                .push(" = b.id AND n.name LIKE ")
+                .push_bind(like.clone())
+                .push(" ESCAPE '\\')");
+        }
+        qb.push(")");
     }
     qb.push(match q.sort {
         Sort::Title => " ORDER BY b.sort_title, b.id",
         Sort::Added => " ORDER BY b.added_at DESC, b.id DESC",
-        Sort::Series => " ORDER BY s.name COLLATE NOCASE, b.series_index, b.sort_title, b.id",
+        Sort::Series => " ORDER BY s.name COLLATE NOCASE, ps.number, b.sort_title, b.id",
+        Sort::Recent => " ORDER BY p.updated_at IS NULL, p.updated_at DESC, b.id DESC",
     });
     qb.push(" LIMIT ")
         .push_bind(limit + 1)
@@ -222,13 +258,14 @@ async fn authors_of(
     Ok(out)
 }
 
-/// Prüft Existenz und Zugriff. Fremde Bücher sehen aus wie nicht vorhandene.
+/// Prüft Existenz und Zugriff. Fremde und fehlende Bücher sehen aus wie nicht vorhandene.
 pub async fn require_visible(db: &SqlitePool, user: &CurrentUser, book_id: i64) -> ApiResult<()> {
-    let library: i64 = sqlx::query_scalar("SELECT library_id FROM books WHERE id = ?")
-        .bind(book_id)
-        .fetch_optional(db)
-        .await?
-        .ok_or(ApiError::not_found("book_not_found"))?;
+    let library: i64 =
+        sqlx::query_scalar("SELECT library_id FROM books WHERE id = ? AND missing_since IS NULL")
+            .bind(book_id)
+            .fetch_optional(db)
+            .await?
+            .ok_or(ApiError::not_found("book_not_found"))?;
     if can_access(db, user, library).await? {
         Ok(())
     } else {
@@ -254,8 +291,6 @@ pub struct BookDetail {
     language: Option<String>,
     published: Option<String>,
     isbn: Option<String>,
-    series: Option<String>,
-    series_index: Option<f64>,
     has_cover: bool,
     duration_ms: Option<i64>,
     page_count: Option<i64>,
@@ -265,6 +300,11 @@ pub struct BookDetail {
     authors: Vec<String>,
     #[sqlx(skip)]
     narrators: Vec<String>,
+    /// Hauptreihe zuerst
+    #[sqlx(skip)]
+    series: Vec<SeriesEntry>,
+    #[sqlx(skip)]
+    tags: Vec<String>,
     #[sqlx(skip)]
     files: Vec<BookFile>,
     #[sqlx(skip)]
@@ -278,15 +318,17 @@ pub async fn get_one(
 ) -> ApiResult<Json<BookDetail>> {
     require_visible(&state.db, &user, id).await?;
     let mut book: BookDetail = sqlx::query_as(
-        "SELECT b.id, b.library_id, b.kind, b.title, b.description, b.language, b.published, b.isbn, s.name AS series,
-                b.series_index, b.has_cover, b.duration_ms, b.page_count, b.added_at, b.updated_at
-         FROM books b LEFT JOIN series s ON s.id = b.series_id WHERE b.id = ?",
+        "SELECT id, library_id, kind, title, description, language, published, isbn, has_cover, duration_ms,
+                page_count, added_at, updated_at
+         FROM books WHERE id = ?",
     )
     .bind(id)
     .fetch_one(&state.db)
     .await?;
     book.authors = people(&state.db, id, "author").await?;
     book.narrators = people(&state.db, id, "narrator").await?;
+    book.series = names::series_of(&state.db, id).await?;
+    book.tags = names::tags_of(&state.db, id).await?;
     book.files = sqlx::query_as("SELECT position, format, size, duration_ms FROM book_files WHERE book_id = ? ORDER BY position")
         .bind(id)
         .fetch_all(&state.db)
@@ -337,16 +379,61 @@ pub async fn file(
     Query(q): Query<FileQuery>,
     req: Request,
 ) -> ApiResult<Response> {
-    require_visible(&state.db, &user, id).await?;
+    serve_book_file(&state, &user, id, q.position, req).await
+}
+
+async fn serve_book_file(
+    state: &AppState,
+    user: &CurrentUser,
+    id: i64,
+    position: i64,
+    req: Request,
+) -> ApiResult<Response> {
+    require_visible(&state.db, user, id).await?;
     // Nur Pfade aus der Datenbank, nie aus der Anfrage: so kommt niemand an andere Dateien.
     let path: String =
         sqlx::query_scalar("SELECT path FROM book_files WHERE book_id = ? AND position = ?")
             .bind(id)
-            .bind(q.position)
+            .bind(position)
             .fetch_optional(&state.db)
             .await?
             .ok_or(ApiError::not_found("file_not_found"))?;
     serve(path, req).await
+}
+
+#[derive(Serialize)]
+pub struct Ticket {
+    ticket: String,
+}
+
+pub async fn stream_ticket(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Ticket>> {
+    require_visible(&state.db, &user, id).await?;
+    let ticket = auth::issue_ticket(&state.db, &headers, id).await?;
+    Ok(Json(Ticket { ticket }))
+}
+
+#[derive(Deserialize)]
+pub struct StreamQuery {
+    ticket: String,
+    #[serde(default)]
+    position: i64,
+}
+
+/// Wie `file`, aber mit Ticket statt Kopfzeile: Audio-Elemente im Browser senden keine.
+/// Rechte werden bei jedem Abruf neu geprüft.
+pub async fn stream(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<StreamQuery>,
+    req: Request,
+) -> ApiResult<Response> {
+    let user = auth::ticket_user(&state.db, &q.ticket, id).await?;
+    serve_book_file(&state, &user, id, q.position, req).await
 }
 
 async fn load_progress(db: &SqlitePool, user_id: i64, book_id: i64) -> ApiResult<Option<Progress>> {
@@ -399,6 +486,9 @@ pub struct ProgressInput {
     status: Option<Status>,
     percent: Option<f64>,
     locator: Option<String>,
+    /// Zeitpunkt auf dem Gerät, z. B. offline gelesen und später gesendet.
+    /// Ein älterer Stand überschreibt keinen neueren von einem anderen Gerät.
+    updated_at: Option<i64>,
 }
 
 const MAX_LOCATOR_LEN: usize = 4096;
@@ -424,14 +514,16 @@ pub async fn put_progress(
         "INSERT INTO progress (user_id, book_id, status, percent, locator, updated_at)
          VALUES (?, ?, COALESCE(?, 'reading'), COALESCE(?, 0), ?, ?)
          ON CONFLICT(user_id, book_id) DO UPDATE SET status = COALESCE(?, status), percent = COALESCE(?, percent),
-            locator = COALESCE(?, locator), updated_at = excluded.updated_at",
+            locator = COALESCE(?, locator), updated_at = excluded.updated_at
+         WHERE excluded.updated_at >= progress.updated_at",
     )
     .bind(user.id)
     .bind(id)
     .bind(req.status.as_ref().map(Status::as_str))
     .bind(req.percent)
     .bind(&req.locator)
-    .bind(now())
+    // Zeiten aus der Zukunft gibt es nicht: sonst ließe sich ein Stand festnageln
+    .bind(req.updated_at.map_or(now(), |t| t.min(now())))
     .bind(req.status.as_ref().map(Status::as_str))
     .bind(req.percent)
     .bind(&req.locator)
@@ -441,6 +533,34 @@ pub async fn put_progress(
         .await?
         .map(Json)
         .ok_or(ApiError::INTERNAL)
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct BookIds {
+    ids: Vec<i64>,
+}
+
+const MAX_CHECK_IDS: usize = 5000;
+
+/// Welche dieser Bücher darf der Benutzer noch sehen? Die App löscht offline
+/// gespeicherte Bücher, die hier fehlen (Rechte entzogen, Buch gelöscht).
+pub async fn visible(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(req): Json<BookIds>,
+) -> ApiResult<Json<BookIds>> {
+    if req.ids.len() > MAX_CHECK_IDS {
+        return Err(ApiError::bad_request("too_many_ids"));
+    }
+    let mut ids = Vec::with_capacity(req.ids.len());
+    for id in req.ids {
+        match require_visible(&state.db, &user, id).await {
+            Ok(()) => ids.push(id),
+            Err(e) if e.status == StatusCode::NOT_FOUND => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(Json(BookIds { ids }))
 }
 
 /// Einzelne Comic-Seite (Zählung ab 0), damit die App nicht das ganze Archiv laden muss.

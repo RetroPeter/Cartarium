@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Symbole der Hoerbuch-Steuerung werden nur per Name gesucht (audio_service); ohne diese Regel entfernt der Release-Build sie -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*,@drawable/cartarium_*" />

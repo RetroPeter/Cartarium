@@ -288,9 +288,10 @@ async fn oidc_guards() {
         None,
     )
     .await;
+    // Ohne Einrichtung wird gar nicht weitergeleitet; die Adressprüfung testet oidc.rs
     assert_eq!(
         (s, v["code"].as_str()),
-        (StatusCode::BAD_REQUEST, Some("invalid_redirect"))
+        (StatusCode::BAD_REQUEST, Some("oidc_not_configured"))
     );
     let (s, v) = call(
         &ctx,

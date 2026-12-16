@@ -127,6 +127,7 @@ pub async fn root(OpdsUser(_): OpdsUser) -> Response {
         nav_entry("all", "Alle Bücher", "/opds/all", ACQ),
         nav_entry("authors", "Autoren", "/opds/authors", NAV),
         nav_entry("series", "Reihen", "/opds/series", NAV),
+        nav_entry("tags", "Genres", "/opds/tags", NAV),
         nav_entry("shelves", "Regale", "/opds/shelves", NAV),
     ]
     .concat();
@@ -274,6 +275,7 @@ async fn catalog_feed(
     let (id, title, base) = match catalog {
         Catalog::Authors => ("authors", "Autoren", "/opds/authors"),
         Catalog::Series => ("series", "Reihen", "/opds/series"),
+        Catalog::Tags => ("tags", "Genres", "/opds/tags"),
     };
     let q = catalog::ListQuery {
         cursor: p.cursor,
@@ -311,6 +313,36 @@ pub async fn series_list(
     Query(p): Query<PageQuery>,
 ) -> ApiResult<Response> {
     catalog_feed(&state, &user, Catalog::Series, p).await
+}
+
+pub async fn tags(
+    State(state): State<AppState>,
+    OpdsUser(user): OpdsUser,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    catalog_feed(&state, &user, Catalog::Tags, p).await
+}
+
+pub async fn tag(
+    State(state): State<AppState>,
+    OpdsUser(user): OpdsUser,
+    Path(id): Path<i64>,
+    Query(p): Query<PageQuery>,
+) -> ApiResult<Response> {
+    let q = ListQuery {
+        tag_id: Some(id),
+        cursor: p.cursor,
+        ..ListQuery::default()
+    };
+    book_feed(
+        &state,
+        &user,
+        &format!("tag:{id}"),
+        "Genre",
+        &format!("/opds/tags/{id}"),
+        q,
+    )
+    .await
 }
 
 pub async fn author(

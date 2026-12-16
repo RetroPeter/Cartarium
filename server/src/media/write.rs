@@ -26,11 +26,12 @@ pub struct Fields {
     pub description: Option<String>,
     pub language: Option<String>,
     pub published: Option<String>,
-    pub series: Option<String>,
-    pub series_index: Option<f64>,
+    /// Hauptreihe zuerst
+    pub series: Vec<super::SeriesEntry>,
+    pub tags: Vec<String>,
 }
 
-fn temp_path(original: &Path) -> PathBuf {
+pub(crate) fn temp_path(original: &Path) -> PathBuf {
     let name = original
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -39,7 +40,11 @@ fn temp_path(original: &Path) -> PathBuf {
 }
 
 /// Ersetzt das Original durch die geprüfte Kopie; bei Fehlern wird die Kopie entfernt.
-fn finish(temp: &Path, original: &Path, verify: impl FnOnce(&Path) -> bool) -> WriteResult<()> {
+pub(crate) fn finish(
+    temp: &Path,
+    original: &Path,
+    verify: impl FnOnce(&Path) -> bool,
+) -> WriteResult<()> {
     let ok = std::fs::File::open(temp).and_then(|f| f.sync_all()).is_ok() && verify(temp);
     if !ok {
         std::fs::remove_file(temp).ok();
@@ -62,11 +67,12 @@ fn replaced(e: &BytesStart) -> bool {
             .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
     };
     match e.local_name().as_ref() {
-        b"title" | b"creator" | b"description" | b"language" | b"date" => true,
+        b"title" | b"creator" | b"description" | b"language" | b"date" | b"subject" => true,
         b"meta" => {
             matches!(attr(b"name").as_deref(), Some("calibre:series" | "calibre:series_index"))
                 || matches!(attr(b"property").as_deref(), Some("belongs-to-collection" | "group-position"))
                 // Verweise auf ersetzte Einträge (z. B. Rollen von Sprechern) gehen mit
+                || matches!(attr(b"property").as_deref(), Some("collection-type"))
                 || attr(b"refines").is_some_and(|r| r.starts_with("#cartarium-"))
         }
         _ => false,
@@ -109,16 +115,48 @@ fn write_fields<W: Write>(w: &mut Writer<W>, f: &Fields) -> std::io::Result<()> 
     if let Some(p) = &f.published {
         write_text(w, BytesStart::new("dc:date"), p)?;
     }
-    if let Some(s) = &f.series {
+    for t in &f.tags {
+        write_text(w, BytesStart::new("dc:subject"), t)?;
+    }
+    // EPUB 3 kennt mehrere Reihen; die Hauptreihe zusätzlich für Calibre und ältere Leser.
+    for (i, s) in f.series.iter().enumerate() {
+        let id = format!("cartarium-series{i}");
+        let refines = format!("#{id}");
+        write_text(
+            w,
+            BytesStart::new("meta")
+                .with_attributes([("property", "belongs-to-collection"), ("id", id.as_str())]),
+            &s.name,
+        )?;
+        write_text(
+            w,
+            BytesStart::new("meta").with_attributes([
+                ("refines", refines.as_str()),
+                ("property", "collection-type"),
+            ]),
+            "series",
+        )?;
+        if let Some(n) = s.number {
+            write_text(
+                w,
+                BytesStart::new("meta").with_attributes([
+                    ("refines", refines.as_str()),
+                    ("property", "group-position"),
+                ]),
+                &n.to_string(),
+            )?;
+        }
+    }
+    if let Some(main) = f.series.first() {
         w.write_event(Event::Empty(BytesStart::new("meta").with_attributes([
             ("name", "calibre:series"),
-            ("content", s.as_str()),
+            ("content", main.name.as_str()),
         ])))?;
-        if let Some(i) = f.series_index {
-            let index = i.to_string();
+        if let Some(n) = main.number {
+            let number = n.to_string();
             w.write_event(Event::Empty(BytesStart::new("meta").with_attributes([
                 ("name", "calibre:series_index"),
-                ("content", index.as_str()),
+                ("content", number.as_str()),
             ])))?;
         }
     }
@@ -210,6 +248,7 @@ fn set_tags(tag: &mut Tag, f: &Fields) {
     set(ItemKey::Description, f.description.clone());
     set(ItemKey::Language, f.language.clone());
     set(ItemKey::Year, f.published.clone());
+    set(ItemKey::Genre, Some(f.tags.join("; ")));
 }
 
 /// Schreibt die Angaben in alle Dateien eines Hörbuchs. Erst wenn alle Kopien geprüft sind, wird ersetzt.
@@ -254,6 +293,7 @@ pub fn write_audio(paths: &[PathBuf], f: &Fields) -> WriteResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::media::SeriesEntry;
 
     #[test]
     fn opf_keeps_other_metadata_and_replaces_ours() {
@@ -261,8 +301,17 @@ mod tests {
         let f = Fields {
             title: "Effi Briest & Co".into(),
             authors: vec!["Theodor Fontane".into()],
-            series: Some("Klassiker".into()),
-            series_index: Some(3.0),
+            series: vec![
+                SeriesEntry {
+                    name: "Klassiker".into(),
+                    number: Some(3.0),
+                },
+                SeriesEntry {
+                    name: "Fontane".into(),
+                    number: None,
+                },
+            ],
+            tags: vec!["Roman".into()],
             ..Fields::default()
         };
         let out = String::from_utf8(rewrite_opf(opf, &f).unwrap()).unwrap();
@@ -282,6 +331,17 @@ mod tests {
             out.contains(r#"<meta name="calibre:series_index" content="3"/>"#),
             "{out}"
         );
+        assert!(
+            out.contains(
+                r##"<meta property="belongs-to-collection" id="cartarium-series1">Fontane</meta>"##
+            ) && out.contains(
+                r##"<meta refines="#cartarium-series0" property="group-position">3</meta>"##
+            ) && out.contains("<dc:subject>Roman</dc:subject>"),
+            "{out}"
+        );
+        // Ein zweites Schreiben ersetzt die eigenen Einträge, statt sie zu verdoppeln
+        let again = String::from_utf8(rewrite_opf(&out, &f).unwrap()).unwrap();
+        assert_eq!(again.matches("belongs-to-collection").count(), 2, "{again}");
     }
 
     /// Kleinste gültige MP3: einige leere Frames (MPEG-1 Layer III, 128 kbit/s, 44,1 kHz).
@@ -298,14 +358,16 @@ mod tests {
         files.iter().for_each(|f| tiny_mp3(f));
         let f = Fields {
             title: "Die Schatzinsel".into(),
-            authors: vec!["R. L. Stevenson".into()],
+            authors: vec!["R. L. Stevenson".into(), "Zweiter Autor".into()],
             narrators: vec!["Sprecher".into()],
+            tags: vec!["Abenteuer".into(), "Klassiker".into()],
             ..Fields::default()
         };
         write_audio(&files, &f).unwrap();
         let meta = super::super::audio::read(&files).unwrap();
         assert_eq!(meta.title.as_deref(), Some("Die Schatzinsel"));
-        assert_eq!(meta.authors, ["R. L. Stevenson"]);
+        assert_eq!(meta.authors, ["R. L. Stevenson", "Zweiter Autor"]);
+        assert_eq!(meta.tags, ["Abenteuer", "Klassiker"]);
         assert_eq!(meta.narrators, ["Sprecher"]);
         assert_eq!(
             std::fs::read_dir(dir.path()).unwrap().count(),

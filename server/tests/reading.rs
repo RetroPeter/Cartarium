@@ -182,7 +182,64 @@ async fn catalog_pages_and_preferences() {
     .await;
     assert_eq!(titles(&v), ["Effi Briest"]);
     let (_, series) = call(&ctx, "GET", "/api/v1/series", Some(&token), None).await;
-    assert_eq!(series["items"][0]["name"], "Klassiker");
+    let names: Vec<&str> = series["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Fontane-Werke", "Klassiker"]);
+    // In der Ansicht einer Nebenreihe zählt deren Nummer
+    let werke = series["items"][0]["id"].as_i64().unwrap();
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books?series_id={werke}&sort=series"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (
+            v["items"][0]["series"].as_str(),
+            v["items"][0]["series_index"].as_f64()
+        ),
+        (Some("Fontane-Werke"), Some(12.0))
+    );
+
+    // Genres: Liste, Filter, Suche und intelligentes Regal
+    let (_, tags) = call(&ctx, "GET", "/api/v1/tags", Some(&token), None).await;
+    assert_eq!(tags["items"][1]["name"], "Roman");
+    let roman = tags["items"][1]["id"].as_i64().unwrap();
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books?tag_id={roman}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(titles(&v), ["Effi Briest"]);
+    let (_, v) = call(&ctx, "GET", "/api/v1/books?q=realis", Some(&token), None).await;
+    assert_eq!(titles(&v), ["Effi Briest"]);
+    let (s, shelf) = call(
+        &ctx,
+        "POST",
+        "/api/v1/shelves",
+        Some(&token),
+        Some(json!({"name": "Ohne Romane", "rules": {"conditions": [{"field": "tag", "op": "not_equals", "value": "roman"}]}})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{shelf}");
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books?shelf_id={}", shelf["id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(titles(&v), ["comic"]);
 
     let (s, page) = call_raw(
         &ctx,

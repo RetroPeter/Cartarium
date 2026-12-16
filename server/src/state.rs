@@ -3,7 +3,7 @@ use crate::devices::DeviceAuth;
 use crate::oidc::OidcState;
 use crate::throttle::LoginThrottle;
 use sqlx::SqlitePool;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteSynchronous};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -36,6 +36,8 @@ impl AppState {
             .filename(cfg.data_dir.join("cartarium.db"))
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
+            // Im WAL-Modus sicher und deutlich schneller als FULL
+            .synchronous(SqliteSynchronous::Normal)
             .foreign_keys(true)
             .busy_timeout(Duration::from_secs(5));
         let db = SqlitePool::connect_with(opts).await?;

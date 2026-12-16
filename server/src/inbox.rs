@@ -60,8 +60,9 @@ pub fn render(pattern: &str, meta: &Meta) -> PathBuf {
         .as_deref()
         .map(|p| p.chars().take(4).collect::<String>())
         .unwrap_or_default();
-    let index = meta
-        .series_index
+    let main = meta.series.first();
+    let index = main
+        .and_then(|s| s.number)
         .map(|i| {
             if i.fract() == 0.0 {
                 format!("{i:.0}")
@@ -73,7 +74,7 @@ pub fn render(pattern: &str, meta: &Meta) -> PathBuf {
     let values = [
         meta.authors.first().cloned().unwrap_or_default(),
         meta.title.clone().unwrap_or_default(),
-        meta.series.clone().unwrap_or_default(),
+        main.map(|s| s.name.clone()).unwrap_or_default(),
         index,
         year,
         meta.language.clone().unwrap_or_default(),
@@ -208,7 +209,10 @@ mod tests {
         let meta = Meta {
             title: Some("Wer? Wie: Was / Warum.".into()),
             authors: vec!["../../etc".into()],
-            series_index: Some(3.0),
+            series: vec![media::SeriesEntry {
+                name: "Reihe".into(),
+                number: Some(3.0),
+            }],
             ..Meta::default()
         };
         let p = render("{author}/{series_index} {title}", &meta);

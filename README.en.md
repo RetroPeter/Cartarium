@@ -15,11 +15,11 @@
 - **Cartarium Server** (`server/`): runs on your NAS or server, scans your book
   folders and serves them. Written in Rust, a single program with SQLite – fast and
   lean (around 10 MB of memory when idle).
-- **Cartarium app** (`app/`): app for Android and iOS, written in Flutter.
-  It is being moved to the new server and will follow shortly.
+- **Cartarium app** (`app/`): app for Android and iOS, written in Flutter. The same
+  app runs as the **web interface** in the browser; the server serves it at its own
+  address.
 
-> Until the app is ready, the server can be used with any e-reader via OPDS, with
-> KOReader and through the API. A guide for trying it out (in German) is in
+> The app is still being tested. A guide for trying it out (in German) is in
 > [docs/testen.md](docs/testen.md).
 
 ## Features
@@ -77,8 +77,9 @@ Requirement: DSM 7.2 or later with **Container Manager**.
    `docker/cartarium` as the path, "Create docker-compose.yml" as the source and
    paste the content of [`docker-compose.yml`](docker-compose.yml). Adjust the books
    folder (`/volume1/ebooks`) if needed.
-4. **Start:** afterwards `http://<NAS-IP>:8420/api/v1/system` shows the version.
-5. **Set up:** in the Cartarium app, enter `http://<NAS-IP>:8420`, create the first
+4. **Start:** afterwards `http://<NAS-IP>:6060/api/v1/system` shows the version.
+5. **Set up:** open `http://<NAS-IP>:6060` in the browser (or enter this address in
+   the Cartarium app), create the first
    user (administrator) and add a library with the path `/books`.
 
 ### Other systems with Docker
@@ -88,7 +89,7 @@ books folder, then run `docker compose up -d`.
 
 ### Security and backup
 
-- **Do not expose** port 8420 to the internet directly. Use a VPN or a reverse proxy
+- **Do not expose** port 6060 to the internet directly. Use a VPN or a reverse proxy
   with HTTPS (Synology: Control Panel → Login Portal → Advanced → Reverse Proxy).
 - The container runs without root, with a read-only file system and without extra
   capabilities.
@@ -101,9 +102,9 @@ Devices use a **separate device password**, independent of the main password
 (set in the app's settings or via `PUT /api/v1/me/device-password`).
 
 - **OPDS catalog** (e.g. KOReader, Moon+ Reader, Thorium):
-  `http://<server>:8420/opds`, sign in with username and device password
+  `http://<server>:6060/opds`, sign in with username and device password
 - **KOReader progress:** Tools → Progress sync → Custom sync server →
-  `http://<server>:8420/koreader`. When you read a book from the library, the
+  `http://<server>:6060/koreader`. When you read a book from the library, the
   progress is taken over by the server as well
 
 ## OIDC
@@ -136,22 +137,27 @@ published as `ghcr.io/retropeter/cartarium` with `latest` and the version number
 
 ## Building yourself
 
-Requires [Rust](https://rustup.rs) (stable).
+Requires [Rust](https://rustup.rs) (stable) and [Flutter](https://flutter.dev) (stable).
 
 ```
-cd server
+cd app
+flutter build web --release --no-web-resources-cdn
+cd ../server
 cargo test
-cargo run --release
+CARTARIUM_WEB=../app/build/web cargo run --release
 ```
 
-The server then runs on `http://localhost:8420`, data lives in `server/data`.
-Configurable via environment variables: `CARTARIUM_DATA` (data folder) and
-`CARTARIUM_BIND` (address and port, default `0.0.0.0:8420`).
+The server then runs on `http://localhost:6060`, data lives in `server/data`.
+Configurable via environment variables: `CARTARIUM_DATA` (data folder),
+`CARTARIUM_BIND` (address and port, default `0.0.0.0:6060`) and `CARTARIUM_WEB`
+(folder of the web interface, default `web`).
+
+Android app (APK): `cd app && flutter build apk --release`.
 
 Build the Docker image yourself:
 
 ```
-docker build -t cartarium server
+docker build -t cartarium -f server/Dockerfile .
 ```
 
 ## Project layout
@@ -168,6 +174,8 @@ server/src/providers.rs metadata sources (Open Library, Google Books)
 server/src/oidc.rs      OIDC sign-in
 server/migrations/      database schema
 server/tests/           API tests (sign-in, permissions, scan, administration, devices)
+app/lib/                app and web interface (pages, reader, audiobook player, translations)
+app/web/reader/         reader for EPUB, PDF and comics (foliate-js with pdf.js)
 docs/                   logo, test guide
 ```
 

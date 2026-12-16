@@ -17,6 +17,8 @@ use sqlx::SqlitePool;
 
 const ACCESS_TTL: i64 = 15 * 60;
 const REFRESH_TTL: i64 = 30 * 24 * 60 * 60;
+/// Lang genug für ein Hörbuch am Stück, ohne dass ein Ticket ewig gilt
+const TICKET_TTL: i64 = 12 * 60 * 60;
 pub const MIN_PASSWORD_LEN: usize = 8;
 /// Obergrenze, damit niemand den Server mit riesigen Passwörtern beim Hashen auslastet.
 pub const MAX_PASSWORD_LEN: usize = 256;
@@ -138,6 +140,48 @@ pub async fn issue_session(db: &SqlitePool, user_id: i64, device: &str) -> ApiRe
         refresh_token: refresh,
         expires_in: ACCESS_TTL,
     })
+}
+
+/// Stellt ein Ticket für `GET /books/{id}/stream` aus. Es hängt an der Sitzung des Tokens:
+/// Abmelden oder Passwortwechsel machen es ungültig.
+pub async fn issue_ticket(db: &SqlitePool, headers: &HeaderMap, book_id: i64) -> ApiResult<String> {
+    let token = bearer(headers).ok_or(ApiError::UNAUTHORIZED)?;
+    let (ticket, t) = (random_token(), now());
+    sqlx::query("DELETE FROM stream_tickets WHERE expires <= ?")
+        .bind(t)
+        .execute(db)
+        .await?;
+    let inserted = sqlx::query(
+        "INSERT INTO stream_tickets (hash, session_id, book_id, expires)
+         SELECT ?, id, ?, ? FROM sessions WHERE access_hash = ? AND access_expires > ?",
+    )
+    .bind(digest(&ticket))
+    .bind(book_id)
+    .bind(t + TICKET_TTL)
+    .bind(digest(token))
+    .bind(t)
+    .execute(db)
+    .await?
+    .rows_affected();
+    if inserted == 0 {
+        return Err(ApiError::UNAUTHORIZED);
+    }
+    Ok(ticket)
+}
+
+/// Benutzer hinter einem gültigen Ticket für genau dieses Buch
+pub async fn ticket_user(db: &SqlitePool, ticket: &str, book_id: i64) -> ApiResult<CurrentUser> {
+    sqlx::query_as(
+        "SELECT u.id, u.is_admin, u.can_upload, u.can_edit FROM stream_tickets t
+         JOIN sessions s ON s.id = t.session_id JOIN users u ON u.id = s.user_id
+         WHERE t.hash = ? AND t.book_id = ? AND t.expires > ?",
+    )
+    .bind(digest(ticket))
+    .bind(book_id)
+    .bind(now())
+    .fetch_optional(db)
+    .await?
+    .ok_or(ApiError::UNAUTHORIZED)
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {

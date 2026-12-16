@@ -33,7 +33,7 @@ pub async fn can_access(db: &SqlitePool, user: &CurrentUser, library_id: i64) ->
 
 async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
     let (name, book_count): (String, i64) =
-        sqlx::query_as("SELECT name, (SELECT COUNT(*) FROM books WHERE library_id = l.id) FROM libraries l WHERE id = ?")
+        sqlx::query_as("SELECT name, (SELECT COUNT(*) FROM books WHERE library_id = l.id AND missing_since IS NULL) FROM libraries l WHERE id = ?")
             .bind(id)
             .fetch_optional(&state.db)
             .await?

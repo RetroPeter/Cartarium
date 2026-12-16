@@ -202,8 +202,8 @@ pub async fn notebook(
     Query(q): Query<NotebookQuery>,
 ) -> ApiResult<Response> {
     let rows: Vec<Annotation> = sqlx::query_as(&format!(
-        "{SELECT} WHERE user_id = ? AND kind != 'bookmark' AND book_id IN (SELECT b.id FROM books b WHERE ? OR b.library_id IN
-            (SELECT library_id FROM library_access WHERE user_id = ?)) ORDER BY book_id, created_at"
+        "{SELECT} WHERE user_id = ? AND kind != 'bookmark' AND book_id IN (SELECT b.id FROM books b WHERE b.missing_since IS NULL AND (? OR b.library_id IN
+            (SELECT library_id FROM library_access WHERE user_id = ?))) ORDER BY book_id, created_at"
     ))
     .bind(user.id)
     .bind(user.is_admin)

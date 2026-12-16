@@ -1,0 +1,482 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../core/models.dart';
+import '../core/repository.dart';
+import '../core/scope.dart';
+import '../core/texts.dart';
+import '../theme/skin.dart';
+import '../audio/audiobook_page.dart';
+import '../offline/offline_page.dart';
+import '../reader/reader_page.dart';
+import '../widgets/common.dart';
+import '../widgets/cover.dart';
+import 'book_dialogs.dart';
+import 'library_page.dart';
+import 'metadata_form.dart';
+import 'shell.dart';
+
+/// Ein Buch: Cover, Aktionen, Übersicht, Metadaten (bearbeiten), Dateien.
+/// Gibt beim Verlassen `true` zurück, wenn sich etwas geändert hat.
+class BookPage extends StatefulWidget {
+  const BookPage({super.key, required this.bookId});
+
+  final int bookId;
+
+  @override
+  State<BookPage> createState() => _BookPageState();
+}
+
+class _BookPageState extends State<BookPage> {
+  late Future<BookDetail> _future = context.repo.book(widget.bookId);
+  bool _changed = false;
+
+  void _reload({bool coverChanged = false}) {
+    if (coverChanged) forgetCover(widget.bookId);
+    setState(() {
+      _changed = true;
+      _future = context.repo.book(widget.bookId);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) Navigator.of(context).pop(_changed);
+    },
+    child: Scaffold(
+      appBar: AppBar(),
+      body: FutureBuilder<BookDetail>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.hasError)
+            return ErrorView(snap.error!, onRetry: () => _reload());
+          if (!snap.hasData)
+            return const Center(child: CircularProgressIndicator());
+          return _BookView(book: snap.data!, onChanged: _reload);
+        },
+      ),
+    ),
+  );
+}
+
+class _BookView extends StatelessWidget {
+  const _BookView({required this.book, required this.onChanged});
+
+  final BookDetail book;
+  final void Function({bool coverChanged}) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final skin = context.skin;
+    final user = context.app.session.user!;
+    final wide = MediaQuery.sizeOf(context).width >= Shell.wideBreakpoint;
+    final canEdit = user.isAdmin || user.canEdit;
+    final cover = BookCover(
+      bookId: book.id,
+      title: book.title,
+      author: book.authorLine,
+      hasCover: book.hasCover,
+      width: wide ? 240 : 170,
+      square: book.kind == BookKind.audiobook,
+    );
+    final heading = Column(
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        SelectableText(
+          book.title,
+          textAlign: wide ? TextAlign.start : TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'Cinzel',
+            fontSize: wide ? 40 : 28,
+            fontWeight: FontWeight.w600,
+            height: 1.1,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          [
+            book.authorLine,
+            ...book.series.map((s) => s.label),
+          ].where((s) => s.isNotEmpty).join(' · '),
+          textAlign: wide ? TextAlign.start : TextAlign.center,
+          style: TextStyle(fontSize: 16, color: skin.muted),
+        ),
+      ],
+    );
+    final tabs = [
+      (l.tabOverview, _Overview(book: book)),
+      if (canEdit)
+        (l.tabMetadata, MetadataForm(book: book, onSaved: onChanged)),
+      (l.tabFiles, _Files(book: book, onChanged: onChanged)),
+    ];
+    return DefaultTabController(
+      length: tabs.length,
+      child: NestedScrollView(
+        headerSliverBuilder: (context, _) => [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(wide ? 40 : 20, 8, wide ? 40 : 20, 0),
+            sliver: SliverToBoxAdapter(
+              child: Flex(
+                direction: wide ? Axis.horizontal : Axis.vertical,
+                crossAxisAlignment: wide
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
+                children: [
+                  cover,
+                  SizedBox(width: wide ? 40 : 0, height: wide ? 0 : 20),
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: Column(
+                      crossAxisAlignment: wide
+                          ? CrossAxisAlignment.start
+                          : CrossAxisAlignment.stretch,
+                      children: [
+                        heading,
+                        const SizedBox(height: 18),
+                        BookActions(book: book, onChanged: onChanged),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(wide ? 40 : 8, 16, wide ? 40 : 8, 0),
+              child: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                labelColor: skin.accent,
+                unselectedLabelColor: skin.muted,
+                indicatorColor: skin.accent,
+                dividerColor: skin.line,
+                labelStyle: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                  fontFamily: 'Inter',
+                ),
+                tabs: [for (final t in tabs) Tab(text: t.$1)],
+              ),
+            ),
+          ),
+        ],
+        body: TabBarView(
+          children: [
+            for (final t in tabs)
+              SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  wide ? 40 : 20,
+                  20,
+                  wide ? 40 : 20,
+                  40,
+                ),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: t.$2,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Lesen, Herunterladen, Senden, Regal, Status, Sitzung nachtragen.
+class BookActions extends StatelessWidget {
+  const BookActions({super.key, required this.book, required this.onChanged});
+
+  final BookDetail book;
+  final void Function({bool coverChanged}) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final progress = book.progress;
+    final percent = progress?.percent.round() ?? 0;
+    final read = progress?.status == ReadStatus.read;
+    final primary = book.kind == BookKind.audiobook
+        ? l.listen
+        : (percent > 0 && !read ? l.continueAt(percent) : l.read);
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      alignment: WrapAlignment.center,
+      children: [
+        FilledButton.icon(
+          onPressed: () =>
+              (book.kind == BookKind.audiobook
+                      ? openAudiobook(context, book)
+                      : openReader(context, book))
+                  .then((_) => onChanged()),
+          icon: Icon(
+            book.kind == BookKind.audiobook
+                ? Icons.play_arrow
+                : Icons.menu_book_outlined,
+          ),
+          label: Text(primary),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _download(context),
+          icon: const Icon(Icons.download_outlined),
+          label: Text(l.download),
+        ),
+        OfflineButton(book: book),
+        OutlinedButton.icon(
+          onPressed: () => addToShelfSheet(context, book.id),
+          icon: const Icon(Icons.bookmark_add_outlined),
+          label: Text(l.addToShelf),
+        ),
+        PopupMenuButton<String>(
+          tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+          icon: const Icon(Icons.more_horiz),
+          onSelected: (action) async {
+            final repo = context.repo;
+            switch (action) {
+              case 'read':
+                if (await run(
+                  context,
+                  () => repo.setStatus(
+                    book.id,
+                    read ? ReadStatus.unread : ReadStatus.read,
+                  ),
+                ))
+                  onChanged();
+              case 'peek':
+                await openReader(context, book, peek: true);
+              case 'send':
+                await sendToReaderDialog(context, book.id);
+              case 'session':
+                if (await addSessionDialog(context, book.id)) onChanged();
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'read',
+              child: Text(read ? l.markUnread : l.markRead),
+            ),
+            if (book.kind != BookKind.audiobook) ...[
+              PopupMenuItem(value: 'peek', child: Text(l.peek)),
+              PopupMenuItem(value: 'send', child: Text(l.sendToReader)),
+            ],
+            PopupMenuItem(value: 'session', child: Text(l.addSession)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _download(BuildContext context) async {
+    final repo = context.repo;
+    for (final f in book.files) {
+      final name = book.files.length > 1
+          ? '${book.title} ${f.position + 1}.${f.format}'
+          : '${book.title}.${f.format}';
+      final ok = await run(context, () async {
+        final bytes = Uint8List.fromList(
+          await repo.file(book.id, position: f.position),
+        );
+        // Im Browser ein Download, in der App der Speichern-Dialog des Systems
+        await FilePicker.saveFile(fileName: safeFileName(name), bytes: bytes);
+      });
+      if (!ok) return;
+    }
+  }
+}
+
+/// Dateiname ohne Zeichen, die Windows, macOS oder Android ablehnen.
+String safeFileName(String name) =>
+    name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ').trim();
+
+class _Overview extends StatelessWidget {
+  const _Overview({required this.book});
+
+  final BookDetail book;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final skin = context.skin;
+    final rows = <(String, String)>[
+      if (book.format != null) (l.format, book.format!),
+      if (book.language != null) (l.language, book.language!),
+      if (book.published != null) (l.published, book.published!),
+      if (book.pageCount != null) (l.pages, '${book.pageCount}'),
+      if (book.durationMs != null)
+        (l.duration, formatDuration(Duration(milliseconds: book.durationMs!))),
+      if (book.narrators.isNotEmpty) (l.narrators, book.narrators.join(', ')),
+      if (book.isbn != null) (l.isbn, book.isbn!),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (book.description != null) ...[
+          SelectableText(
+            book.description!,
+            style: TextStyle(
+              fontFamily: 'EB Garamond',
+              fontSize: 18,
+              height: 1.55,
+              color: skin.body,
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (book.series.isNotEmpty || book.tags.isNotEmpty) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final s in book.series)
+                ActionChip(
+                  avatar: Icon(
+                    Icons.layers_outlined,
+                    size: 16,
+                    color: skin.accent,
+                  ),
+                  label: Text(s.label),
+                  onPressed: () => _openSearch(context, s.name),
+                ),
+              for (final t in book.tags)
+                ActionChip(
+                  avatar: Icon(
+                    Icons.sell_outlined,
+                    size: 16,
+                    color: skin.accent,
+                  ),
+                  label: Text(t),
+                  onPressed: () => _openSearch(context, t),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
+        ],
+        for (final (label, value) in rows)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: skin.line)),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 140,
+                  child: Text(
+                    label,
+                    style: TextStyle(color: skin.muted, fontSize: 14),
+                  ),
+                ),
+                Expanded(
+                  child: SelectableText(
+                    value,
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _openSearch(BuildContext context, String text) =>
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => LibraryPage(
+            title: text,
+            query: BookQuery(q: text),
+          ),
+        ),
+      );
+}
+
+String formatDuration(Duration d) => d.inHours > 0
+    ? '${d.inHours} h ${d.inMinutes.remainder(60)} min'
+    : '${d.inMinutes} min';
+
+String formatBytes(int bytes) {
+  if (bytes >= 1 << 30) return '${(bytes / (1 << 30)).toStringAsFixed(1)} GB';
+  if (bytes >= 1 << 20) return '${(bytes / (1 << 20)).toStringAsFixed(1)} MB';
+  return '${(bytes / 1024).ceil()} KB';
+}
+
+class _Files extends StatelessWidget {
+  const _Files({required this.book, required this.onChanged});
+
+  final BookDetail book;
+  final void Function({bool coverChanged}) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final skin = context.skin;
+    final user = context.app.session.user!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final f in book.files)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              book.kind == BookKind.audiobook
+                  ? Icons.audio_file_outlined
+                  : Icons.description_outlined,
+            ),
+            title: Text(f.format.toUpperCase()),
+            subtitle: Text(
+              [
+                formatBytes(f.size),
+                if (f.durationMs != null)
+                  formatDuration(Duration(milliseconds: f.durationMs!)),
+              ].join(' · '),
+              style: TextStyle(color: skin.muted),
+            ),
+          ),
+        if ((user.isAdmin || user.canUpload) && book.files.length == 1) ...[
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => _upload(context),
+            icon: const Icon(Icons.upload_file_outlined),
+            label: Text(l.uploadNewVersion),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l.uploadNewVersionHint,
+            style: TextStyle(color: skin.muted, fontSize: 13),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _upload(BuildContext context) async {
+    final l = context.l;
+    final repo = context.repo;
+    final format = book.files.single.format;
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: [format],
+    );
+    final file = picked.firstOrNull;
+    final length = await file?.length();
+    if (file == null || length == null || !context.mounted) return;
+    if (await run(
+      context,
+      () => repo.replaceFile(book.id, file.readAsByteStream(), length),
+      success: l.saved,
+    )) {
+      onChanged(coverChanged: true);
+    }
+  }
+}

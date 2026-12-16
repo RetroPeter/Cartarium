@@ -2,12 +2,13 @@
 
 use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
+use crate::media::SeriesEntry;
 use crate::media::write::{self, Fields};
 use crate::providers::{self, Candidate, Provider};
 use crate::routes::admin::audit;
 use crate::routes::books::{people, require_visible};
 use crate::state::AppState;
-use crate::{now, scan};
+use crate::{names, now, scan};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -21,6 +22,8 @@ const MAX_TITLE_LEN: usize = 500;
 const MAX_FIELD_LEN: usize = 200;
 const MAX_DESCRIPTION_LEN: usize = 20_000;
 const MAX_PEOPLE: usize = 50;
+const MAX_SERIES: usize = 20;
+const MAX_TAGS: usize = 100;
 
 fn require_edit(user: &CurrentUser) -> ApiResult<()> {
     if user.is_admin || user.can_edit {
@@ -38,8 +41,9 @@ pub struct BookEdit {
     language: Option<String>,
     published: Option<String>,
     isbn: Option<String>,
-    series: Option<String>,
-    series_index: Option<f64>,
+    /// Ersetzt alle Reihen; die erste ist die Hauptreihe, leere Liste = keine Reihe.
+    series: Option<Vec<SeriesEntry>>,
+    tags: Option<Vec<String>>,
     authors: Option<Vec<String>>,
     narrators: Option<Vec<String>>,
     /// Cover von einer Metadatenquelle übernehmen
@@ -52,20 +56,28 @@ fn too_long(value: Option<&String>, max: usize) -> bool {
 
 impl BookEdit {
     fn validate(&self) -> ApiResult<()> {
-        let people_ok = |p: &Option<Vec<String>>| {
+        let names_ok = |p: &Option<Vec<String>>, max: usize| {
             p.as_ref().is_none_or(|v| {
-                v.len() <= MAX_PEOPLE && v.iter().all(|n| !too_long(Some(n), MAX_FIELD_LEN))
+                v.len() <= max && v.iter().all(|n| !too_long(Some(n), MAX_FIELD_LEN))
             })
         };
+        let series_ok = self.series.as_ref().is_none_or(|list| {
+            list.len() <= MAX_SERIES
+                && list.iter().all(|s| {
+                    !too_long(Some(&s.name), MAX_FIELD_LEN)
+                        && s.number.is_none_or(|n| n.is_finite() && n >= 0.0)
+                })
+        });
         let invalid = self.title.as_ref().is_some_and(|t| t.trim().is_empty())
             || too_long(self.title.as_ref(), MAX_TITLE_LEN)
             || too_long(self.description.as_ref(), MAX_DESCRIPTION_LEN)
-            || [&self.language, &self.published, &self.isbn, &self.series]
+            || [&self.language, &self.published, &self.isbn]
                 .iter()
                 .any(|f| too_long(f.as_ref(), MAX_FIELD_LEN))
-            || self.series_index.is_some_and(|i| !i.is_finite() || i < 0.0)
-            || !people_ok(&self.authors)
-            || !people_ok(&self.narrators);
+            || !series_ok
+            || !names_ok(&self.tags, MAX_TAGS)
+            || !names_ok(&self.authors, MAX_PEOPLE)
+            || !names_ok(&self.narrators, MAX_PEOPLE);
         if invalid {
             Err(ApiError::bad_request("invalid_metadata"))
         } else {
@@ -106,20 +118,11 @@ async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> ApiResult<()>
                 .await?;
         }
     }
-    if let Some(series) = opt(&edit.series) {
-        let id = scan::series_id(&mut tx, series).await?;
-        sqlx::query("UPDATE books SET series_id = ? WHERE id = ?")
-            .bind(id)
-            .bind(book_id)
-            .execute(&mut *tx)
-            .await?;
+    if let Some(series) = &edit.series {
+        names::set_series(&mut tx, book_id, series).await?;
     }
-    if let Some(index) = edit.series_index {
-        sqlx::query("UPDATE books SET series_index = ? WHERE id = ?")
-            .bind(index)
-            .bind(book_id)
-            .execute(&mut *tx)
-            .await?;
+    if let Some(tags) = &edit.tags {
+        names::set_tags(&mut tx, book_id, tags).await?;
     }
     if edit.authors.is_some() || edit.narrators.is_some() {
         let authors = match &edit.authors {
@@ -130,7 +133,7 @@ async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> ApiResult<()>
             Some(n) => n.clone(),
             None => people(&state.db, book_id, "narrator").await?,
         };
-        scan::set_people(&mut tx, book_id, &authors, &narrators).await?;
+        names::set_people(&mut tx, book_id, &authors, &narrators).await?;
     }
     sqlx::query("UPDATE books SET locked = 1, updated_at = ? WHERE id = ?")
         .bind(now())
@@ -279,8 +282,6 @@ struct StoredMeta {
     description: Option<String>,
     language: Option<String>,
     published: Option<String>,
-    series: Option<String>,
-    series_index: Option<f64>,
 }
 
 /// Schreibt die aktuellen Angaben in die Datei(en) des Buchs (EPUB und Hörbücher).
@@ -291,13 +292,11 @@ pub async fn write_to_file(
 ) -> ApiResult<StatusCode> {
     require_edit(&user)?;
     require_visible(&state.db, &user, id).await?;
-    let row: StoredMeta = sqlx::query_as(
-        "SELECT b.title, b.description, b.language, b.published, s.name AS series, b.series_index FROM books b
-         LEFT JOIN series s ON s.id = b.series_id WHERE b.id = ?",
-    )
-    .bind(id)
-    .fetch_one(&state.db)
-    .await?;
+    let row: StoredMeta =
+        sqlx::query_as("SELECT title, description, language, published FROM books WHERE id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
     let fields = Fields {
         title: row.title,
         authors: people(&state.db, id, "author").await?,
@@ -305,8 +304,8 @@ pub async fn write_to_file(
         description: row.description,
         language: row.language,
         published: row.published,
-        series: row.series,
-        series_index: row.series_index,
+        series: names::series_of(&state.db, id).await?,
+        tags: names::tags_of(&state.db, id).await?,
     };
     let files: Vec<(i64, String, String)> = sqlx::query_as(
         "SELECT id, path, format FROM book_files WHERE book_id = ? ORDER BY position",

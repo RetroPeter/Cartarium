@@ -19,7 +19,7 @@ async fn edit_locks_and_survives_rescan_then_writes_file() {
     let lib = library(&ctx, &token).await;
     let id = effi_id(&ctx, &token).await;
 
-    let edit = json!({"title": "Effi Briest (Neuausgabe)", "authors": ["Theodor Fontane", "Hrsg. Anna"], "series": "", "language": "de"});
+    let edit = json!({"title": "Effi Briest (Neuausgabe)", "authors": ["Theodor Fontane", "Hrsg. Anna"], "series": [], "tags": ["Roman", "Lieblingsbuch"], "language": "de"});
     let (s, _) = call(
         &ctx,
         "PATCH",
@@ -53,7 +53,8 @@ async fn edit_locks_and_survives_rescan_then_writes_file() {
     .await;
     assert_eq!(d["title"], "Effi Briest (Neuausgabe)");
     assert_eq!(d["authors"], json!(["Theodor Fontane", "Hrsg. Anna"]));
-    assert_eq!(d["series"], serde_json::Value::Null);
+    assert_eq!(d["series"], json!([]));
+    assert_eq!(d["tags"], json!(["Lieblingsbuch", "Roman"]));
 
     // In die Datei schreiben, Sperre lösen, neu einlesen: der Titel kommt jetzt aus der Datei
     let (s, _) = call(
@@ -89,6 +90,16 @@ async fn edit_locks_and_survives_rescan_then_writes_file() {
     assert_eq!(
         d["isbn"], "9783150069616",
         "andere Angaben der Datei bleiben erhalten"
+    );
+    assert_eq!(
+        d["tags"],
+        json!(["Lieblingsbuch", "Roman"]),
+        "Genres stehen jetzt in der Datei"
+    );
+    assert_eq!(
+        d["series"],
+        json!([]),
+        "Reihen wurden aus der Datei entfernt"
     );
     assert!(
         !ctx.books_dir.read_dir().unwrap().any(|e| e
@@ -366,5 +377,171 @@ async fn settings_inbox_import_and_upload() {
         dups.as_array().unwrap().len(),
         1,
         "zweimal Effi Briest: {dups}"
+    );
+}
+
+#[tokio::test]
+async fn new_version_replaces_file_and_keeps_book() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    let id = effi_id(&ctx, &token).await;
+    let uri = format!("/api/v1/books/{id}/file");
+    call(
+        &ctx,
+        "PUT",
+        &format!("/api/v1/books/{id}/progress"),
+        Some(&token),
+        Some(json!({"percent": 55.0})),
+    )
+    .await;
+
+    // Unbrauchbares wird abgelehnt, das Original bleibt
+    let before = std::fs::read(ctx.books_dir.join("effi.epub")).unwrap();
+    let (s, _) = put_raw(&ctx, &uri, &token, b"kein epub".to_vec()).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        std::fs::read(ctx.books_dir.join("effi.epub")).unwrap(),
+        before
+    );
+
+    // Neue Fassung: gleiches Buch, Fortschritt bleibt
+    let dir = tempfile::tempdir().unwrap();
+    let newer = dir.path().join("neu.epub");
+    write_epub(&newer);
+    let bytes = std::fs::read(&newer).unwrap();
+    let (s, v) = put_raw(&ctx, &uri, &token, bytes.clone()).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{v}");
+    wait_scan(&ctx, lib).await;
+    assert_eq!(
+        std::fs::read(ctx.books_dir.join("effi.epub")).unwrap(),
+        bytes
+    );
+    let (_, d) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{id}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(d["progress"]["percent"], 55.0);
+    assert!(
+        !ctx.books_dir.read_dir().unwrap().any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains("cartarium-neu")),
+        "keine Reste"
+    );
+}
+
+#[tokio::test]
+async fn stream_ticket_is_bound_to_book_and_session() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let id = effi_id(&ctx, &token).await;
+    let (s, v) = call(
+        &ctx,
+        "POST",
+        &format!("/api/v1/books/{id}/stream-ticket"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let ticket = v["ticket"].as_str().unwrap().to_owned();
+    let stream = |book: i64| format!("/api/v1/books/{book}/stream?ticket={ticket}");
+
+    // Ohne Kopfzeile abrufbar, mit Spulen
+    let (s, bytes) = call_raw(&ctx, "GET", &stream(id), None, None, Some("bytes=0-3")).await;
+    assert_eq!(s, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(bytes, b"PK\x03\x04");
+
+    // Gilt für kein anderes Buch und nicht ohne gültiges Ticket
+    let (s, _) = call_raw(&ctx, "GET", &stream(id + 1000), None, None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, _) = call_raw(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{id}/stream?ticket=falsch"),
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    // Abmelden beendet auch das Ticket
+    call(&ctx, "POST", "/api/v1/auth/logout", Some(&token), None).await;
+    let (s, _) = call_raw(&ctx, "GET", &stream(id), None, None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn offline_sync_keeps_newer_progress_and_drops_lost_books() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let id = effi_id(&ctx, &token).await;
+    let uri = format!("/api/v1/books/{id}/progress");
+
+    // Neuerer Stand von einem anderen Gerät, dann ein älterer aus der Offline-Warteschlange
+    let (_, now) = call(
+        &ctx,
+        "PUT",
+        &uri,
+        Some(&token),
+        Some(json!({"percent": 60.0})),
+    )
+    .await;
+    let newer = now["updated_at"].as_i64().unwrap();
+    let (_, v) = call(
+        &ctx,
+        "PUT",
+        &uri,
+        Some(&token),
+        Some(json!({"percent": 20.0, "updated_at": newer - 3600})),
+    )
+    .await;
+    assert_eq!(v["percent"], 60.0);
+    // Zeitstempel aus der Zukunft gelten als jetzt
+    let (_, v) = call(
+        &ctx,
+        "PUT",
+        &uri,
+        Some(&token),
+        Some(json!({"percent": 70.0, "updated_at": newer + 999_999})),
+    )
+    .await;
+    assert_eq!(v["percent"], 70.0);
+    assert!(v["updated_at"].as_i64().unwrap() < newer + 999_999);
+
+    let (s, v) = call(
+        &ctx,
+        "POST",
+        "/api/v1/books/visible",
+        Some(&token),
+        Some(json!({"ids": [id, id + 1000]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["ids"], json!([id]));
+
+    let (_, me) = call(&ctx, "GET", "/api/v1/me", Some(&token), None).await;
+    assert_eq!(me["offline_max_days"], 0);
+    call(
+        &ctx,
+        "PATCH",
+        "/api/v1/settings",
+        Some(&token),
+        Some(json!({"offline_max_days": "30"})),
+    )
+    .await;
+    let (_, me) = call(&ctx, "GET", "/api/v1/me", Some(&token), None).await;
+    assert_eq!(
+        (me["offline_max_days"].as_i64(), me["username"].is_string()),
+        (Some(30), true)
     );
 }

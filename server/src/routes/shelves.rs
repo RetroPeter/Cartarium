@@ -34,6 +34,7 @@ pub enum Field {
     Title,
     Author,
     Series,
+    Tag,
     Kind,
     Status,
     Language,
@@ -93,24 +94,35 @@ impl Condition {
     fn push_sql(&self, qb: &mut QueryBuilder<'_, Sqlite>) {
         let column = match self.field {
             Field::Title => "b.title",
-            Field::Series => "s.name",
             Field::Kind => "b.kind",
             Field::Language => "b.language",
             Field::Status => "COALESCE(p.status, 'unread')",
             Field::Library => "CAST(b.library_id AS TEXT)",
+            // Ein Buch hat mehrere davon: bei „ist nicht“ darf keiner passen.
             Field::Author => {
-                // Bei „ist nicht“ darf keiner der Autoren passen.
-                let (prefix, op) = match self.op {
-                    Op::NotEquals => ("NOT EXISTS", Op::Equals),
-                    op => ("EXISTS", op),
-                };
-                qb.push(prefix).push(" (SELECT 1 FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE ba.book_id = b.id AND ");
-                push_compare(qb, "a.name", op, &self.value);
-                qb.push(")");
-                return;
+                return self.push_linked(qb, "book_authors l JOIN authors n ON n.id = l.author_id");
+            }
+            Field::Series => {
+                return self.push_linked(qb, "book_series l JOIN series n ON n.id = l.series_id");
+            }
+            Field::Tag => {
+                return self.push_linked(qb, "book_tags l JOIN tags n ON n.id = l.tag_id");
             }
         };
         push_compare(qb, column, self.op, &self.value);
+    }
+
+    fn push_linked(&self, qb: &mut QueryBuilder<'_, Sqlite>, link: &'static str) {
+        let (prefix, op) = match self.op {
+            Op::NotEquals => ("NOT EXISTS", Op::Equals),
+            op => ("EXISTS", op),
+        };
+        qb.push(prefix)
+            .push(" (SELECT 1 FROM ")
+            .push(link)
+            .push(" WHERE l.book_id = b.id AND ");
+        push_compare(qb, "n.name", op, &self.value);
+        qb.push(")");
     }
 }
 

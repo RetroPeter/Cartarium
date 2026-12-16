@@ -22,6 +22,30 @@ impl Kind {
     }
 }
 
+/// Zugehörigkeit zu einer Reihe, z. B. „Scheibenwelt“ Nr. 8.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SeriesEntry {
+    pub name: String,
+    pub number: Option<f64>,
+}
+
+impl SeriesEntry {
+    /// Fügt eine Reihe hinzu oder ergänzt die Nummer einer schon bekannten (Groß-/Kleinschreibung egal).
+    pub fn merge_into(list: &mut Vec<SeriesEntry>, name: &str, number: Option<f64>) {
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        match list.iter_mut().find(|s| s.name.eq_ignore_ascii_case(name)) {
+            Some(existing) => existing.number = existing.number.or(number),
+            None => list.push(SeriesEntry {
+                name: name.to_owned(),
+                number,
+            }),
+        }
+    }
+}
+
 /// Was sich aus einer Datei an Angaben lesen lässt. Alles ist optional.
 #[derive(Debug, Default)]
 pub struct Meta {
@@ -32,8 +56,10 @@ pub struct Meta {
     pub language: Option<String>,
     pub published: Option<String>,
     pub isbn: Option<String>,
-    pub series: Option<String>,
-    pub series_index: Option<f64>,
+    /// Reihen mit Nummer; die erste ist die Hauptreihe.
+    pub series: Vec<SeriesEntry>,
+    /// Schlagwörter bzw. Genres
+    pub tags: Vec<String>,
     pub cover: Option<Vec<u8>>,
     pub page_count: Option<i64>,
     /// Gesamtdauer und Dauer je Datei (nur Hörbücher)
@@ -58,6 +84,23 @@ pub fn classify(path: &Path) -> Option<(Kind, &'static str)> {
         "opus" => (Kind::Audiobook, "opus"),
         _ => return None,
     })
+}
+
+/// Lässt sich die Datei als dieses Format öffnen? Schützt davor, ein Buch durch Unbrauchbares zu ersetzen.
+pub fn is_valid(format: &str, path: &Path) -> bool {
+    match format {
+        "epub" => epub::read(path).is_ok(),
+        "cbz" => comic::read_cbz(path).is_ok(),
+        "pdf" => std::fs::File::open(path)
+            .and_then(|mut f| {
+                let mut head = [0u8; 5];
+                std::io::Read::read_exact(&mut f, &mut head).map(|_| head == *b"%PDF-")
+            })
+            .unwrap_or(false),
+        "m4b" | "m4a" | "mp3" | "opus" => audio::read(&[path.to_path_buf()]).is_ok(),
+        // shortcut: CBR/CB7 werden nur auf Inhalt geprüft, bis es dafür einen Leser gibt.
+        _ => std::fs::metadata(path).is_ok_and(|m| m.len() > 0),
+    }
 }
 
 /// Liest die Angaben. Fehler in der Datei führen nur zu weniger Angaben, nie zum Abbruch.

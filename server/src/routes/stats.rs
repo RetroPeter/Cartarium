@@ -85,7 +85,7 @@ pub async fn library(
     State(state): State<AppState>,
     user: CurrentUser,
 ) -> ApiResult<Json<LibraryStats>> {
-    const VISIBLE: &str = "(SELECT id FROM books WHERE ?1 OR library_id IN (SELECT library_id FROM library_access WHERE user_id = ?2))";
+    const VISIBLE: &str = "(SELECT id FROM books WHERE missing_since IS NULL AND (?1 OR library_id IN (SELECT library_id FROM library_access WHERE user_id = ?2)))";
     let (books, ebooks, comics, audiobooks, total_duration_ms): (i64, i64, i64, i64, i64) = sqlx::query_as(&format!(
         "SELECT COUNT(*), COALESCE(SUM(kind = 'ebook'), 0), COALESCE(SUM(kind = 'comic'), 0), COALESCE(SUM(kind = 'audiobook'), 0),
                 COALESCE(SUM(duration_ms), 0) FROM books WHERE id IN {VISIBLE}"
@@ -96,7 +96,7 @@ pub async fn library(
     .await?;
     let (authors, series, total_bytes): (i64, i64, i64) = sqlx::query_as(&format!(
         "SELECT (SELECT COUNT(DISTINCT author_id) FROM book_authors WHERE book_id IN {VISIBLE}),
-                (SELECT COUNT(DISTINCT series_id) FROM books WHERE id IN {VISIBLE}),
+                (SELECT COUNT(DISTINCT series_id) FROM book_series WHERE book_id IN {VISIBLE}),
                 (SELECT COALESCE(SUM(size), 0) FROM book_files WHERE book_id IN {VISIBLE})"
     ))
     .bind(user.is_admin)

@@ -28,6 +28,7 @@ pub struct ListQuery {
 pub enum Catalog {
     Authors,
     Series,
+    Tags,
 }
 
 impl Catalog {
@@ -36,7 +37,12 @@ impl Catalog {
             Catalog::Authors => {
                 "FROM authors e JOIN book_authors ba ON ba.author_id = e.id JOIN books b ON b.id = ba.book_id WHERE"
             }
-            Catalog::Series => "FROM series e JOIN books b ON b.series_id = e.id WHERE",
+            Catalog::Series => {
+                "FROM series e JOIN book_series bs ON bs.series_id = e.id JOIN books b ON b.id = bs.book_id WHERE"
+            }
+            Catalog::Tags => {
+                "FROM tags e JOIN book_tags bt ON bt.tag_id = e.id JOIN books b ON b.id = bt.book_id WHERE"
+            }
         }
     }
 }
@@ -61,7 +67,7 @@ pub async fn query(
             .push_bind(like_pattern(term))
             .push(" ESCAPE '\\'");
     }
-    qb.push(" GROUP BY e.id ORDER BY e.name COLLATE NOCASE LIMIT ")
+    qb.push(" GROUP BY e.id ORDER BY e.name COLLATE NOCASE, e.id LIMIT ")
         .push_bind(limit + 1)
         .push(" OFFSET ")
         .push_bind(offset);
@@ -119,4 +125,13 @@ pub async fn series(
         .next()
         .map(Json)
         .ok_or(ApiError::not_found("series_not_found"))
+}
+
+/// Schlagwörter bzw. Genres mit Anzahl der sichtbaren Bücher, z. B. für Filter.
+pub async fn tags(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(q): Query<ListQuery>,
+) -> ApiResult<Json<Page<Entry>>> {
+    Ok(Json(query(&state, &user, Catalog::Tags, None, &q).await?))
 }

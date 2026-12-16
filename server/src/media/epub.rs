@@ -1,4 +1,4 @@
-use super::{Meta, ReadResult};
+use super::{Meta, ReadResult, SeriesEntry};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::collections::HashMap;
@@ -92,6 +92,7 @@ pub fn read(path: &Path) -> ReadResult {
         .to_string();
 
     let mut meta = Meta::default();
+    let mut series = SeriesTags::default();
     // manifest: id -> (href, properties, media-type)
     let mut items: HashMap<String, (String, String, String)> = HashMap::new();
     let mut cover_id = None;
@@ -109,7 +110,7 @@ pub fn read(path: &Path) -> ReadResult {
                     collect_item(&mut items, &a);
                 }
                 if name == "meta" {
-                    collect_meta(&mut meta, &mut cover_id, &a);
+                    collect_meta(&mut series, &mut cover_id, &a);
                 }
                 current = Some((name, a));
                 text.clear();
@@ -118,7 +119,7 @@ pub fn read(path: &Path) -> ReadResult {
                 let a = attrs(&e);
                 match e.local_name().as_ref() {
                     b"item" => collect_item(&mut items, &a),
-                    b"meta" => collect_meta(&mut meta, &mut cover_id, &a),
+                    b"meta" => collect_meta(&mut series, &mut cover_id, &a),
                     _ => {}
                 }
             }
@@ -128,7 +129,7 @@ pub fn read(path: &Path) -> ReadResult {
                 if let Some((name, a)) = current.take() {
                     let value = text.trim().to_string();
                     if !value.is_empty() {
-                        apply_element(&mut meta, &name, &a, value);
+                        apply_element(&mut meta, &mut series, &name, &a, value);
                     }
                 }
                 text.clear();
@@ -137,6 +138,8 @@ pub fn read(path: &Path) -> ReadResult {
             _ => {}
         }
     }
+
+    meta.series = series.into_entries();
 
     let cover_href = items
         .values()
@@ -168,20 +171,57 @@ fn collect_item(
     }
 }
 
+/// Reihenangaben aus EPUB 3 (`belongs-to-collection`, auch mehrere) und Calibre.
+/// Sie kommen in beliebiger Reihenfolge und werden erst am Ende zusammengeführt.
+#[derive(Default)]
+struct SeriesTags {
+    /// (id, Name) in Reihenfolge der Datei
+    collections: Vec<(Option<String>, String)>,
+    /// id der Reihe → Nummer
+    positions: HashMap<String, f64>,
+    calibre: Option<String>,
+    calibre_number: Option<f64>,
+}
+
+impl SeriesTags {
+    fn into_entries(self) -> Vec<SeriesEntry> {
+        // Calibres Reihe zuerst: Sie ist in der Praxis die Hauptreihe.
+        let mut list = Vec::new();
+        if let Some(name) = &self.calibre {
+            SeriesEntry::merge_into(&mut list, name, self.calibre_number);
+        }
+        for (id, name) in &self.collections {
+            let number = id.as_ref().and_then(|id| self.positions.get(id)).copied();
+            SeriesEntry::merge_into(&mut list, name, number);
+        }
+        list
+    }
+}
+
 /// `<meta name=… content=…>` aus EPUB 2 bzw. Calibre.
-fn collect_meta(meta: &mut Meta, cover_id: &mut Option<String>, a: &HashMap<String, String>) {
+fn collect_meta(
+    series: &mut SeriesTags,
+    cover_id: &mut Option<String>,
+    a: &HashMap<String, String>,
+) {
     let (Some(name), Some(content)) = (a.get("name"), a.get("content")) else {
         return;
     };
     match name.as_str() {
         "cover" => *cover_id = Some(content.clone()),
-        "calibre:series" => meta.series = Some(content.clone()),
-        "calibre:series_index" => meta.series_index = content.parse().ok(),
+        "calibre:series" => series.calibre = Some(content.clone()),
+        "calibre:series_index" => series.calibre_number = content.parse().ok(),
         _ => {}
     }
 }
 
-fn apply_element(meta: &mut Meta, name: &str, a: &HashMap<String, String>, value: String) {
+fn apply_element(
+    meta: &mut Meta,
+    series: &mut SeriesTags,
+    name: &str,
+    a: &HashMap<String, String>,
+    value: String,
+) {
     match name {
         "title" if meta.title.is_none() => meta.title = Some(value),
         "creator" => match a.get("role").map(String::as_str) {
@@ -193,11 +233,22 @@ fn apply_element(meta: &mut Meta, name: &str, a: &HashMap<String, String>, value
         "language" if meta.language.is_none() => meta.language = Some(value),
         "date" if meta.published.is_none() => meta.published = Some(value),
         "identifier" if meta.isbn.is_none() => meta.isbn = looks_like_isbn(&value),
-        // EPUB 3: <meta property="belongs-to-collection">Reihe</meta> und group-position
+        "subject" => {
+            if !meta.tags.iter().any(|t| t.eq_ignore_ascii_case(&value)) {
+                meta.tags.push(value);
+            }
+        }
+        // EPUB 3: <meta property="belongs-to-collection" id="c1">Reihe</meta>
+        // und <meta refines="#c1" property="group-position">3</meta>
         "meta" => match a.get("property").map(String::as_str) {
-            Some("belongs-to-collection") if meta.series.is_none() => meta.series = Some(value),
-            Some("group-position") if meta.series_index.is_none() => {
-                meta.series_index = value.parse().ok()
+            Some("belongs-to-collection") => series.collections.push((a.get("id").cloned(), value)),
+            Some("group-position") => {
+                if let (Some(id), Ok(n)) = (
+                    a.get("refines").and_then(|r| r.strip_prefix('#')),
+                    value.parse(),
+                ) {
+                    series.positions.insert(id.to_owned(), n);
+                }
             }
             _ => {}
         },
@@ -226,5 +277,61 @@ mod tests {
             Some("9783150069616")
         );
         assert_eq!(looks_like_isbn("urn:uuid:1234"), None);
+    }
+
+    #[test]
+    fn several_series_with_numbers() {
+        let mut tags = SeriesTags::default();
+        let mut meta = Meta::default();
+        let collection = |id: &str| {
+            HashMap::from([
+                ("property".into(), "belongs-to-collection".into()),
+                ("id".into(), id.into()),
+            ])
+        };
+        let position = |id: &str| {
+            HashMap::from([
+                ("property".into(), "group-position".into()),
+                ("refines".into(), format!("#{id}")),
+            ])
+        };
+        // Nummer vor der Reihe, Calibre doppelt: alles muss zusammenfinden
+        apply_element(&mut meta, &mut tags, "meta", &position("c2"), "1".into());
+        apply_element(
+            &mut meta,
+            &mut tags,
+            "meta",
+            &collection("c1"),
+            "Scheibenwelt".into(),
+        );
+        apply_element(
+            &mut meta,
+            &mut tags,
+            "meta",
+            &collection("c2"),
+            "Die Stadtwache".into(),
+        );
+        apply_element(&mut meta, &mut tags, "meta", &position("c1"), "8".into());
+        collect_meta(
+            &mut tags,
+            &mut None,
+            &HashMap::from([
+                ("name".into(), "calibre:series".into()),
+                ("content".into(), "Scheibenwelt".into()),
+            ]),
+        );
+        assert_eq!(
+            tags.into_entries(),
+            vec![
+                SeriesEntry {
+                    name: "Scheibenwelt".into(),
+                    number: Some(8.0)
+                },
+                SeriesEntry {
+                    name: "Die Stadtwache".into(),
+                    number: Some(1.0)
+                },
+            ]
+        );
     }
 }

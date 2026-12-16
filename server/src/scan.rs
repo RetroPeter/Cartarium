@@ -1,6 +1,6 @@
 use crate::media::{self, Kind, Meta};
-use crate::now;
 use crate::state::AppState;
+use crate::{names, now};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -87,14 +87,13 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
         changed += 1;
     }
 
-    // Fehlende Rechte oder ein nicht erreichbarer Ordner dürfen nicht dazu führen, dass Bücher gelöscht werden.
-    if unreadable == 0 {
-        prune(state, library_id, &seen).await?;
-    } else {
+    // Fehlende Rechte oder ein nicht erreichbarer Ordner dürfen Bücher nicht als fehlend markieren.
+    if unreadable > 0 {
         tracing::warn!(
-            "Bibliothek {library_id}: {unreadable} Einträge nicht lesbar, es wird nichts entfernt"
+            "Bibliothek {library_id}: {unreadable} Einträge nicht lesbar, es wird nichts als fehlend markiert"
         );
     }
+    mark_missing(state, library_id, &seen, unreadable == 0).await?;
     Ok(changed)
 }
 
@@ -229,13 +228,11 @@ async fn save(
     let title = meta.title.clone().unwrap_or_default();
     let mut tx = state.db.begin().await?;
 
-    let series_id = series_id(&mut tx, meta.series.as_deref()).await?;
-
     // Metadaten nur bei neuen Büchern und bei nicht gesperrten (= nicht von Hand bearbeiteten) Büchern übernehmen.
     let (book_id, locked): (i64, bool) = sqlx::query_as(
         "INSERT INTO books (id, library_id, kind, title, sort_title, description, language, published, isbn,
-                            series_id, series_index, duration_ms, page_count, added_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            duration_ms, page_count, added_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, duration_ms = excluded.duration_ms,
             page_count = excluded.page_count, updated_at = excluded.updated_at
          RETURNING id, locked",
@@ -249,8 +246,6 @@ async fn save(
     .bind(&meta.language)
     .bind(&meta.published)
     .bind(&meta.isbn)
-    .bind(series_id)
-    .bind(meta.series_index)
     .bind(meta.duration_ms)
     .bind(meta.page_count)
     .bind(t)
@@ -285,7 +280,7 @@ async fn save(
     }
 
     if !locked {
-        apply_metadata(&mut tx, book_id, &title, series_id, &meta).await?;
+        apply_metadata(&mut tx, book_id, &title, &meta).await?;
     }
     tx.commit().await?;
     if !locked {
@@ -299,12 +294,10 @@ async fn apply_metadata(
     tx: &mut sqlx::SqliteConnection,
     book_id: i64,
     title: &str,
-    series_id: Option<i64>,
     meta: &Meta,
 ) -> Result<(), BoxError> {
     sqlx::query(
-        "UPDATE books SET title = ?, sort_title = ?, description = ?, language = ?, published = ?, isbn = ?,
-            series_id = ?, series_index = ? WHERE id = ?",
+        "UPDATE books SET title = ?, sort_title = ?, description = ?, language = ?, published = ?, isbn = ? WHERE id = ?",
     )
     .bind(title)
     .bind(sort_title(title))
@@ -312,62 +305,12 @@ async fn apply_metadata(
     .bind(&meta.language)
     .bind(&meta.published)
     .bind(&meta.isbn)
-    .bind(series_id)
-    .bind(meta.series_index)
     .bind(book_id)
     .execute(&mut *tx)
     .await?;
-    set_people(&mut *tx, book_id, &meta.authors, &meta.narrators).await?;
-    Ok(())
-}
-
-/// Reihe anlegen bzw. finden; leerer Name = keine Reihe.
-pub async fn series_id(
-    tx: &mut sqlx::SqliteConnection,
-    name: Option<&str>,
-) -> sqlx::Result<Option<i64>> {
-    let Some(name) = name.map(str::trim).filter(|s| !s.is_empty()) else {
-        return Ok(None);
-    };
-    sqlx::query_scalar("INSERT INTO series (name) VALUES (?) ON CONFLICT(name) DO UPDATE SET name = name RETURNING id")
-        .bind(name)
-        .fetch_one(tx)
-        .await
-        .map(Some)
-}
-
-/// Autoren und Sprecher eines Buchs ersetzen.
-pub async fn set_people(
-    tx: &mut sqlx::SqliteConnection,
-    book_id: i64,
-    authors: &[String],
-    narrators: &[String],
-) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM book_authors WHERE book_id = ?")
-        .bind(book_id)
-        .execute(&mut *tx)
-        .await?;
-    let people = authors
-        .iter()
-        .map(|a| (a, "author"))
-        .chain(narrators.iter().map(|n| (n, "narrator")));
-    for (pos, (name, role)) in people.enumerate() {
-        let name = name.trim();
-        if name.is_empty() {
-            continue;
-        }
-        let author_id: i64 = sqlx::query_scalar("INSERT INTO authors (name) VALUES (?) ON CONFLICT(name) DO UPDATE SET name = name RETURNING id")
-            .bind(name)
-            .fetch_one(&mut *tx)
-            .await?;
-        sqlx::query("INSERT OR IGNORE INTO book_authors (book_id, author_id, role, position) VALUES (?, ?, ?, ?)")
-            .bind(book_id)
-            .bind(author_id)
-            .bind(role)
-            .bind(pos as i64)
-            .execute(&mut *tx)
-            .await?;
-    }
+    names::set_people(&mut *tx, book_id, &meta.authors, &meta.narrators).await?;
+    names::set_series(&mut *tx, book_id, &meta.series).await?;
+    names::set_tags(&mut *tx, book_id, &meta.tags).await?;
     Ok(())
 }
 
@@ -417,35 +360,67 @@ pub fn remove_cover(state: &AppState, book_id: i64) {
     std::fs::remove_file(state.cfg.covers_dir().join(format!("{book_id}.jpg"))).ok();
 }
 
-/// Bücher entfernen, deren Dateien nicht mehr da sind.
-async fn prune(state: &AppState, library_id: i64, seen: &HashSet<String>) -> Result<(), BoxError> {
+/// Gleicht ab, welche Bücher fehlen: Wiedergefundene werden wieder sichtbar.
+/// Fehlende werden nur markiert, und nur wenn alles lesbar war (`complete`).
+async fn mark_missing(
+    state: &AppState,
+    library_id: i64,
+    seen: &HashSet<String>,
+    complete: bool,
+) -> Result<(), BoxError> {
     let files: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT f.id, f.path FROM book_files f JOIN books b ON b.id = f.book_id WHERE b.library_id = ?",
+        "SELECT f.book_id, f.path FROM book_files f JOIN books b ON b.id = f.book_id WHERE b.library_id = ?",
     )
     .bind(library_id)
     .fetch_all(&state.db)
     .await?;
-    for (id, path) in files.iter().filter(|(_, p)| !seen.contains(p)) {
-        tracing::info!("Datei nicht mehr vorhanden: {path}");
-        sqlx::query("DELETE FROM book_files WHERE id = ?")
-            .bind(id)
-            .execute(&state.db)
-            .await?;
+    let mut found: BTreeMap<i64, bool> = BTreeMap::new();
+    for (book, path) in &files {
+        *found.entry(*book).or_default() |= seen.contains(path);
     }
-    let orphans: Vec<i64> = sqlx::query_scalar(
-        "SELECT id FROM books WHERE library_id = ? AND NOT EXISTS (SELECT 1 FROM book_files WHERE book_id = books.id)",
-    )
-    .bind(library_id)
-    .fetch_all(&state.db)
-    .await?;
-    for id in orphans {
-        sqlx::query("DELETE FROM books WHERE id = ?")
-            .bind(id)
-            .execute(&state.db)
-            .await?;
-        remove_cover(state, id);
+    let t = now();
+    let mut marked = 0;
+    let mut tx = state.db.begin().await?;
+    for (book, present) in found {
+        // Nur Wechsel schreiben, damit der Zeitpunkt des ersten Fehlens erhalten bleibt.
+        let update = if present {
+            sqlx::query(
+                "UPDATE books SET missing_since = NULL WHERE id = ? AND missing_since IS NOT NULL",
+            )
+            .bind(book)
+        } else if complete {
+            sqlx::query("UPDATE books SET missing_since = ? WHERE id = ? AND missing_since IS NULL")
+                .bind(t)
+                .bind(book)
+        } else {
+            continue;
+        };
+        let changed = update.execute(&mut *tx).await?.rows_affected();
+        marked += usize::from(changed > 0 && !present);
+    }
+    tx.commit().await?;
+    if marked > 0 {
+        tracing::info!(
+            "Bibliothek {library_id}: {marked} Bücher nicht mehr vorhanden, ausgeblendet"
+        );
     }
     Ok(())
+}
+
+/// Löscht als fehlend markierte Bücher endgültig (alle oder eines); gibt die Anzahl zurück.
+pub async fn delete_missing(state: &AppState, book: Option<i64>) -> Result<usize, sqlx::Error> {
+    let mut tx = state.db.begin().await?;
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "DELETE FROM books WHERE missing_since IS NOT NULL AND (?1 IS NULL OR id = ?1) RETURNING id",
+    )
+    .bind(book)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    for &id in &ids {
+        remove_cover(state, id);
+    }
+    Ok(ids.len())
 }
 
 #[cfg(test)]

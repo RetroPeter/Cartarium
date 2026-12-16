@@ -15,11 +15,11 @@
 - **Cartarium Server** (`server/`): läuft auf deiner NAS oder deinem Server, liest deine
   Bücherordner ein und stellt sie bereit. Geschrieben in Rust, ein einziges Programm
   mit SQLite – schnell und sparsam (im Leerlauf rund 10 MB Arbeitsspeicher).
-- **Cartarium-App** (`app/`): App für Android und iOS, geschrieben in Flutter.
-  Sie wird gerade auf den neuen Server umgestellt und folgt in Kürze.
+- **Cartarium-App** (`app/`): App für Android und iOS, geschrieben in Flutter. Dieselbe
+  App läuft als **Weboberfläche** im Browser; der Server liefert sie unter seiner
+  Adresse mit aus.
 
-> Bis die App fertig ist, lässt sich der Server mit jedem eReader über OPDS,
-> mit KOReader und über die API nutzen. Eine Anleitung zum Ausprobieren steht in
+> Die App ist noch in der Testphase. Eine Anleitung zum Ausprobieren steht in
 > [docs/testen.md](docs/testen.md).
 
 ## Funktionen
@@ -78,9 +78,9 @@ Voraussetzung: DSM 7.2 oder neuer mit **Container Manager**.
    `docker/cartarium` wählen, als Quelle „docker-compose.yml erstellen“ und den
    Inhalt von [`docker-compose.yml`](docker-compose.yml) einfügen. Den Bücherordner
    (`/volume1/ebooks`) bei Bedarf anpassen.
-4. **Starten:** Danach zeigt `http://<NAS-IP>:8420/api/v1/system` die Version an.
-5. **Einrichten:** In der Cartarium-App die Adresse `http://<NAS-IP>:8420` eingeben,
-   den ersten Benutzer (Administrator) anlegen und eine Bibliothek mit dem Pfad
+4. **Starten:** Danach zeigt `http://<NAS-IP>:6060/api/v1/system` die Version an.
+5. **Einrichten:** Im Browser `http://<NAS-IP>:6060` öffnen (oder in der
+   Cartarium-App diese Adresse eingeben), den ersten Benutzer (Administrator) anlegen und eine Bibliothek mit dem Pfad
    `/books` hinzufügen.
 
 ### Andere Systeme mit Docker
@@ -90,7 +90,7 @@ Bücherordner anpassen, dann `docker compose up -d`.
 
 ### Sicherheit und Sicherung
 
-- Den Port 8420 **nicht direkt ins Internet** freigeben. Für unterwegs ein VPN nutzen
+- Den Port 6060 **nicht direkt ins Internet** freigeben. Für unterwegs ein VPN nutzen
   oder einen Reverse-Proxy mit HTTPS (Synology: Systemsteuerung → Anmeldeportal →
   Erweitert → Reverse-Proxy).
 - Der Container läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und ohne
@@ -104,9 +104,9 @@ Für Geräte gibt es ein **eigenes Gerätepasswort**, getrennt vom Hauptpasswort
 (in der App unter Einstellungen bzw. über `PUT /api/v1/me/device-password`).
 
 - **OPDS-Katalog** (z. B. KOReader, Moon+ Reader, Thorium):
-  `http://<Server>:8420/opds`, Anmeldung mit Benutzername und Gerätepasswort
+  `http://<Server>:6060/opds`, Anmeldung mit Benutzername und Gerätepasswort
 - **KOReader-Fortschritt:** Werkzeuge → Fortschritt synchronisieren → Eigener
-  Sync-Server → `http://<Server>:8420/koreader`. Liest man ein Buch aus der
+  Sync-Server → `http://<Server>:6060/koreader`. Liest man ein Buch aus der
   Bibliothek, wird der Fortschritt auch im Server übernommen
 
 ## OIDC
@@ -140,22 +140,27 @@ veröffentlicht.
 
 ## Selbst bauen
 
-Voraussetzung ist [Rust](https://rustup.rs) (stable).
+Voraussetzung sind [Rust](https://rustup.rs) (stable) und [Flutter](https://flutter.dev) (stable).
 
 ```
-cd server
+cd app
+flutter build web --release --no-web-resources-cdn
+cd ../server
 cargo test
-cargo run --release
+CARTARIUM_WEB=../app/build/web cargo run --release
 ```
 
-Der Server läuft dann auf `http://localhost:8420`, die Daten liegen in `server/data`.
-Einstellbar über Umgebungsvariablen: `CARTARIUM_DATA` (Datenordner) und
-`CARTARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:8420`).
+Der Server läuft dann auf `http://localhost:6060`, die Daten liegen in `server/data`.
+Einstellbar über Umgebungsvariablen: `CARTARIUM_DATA` (Datenordner),
+`CARTARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:6060`) und `CARTARIUM_WEB`
+(Ordner der Weboberfläche, Standard `web`).
+
+Android-App (APK): `cd app && flutter build apk --release`.
 
 Docker-Image selbst bauen:
 
 ```
-docker build -t cartarium server
+docker build -t cartarium -f server/Dockerfile .
 ```
 
 ## Projektaufbau
@@ -172,6 +177,8 @@ server/src/providers.rs Metadatenquellen (Open Library, Google Books)
 server/src/oidc.rs      Anmeldung per OIDC
 server/migrations/      Datenbankstruktur
 server/tests/           Tests der API (Anmeldung, Rechte, Scan, Verwaltung, Geräte)
+app/lib/                App und Weboberfläche (Seiten, Leser, Hörbuch-Player, Übersetzungen)
+app/web/reader/         Leser für EPUB, PDF und Comics (foliate-js mit pdf.js)
 docs/                   Logo, Testanleitung
 ```
 

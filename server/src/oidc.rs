@@ -5,6 +5,8 @@
 //! 2. Der Anbieter leitet nach der Anmeldung zu `/api/v1/auth/oidc/callback` zurück.
 //! 3. Der Server prüft alles und leitet mit einem Einmal-Code zur App zurück.
 //! 4. Die App tauscht den Code bei `/api/v1/auth/oidc/exchange` gegen ihre Tokens.
+//!
+//! Die Weboberfläche nutzt denselben Weg; ihr Ziel ist die Startseite des Servers (`public_url/`).
 
 use crate::auth::{self, Tokens};
 use crate::error::{ApiError, ApiResult};
@@ -117,18 +119,21 @@ pub struct StartQuery {
     app_redirect: String,
 }
 
-pub fn allowed_redirect(redirect: &str) -> bool {
-    redirect.starts_with(APP_SCHEME) && !redirect.contains(['?', '#']) && redirect.len() < 200
+/// Erlaubt sind nur die App und die eigene Weboberfläche, nie eine fremde Adresse.
+pub fn allowed_redirect(redirect: &str, public_url: &str) -> bool {
+    let app =
+        redirect.starts_with(APP_SCHEME) && !redirect.contains(['?', '#']) && redirect.len() < 200;
+    app || redirect == format!("{public_url}/")
 }
 
 pub async fn start(
     State(state): State<AppState>,
     Query(q): Query<StartQuery>,
 ) -> ApiResult<Redirect> {
-    if !allowed_redirect(&q.app_redirect) {
+    let cfg = config(&state).await?;
+    if !allowed_redirect(&q.app_redirect, &cfg.public_url) {
         return Err(ApiError::bad_request("invalid_redirect"));
     }
-    let cfg = config(&state).await?;
     let http = http()?;
     let client = client(&cfg, &http).await?;
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
@@ -308,8 +313,17 @@ pub async fn exchange(
 mod tests {
     #[test]
     fn only_app_redirects() {
-        assert!(super::allowed_redirect("cartarium://oidc"));
-        assert!(!super::allowed_redirect("https://evil.example/steal"));
-        assert!(!super::allowed_redirect("cartarium://oidc?x=https://evil"));
+        let own = "https://buecher.example";
+        assert!(super::allowed_redirect("cartarium://oidc", own));
+        assert!(super::allowed_redirect("https://buecher.example/", own));
+        assert!(!super::allowed_redirect(
+            "https://buecher.example/anders",
+            own
+        ));
+        assert!(!super::allowed_redirect("https://evil.example/steal", own));
+        assert!(!super::allowed_redirect(
+            "cartarium://oidc?x=https://evil",
+            own
+        ));
     }
 }

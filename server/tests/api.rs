@@ -143,7 +143,11 @@ async fn library_scan_books_and_files() {
     .await;
     assert_eq!(d["isbn"], "9783150069616");
     assert_eq!(d["description"], "Roman &amp; Ehe");
-    assert_eq!(d["series_index"], 3.0);
+    assert_eq!(
+        d["series"],
+        json!([{"name": "Klassiker", "number": 3.0}, {"name": "Fontane-Werke", "number": 12.0}])
+    );
+    assert_eq!(d["tags"], json!(["Realismus", "Roman"]));
     assert_eq!(d["files"][0]["format"], "epub");
 
     let comic = items[0]["id"].as_i64().unwrap();
@@ -224,7 +228,7 @@ async fn library_scan_books_and_files() {
     .await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // Datei weg: Buch verschwindet beim nächsten Scan
+    // Datei weg: Buch wird beim nächsten Scan ausgeblendet, nicht gelöscht
     std::fs::remove_file(ctx.books_dir.join("comic.cbz")).unwrap();
     scan::scan_library(ctx.state.clone(), lib).await;
     let (_, v) = call(&ctx, "GET", "/api/v1/books", Some(&token), None).await;
@@ -382,4 +386,117 @@ async fn broken_json_gets_app_error_and_utf8() {
         serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
         json!({"code": "invalid_request"})
     );
+}
+
+#[tokio::test]
+async fn missing_books_are_hidden_until_admin_decides() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    let count = |v: &serde_json::Value| v["items"].as_array().unwrap().len();
+    let (_, v) = call(&ctx, "GET", "/api/v1/books", Some(&token), None).await;
+    let comic = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["title"] == "comic")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let path = ctx.books_dir.join("comic.cbz");
+    let moved = ctx.dir.path().join("comic.cbz");
+
+    // Fehlt: ausgeblendet, aber Fortschritt bleibt
+    call(
+        &ctx,
+        "PUT",
+        &format!("/api/v1/books/{comic}/progress"),
+        Some(&token),
+        Some(json!({"percent": 30.0})),
+    )
+    .await;
+    std::fs::rename(&path, &moved).unwrap();
+    scan::scan_library(ctx.state.clone(), lib).await;
+    let (_, v) = call(&ctx, "GET", "/api/v1/books", Some(&token), None).await;
+    assert_eq!(count(&v), 1);
+    let (s, _) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{comic}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (_, m) = call(&ctx, "GET", "/api/v1/missing-books", Some(&token), None).await;
+    assert_eq!((count(&m), m["unacknowledged"].as_i64()), (1, Some(1)));
+
+    // Wieder da: sichtbar, Fortschritt erhalten
+    std::fs::rename(&moved, &path).unwrap();
+    scan::scan_library(ctx.state.clone(), lib).await;
+    let (s, b) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{comic}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (_, p) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{comic}/progress"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(p["percent"].as_f64(), Some(30.0), "{p}");
+    let (_, m) = call(&ctx, "GET", "/api/v1/missing-books", Some(&token), None).await;
+    assert_eq!(count(&m), 0);
+
+    // Ignorieren: Hinweis weg, Eintrag bleibt
+    std::fs::rename(&path, &moved).unwrap();
+    scan::scan_library(ctx.state.clone(), lib).await;
+    let (s, _) = call(
+        &ctx,
+        "POST",
+        "/api/v1/missing-books/ignore",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, m) = call(&ctx, "GET", "/api/v1/missing-books", Some(&token), None).await;
+    assert_eq!((count(&m), m["unacknowledged"].as_i64()), (1, Some(0)));
+
+    // Nur Admins dürfen das sehen
+    let (s, _) = call(&ctx, "GET", "/api/v1/missing-books", None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    // Einzeln löschen: ein vorhandenes Buch ist davor geschützt
+    let (_, v) = call(&ctx, "GET", "/api/v1/books", Some(&token), None).await;
+    let present = v["items"][0]["id"].as_i64().unwrap();
+    let (s, _) = call(
+        &ctx,
+        "DELETE",
+        &format!("/api/v1/missing-books/{present}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = call(
+        &ctx,
+        "DELETE",
+        &format!("/api/v1/missing-books/{comic}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, m) = call(&ctx, "GET", "/api/v1/missing-books", Some(&token), None).await;
+    assert_eq!(count(&m), 0);
+    let (_, v) = call(&ctx, "GET", "/api/v1/books", Some(&token), None).await;
+    assert_eq!(count(&v), 1);
 }

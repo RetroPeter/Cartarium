@@ -55,11 +55,13 @@ pub fn write_epub(path: &Path) {
         ),
         (
             "OEBPS/content.opf",
-            br#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            br##"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
             <dc:title>Effi Briest</dc:title><dc:creator>Theodor Fontane</dc:creator><dc:language>de</dc:language>
             <dc:description><![CDATA[Roman &amp; Ehe]]></dc:description><dc:identifier>urn:isbn:978-3-15-006961-6</dc:identifier>
             <meta name="calibre:series" content="Klassiker"/><meta name="calibre:series_index" content="3"/>
-            </metadata><manifest><item id="c" href="img/cover%201.png" media-type="image/png" properties="cover-image"/></manifest></package>"#.to_vec(),
+            <meta property="belongs-to-collection" id="s2">Fontane-Werke</meta><meta refines="#s2" property="group-position">12</meta>
+            <dc:subject>Roman</dc:subject><dc:subject>Realismus</dc:subject>
+            </metadata><manifest><item id="c" href="img/cover%201.png" media-type="image/png" properties="cover-image"/></manifest></package>"##.to_vec(),
         ),
         ("OEBPS/img/cover 1.png", png()),
     ];
