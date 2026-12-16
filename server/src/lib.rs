@@ -159,6 +159,7 @@ pub fn app(state: state::AppState) -> Router {
         .nest("/api/v1", api)
         .nest("/opds", opds)
         .nest("/koreader", koreader)
+        .layer(axum::middleware::map_response(error::normalize_response))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),

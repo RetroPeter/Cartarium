@@ -335,3 +335,51 @@ async fn restricted_user_sees_only_shared_libraries() {
         (StatusCode::BAD_REQUEST, Some("path_not_found"))
     );
 }
+
+#[tokio::test]
+async fn unreadable_folder_keeps_books() {
+    use std::os::unix::fs::PermissionsExt;
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let locked = ctx.books_dir.join("gesperrt");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::rename(ctx.books_dir.join("effi.epub"), locked.join("effi.epub")).unwrap();
+    let lib = library(&ctx, &token).await;
+
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // Als root greifen Rechte nicht; der Test wirkt nur als normaler Benutzer (z. B. auf GitHub).
+    let effective = std::fs::read_dir(&locked).is_err();
+    scan::scan_library(ctx.state.clone(), lib).await;
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if effective {
+        let (_, v) = call(&ctx, "GET", "/api/v1/books", Some(&token), None).await;
+        assert_eq!(v["items"].as_array().unwrap().len(), 2, "{v}");
+    }
+}
+
+#[tokio::test]
+async fn broken_json_gets_app_error_and_utf8() {
+    use axum::body::Body;
+    use axum::http::{Request, header};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let ctx = setup_ctx().await;
+    let req = Request::post("/api/v1/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(b"{\"username\":\"B\xfccher\"}".to_vec()))
+        .unwrap();
+    let res = cartarium_server::app(ctx.state.clone())
+        .oneshot(req)
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        res.headers()[header::CONTENT_TYPE],
+        "application/json; charset=utf-8"
+    );
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        json!({"code": "invalid_request"})
+    );
+}

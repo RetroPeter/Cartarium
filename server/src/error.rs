@@ -1,5 +1,5 @@
 use axum::Json;
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
 /// Fehler an die App: nur ein fester Code, die App übersetzt ihn.
@@ -42,4 +42,34 @@ impl From<sqlx::Error> for ApiError {
         tracing::error!("Datenbankfehler: {e}");
         Self::INTERNAL
     }
+}
+
+/// Vereinheitlicht alle Antworten: Ablehnungen von axum (kaputtes JSON, falsche Parameter)
+/// bekommen die Fehlerform der App, und JSON trägt ausdrücklich UTF-8.
+pub async fn normalize_response(res: Response) -> Response {
+    let content_type = |res: &Response| {
+        res.headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut res = if res.status().is_client_error() && content_type(&res).starts_with("text/plain")
+    {
+        let code = match res.status() {
+            StatusCode::PAYLOAD_TOO_LARGE => "too_large",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE => "unsupported_media_type",
+            _ => "invalid_request",
+        };
+        ApiError::new(res.status(), code).into_response()
+    } else {
+        res
+    };
+    if content_type(&res) == "application/json" {
+        res.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json; charset=utf-8"),
+        );
+    }
+    res
 }

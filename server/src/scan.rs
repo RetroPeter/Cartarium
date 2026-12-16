@@ -66,9 +66,7 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
             .bind(library_id)
             .fetch_all(&state.db)
             .await?;
-    // Ein nicht erreichbarer Ordner (z. B. NAS aus) darf nicht dazu führen, dass alle Bücher gelöscht werden.
-    let all_reachable = roots.iter().all(|r| Path::new(r).is_dir());
-    let units = tokio::task::spawn_blocking(move || collect(&roots)).await?;
+    let (units, unreadable) = tokio::task::spawn_blocking(move || collect(&roots)).await?;
 
     let mut seen = HashSet::new();
     let mut changed = 0;
@@ -89,11 +87,12 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
         changed += 1;
     }
 
-    if all_reachable {
+    // Fehlende Rechte oder ein nicht erreichbarer Ordner dürfen nicht dazu führen, dass Bücher gelöscht werden.
+    if unreadable == 0 {
         prune(state, library_id, &seen).await?;
     } else {
         tracing::warn!(
-            "Bibliothek {library_id}: ein Ordner ist nicht erreichbar, es wird nichts entfernt"
+            "Bibliothek {library_id}: {unreadable} Einträge nicht lesbar, es wird nichts entfernt"
         );
     }
     Ok(changed)
@@ -108,8 +107,10 @@ fn skip_dir(name: &str) -> bool {
         || name == "__MACOSX"
 }
 
-fn collect(roots: &[String]) -> Vec<Unit> {
+/// Findet alle Medien; zählt dazu die Einträge, die nicht gelesen werden konnten.
+fn collect(roots: &[String]) -> (Vec<Unit>, usize) {
     let mut units = Vec::new();
+    let mut unreadable = 0;
     let mut audio_dirs: BTreeMap<PathBuf, Vec<(FileInfo, &'static str)>> = BTreeMap::new();
     for root in roots {
         let walker = walkdir::WalkDir::new(root)
@@ -119,7 +120,15 @@ fn collect(roots: &[String]) -> Vec<Unit> {
                 e.depth() == 0
                     || !(e.file_type().is_dir() && skip_dir(&e.file_name().to_string_lossy()))
             });
-        for entry in walker.flatten() {
+        for entry in walker {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    tracing::warn!("Nicht lesbar: {e}");
+                    unreadable += 1;
+                    continue;
+                }
+            };
             if !entry.file_type().is_file() || entry.file_name().to_string_lossy().starts_with('.')
             {
                 continue;
@@ -127,7 +136,14 @@ fn collect(roots: &[String]) -> Vec<Unit> {
             let Some((kind, format)) = media::classify(entry.path()) else {
                 continue;
             };
-            let Ok(md) = entry.metadata() else { continue };
+            let md = match entry.metadata() {
+                Ok(md) => md,
+                Err(e) => {
+                    tracing::warn!("Nicht lesbar: {e}");
+                    unreadable += 1;
+                    continue;
+                }
+            };
             let modified = md
                 .modified()
                 .ok()
@@ -165,7 +181,7 @@ fn collect(roots: &[String]) -> Vec<Unit> {
             files: files.into_iter().map(|(f, _)| f).collect(),
         });
     }
-    units
+    (units, unreadable)
 }
 
 /// Buch zur ersten Datei finden; `true`, wenn alle Dateien unverändert sind.
