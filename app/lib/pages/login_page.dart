@@ -368,7 +368,10 @@ class _CenteredField extends StatelessWidget {
           },
           onSubmitted: onSubmitted,
           decoration: InputDecoration(
-            label: Center(child: Text(label)),
+            // Immer oben mittig: ein breiter Label-Widget würde die Lücke im Rahmen
+            // über die ganze Breite ziehen, dann verschwindet der Kasten oben.
+            labelText: label,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
             floatingLabelAlignment: FloatingLabelAlignment.center,
             hintText: hint,
             // Nur roter Rahmen; der Text steht mittig darunter

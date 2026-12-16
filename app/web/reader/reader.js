@@ -120,6 +120,28 @@ const drawAnnotation = ({ detail: { draw, annotation } }) => {
 
 // ---- Öffnen ----
 
+// Safari auf iPad und iPhone lädt Kapitel als XHTML-Blob herunter, statt sie anzuzeigen.
+// Dort werden sie deshalb als HTML übergeben; Inhalt und Aussehen bleiben gleich.
+const appleWebKit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent)
+
+function xhtmlAsHtml({ detail }) {
+  if (detail.type !== 'application/xhtml+xml') return
+  detail.data = Promise.resolve(detail.data).then(toHtml)
+  detail.type = 'text/html'
+}
+
+function toHtml(xhtml) {
+  const source = new DOMParser().parseFromString(xhtml, 'application/xhtml+xml')
+  const doc = document.implementation.createHTMLDocument('')
+  doc.replaceChild(doc.importNode(source.documentElement, true), doc.documentElement)
+  // Ohne Angabe würde ein Blob nicht als UTF-8 gelesen
+  doc.head.querySelectorAll('meta[charset], meta[http-equiv]').forEach(m => m.remove())
+  const charset = doc.createElement('meta')
+  charset.setAttribute('charset', 'utf-8')
+  doc.head.prepend(charset)
+  return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML
+}
+
 async function open({ url, token, name, locator, style: s, annotations: list = [] }) {
   style = { ...style, ...s }
   applyStyle()
@@ -151,6 +173,7 @@ async function open({ url, token, name, locator, style: s, annotations: list = [
       if (a) send('annotation', { id: a.id })
     })
     await view.open(file)
+    if (appleWebKit) view.book.transformTarget?.addEventListener('data', xhtmlAsHtml)
     applyStyle()
     status.textContent = ''
     send('loaded', { toc: tocOf(view.book.toc), fixedLayout: view.isFixedLayout ?? false })
