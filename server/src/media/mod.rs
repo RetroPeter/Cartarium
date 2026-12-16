@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod comic;
 pub mod epub;
+pub mod write;
 
 use std::path::{Path, PathBuf};
 
@@ -38,6 +39,8 @@ pub struct Meta {
     /// Gesamtdauer und Dauer je Datei (nur Hörbücher)
     pub duration_ms: Option<i64>,
     pub file_durations: Vec<Option<i64>>,
+    /// KOReader-Prüfsumme je Datei (nur E-Books und Comics)
+    pub file_hashes: Vec<Option<String>>,
 }
 
 /// Ordnet eine Datei anhand der Endung ein. `None` = kein unterstütztes Format.
@@ -71,6 +74,9 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
         tracing::warn!("Konnte {} nicht lesen: {e}", first.display());
         Meta::default()
     });
+    if kind != Kind::Audiobook {
+        meta.file_hashes = files.iter().map(|f| koreader_hash(f)).collect();
+    }
     if meta.title.as_deref().is_none_or(|t| t.trim().is_empty()) {
         let source = if files.len() > 1 {
             first.parent().unwrap_or(first)
@@ -105,7 +111,8 @@ pub fn read_limited(entry: impl std::io::Read) -> std::io::Result<Vec<u8>> {
     Ok(buf)
 }
 
-pub type ReadResult = Result<Meta, Box<dyn std::error::Error>>;
+pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
+pub type ReadResult = Result<Meta, BoxError>;
 
 pub fn is_image_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
@@ -138,6 +145,25 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
         out
     }
     key(a).cmp(&key(b))
+}
+
+/// Prüfsumme wie KOReader sie bildet: MD5 über 1-KB-Stichproben an festen Stellen der Datei.
+pub fn koreader_hash(path: &Path) -> Option<String> {
+    use md5::{Digest, Md5};
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = Md5::new();
+    let mut buf = [0u8; 1024];
+    for i in -1i32..=10 {
+        let offset: u64 = if i < 0 { 1024 >> 2 } else { 1024 << (2 * i) };
+        file.seek(SeekFrom::Start(offset)).ok()?;
+        let n = file.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Some(format!("{:x}", hasher.finalize()))
 }
 
 #[cfg(test)]

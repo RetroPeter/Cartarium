@@ -12,6 +12,9 @@ pub struct SystemInfo {
     name: &'static str,
     version: &'static str,
     setup_required: bool,
+    /// Zeigt die App den Knopf „Anmelden mit …“?
+    oidc_enabled: bool,
+    oidc_button_label: Option<String>,
 }
 
 pub async fn info(State(state): State<AppState>) -> ApiResult<Json<SystemInfo>> {
@@ -22,6 +25,8 @@ pub async fn info(State(state): State<AppState>) -> ApiResult<Json<SystemInfo>> 
         name: "Cartarium Server",
         version: env!("CARGO_PKG_VERSION"),
         setup_required: users == 0,
+        oidc_enabled: crate::oidc::enabled(&state).await,
+        oidc_button_label: crate::routes::admin::setting(&state.db, "oidc_button_label").await?,
     }))
 }
 

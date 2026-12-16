@@ -1,0 +1,239 @@
+//! Metadaten aus externen Quellen: Open Library und Google Books.
+
+use reqwest::{Client, Url, redirect};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::time::Duration;
+
+const MAX_COVER_BYTES: usize = 15 * 1024 * 1024;
+const MAX_RESULTS: usize = 10;
+
+/// Nur von diesen Rechnern werden Cover geladen. So kann niemand den Server
+/// dazu bringen, Adressen im Heimnetz abzurufen.
+const COVER_HOSTS: &[&str] = &[
+    "covers.openlibrary.org",
+    "books.google.com",
+    "books.googleusercontent.com",
+];
+/// Open Library leitet Cover an archive.org weiter.
+const REDIRECT_SUFFIX: &str = ".archive.org";
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Provider {
+    OpenLibrary,
+    Google,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Candidate {
+    pub provider: &'static str,
+    pub title: String,
+    pub authors: Vec<String>,
+    pub description: Option<String>,
+    pub published: Option<String>,
+    pub language: Option<String>,
+    pub isbn: Option<String>,
+    pub cover_url: Option<String>,
+}
+
+fn allowed(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url
+            .host_str()
+            .is_some_and(|h| COVER_HOSTS.contains(&h) || h.ends_with(REDIRECT_SUFFIX))
+}
+
+fn client() -> reqwest::Result<Client> {
+    Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent(concat!(
+            "Cartarium-Server/",
+            env!("CARGO_PKG_VERSION"),
+            " (info@retropeter.de)"
+        ))
+        .redirect(redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() < 5 && allowed(attempt.url()) {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
+        .build()
+}
+
+pub async fn search(provider: Provider, query: &str) -> Result<Vec<Candidate>, reqwest::Error> {
+    let client = client()?;
+    let json: Value = match provider {
+        Provider::OpenLibrary => {
+            client
+                .get("https://openlibrary.org/search.json")
+                .query(&[
+                    ("q", query),
+                    ("limit", "10"),
+                    (
+                        "fields",
+                        "title,author_name,first_publish_year,isbn,language,cover_i",
+                    ),
+                ])
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?
+        }
+        Provider::Google => {
+            client
+                .get("https://www.googleapis.com/books/v1/volumes")
+                .query(&[("q", query), ("maxResults", "10")])
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?
+        }
+    };
+    Ok(match provider {
+        Provider::OpenLibrary => parse_open_library(&json),
+        Provider::Google => parse_google(&json),
+    })
+}
+
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| s.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn text(v: &Value) -> Option<String> {
+    v.as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+pub fn parse_open_library(json: &Value) -> Vec<Candidate> {
+    json["docs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(MAX_RESULTS)
+        .filter_map(|d| {
+            Some(Candidate {
+                provider: "open_library",
+                title: text(&d["title"])?,
+                authors: strings(&d["author_name"]),
+                description: None,
+                published: d["first_publish_year"].as_i64().map(|y| y.to_string()),
+                language: strings(&d["language"]).into_iter().next(),
+                isbn: strings(&d["isbn"]).into_iter().find(|i| i.len() == 13),
+                cover_url: d["cover_i"]
+                    .as_i64()
+                    .map(|id| format!("https://covers.openlibrary.org/b/id/{id}-L.jpg")),
+            })
+        })
+        .collect()
+}
+
+pub fn parse_google(json: &Value) -> Vec<Candidate> {
+    json["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(MAX_RESULTS)
+        .filter_map(|item| {
+            let v = &item["volumeInfo"];
+            let isbn = v["industryIdentifiers"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|i| i["type"] == "ISBN_13")
+                .and_then(|i| text(&i["identifier"]));
+            // Google liefert Vorschaubilder oft per http; nur https wird geladen.
+            let cover_url =
+                text(&v["imageLinks"]["thumbnail"]).map(|u| u.replacen("http://", "https://", 1));
+            Some(Candidate {
+                provider: "google",
+                title: text(&v["title"])?,
+                authors: strings(&v["authors"]),
+                description: text(&v["description"]),
+                published: text(&v["publishedDate"]),
+                language: text(&v["language"]),
+                isbn,
+                cover_url,
+            })
+        })
+        .collect()
+}
+
+/// Lädt ein Cover – nur von erlaubten Rechnern und nur bis zu einer festen Größe.
+pub async fn download_cover(url: &str) -> Result<Vec<u8>, &'static str> {
+    let url = Url::parse(url).map_err(|_| "invalid_cover_url")?;
+    if !allowed(&url) {
+        return Err("cover_host_not_allowed");
+    }
+    let mut res = client()
+        .map_err(|_| "cover_download_failed")?
+        .get(url)
+        .send()
+        .await
+        .map_err(|_| "cover_download_failed")?;
+    if !res.status().is_success() {
+        return Err("cover_download_failed");
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|_| "cover_download_failed")? {
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() > MAX_COVER_BYTES {
+            return Err("cover_too_large");
+        }
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parses_open_library() {
+        let json = json!({"docs": [{"title": "Effi Briest", "author_name": ["Theodor Fontane"], "first_publish_year": 1895,
+            "isbn": ["3150069618", "9783150069616"], "language": ["ger"], "cover_i": 42}, {"author_name": ["ohne Titel"]}]});
+        let c = parse_open_library(&json);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].isbn.as_deref(), Some("9783150069616"));
+        assert_eq!(
+            c[0].cover_url.as_deref(),
+            Some("https://covers.openlibrary.org/b/id/42-L.jpg")
+        );
+    }
+
+    #[test]
+    fn parses_google() {
+        let json = json!({"items": [{"volumeInfo": {"title": "Effi Briest", "authors": ["Theodor Fontane"], "language": "de",
+            "industryIdentifiers": [{"type": "ISBN_10", "identifier": "x"}, {"type": "ISBN_13", "identifier": "9783150069616"}],
+            "imageLinks": {"thumbnail": "http://books.google.com/books/content?id=1"}}}]});
+        let c = parse_google(&json);
+        assert_eq!(
+            c[0].cover_url.as_deref(),
+            Some("https://books.google.com/books/content?id=1")
+        );
+        assert_eq!(c[0].isbn.as_deref(), Some("9783150069616"));
+    }
+
+    #[test]
+    fn cover_hosts_are_restricted() {
+        let ok = |u: &str| allowed(&Url::parse(u).unwrap());
+        assert!(ok("https://covers.openlibrary.org/b/id/1-L.jpg"));
+        assert!(ok("https://ia800100.us.archive.org/x.jpg"));
+        assert!(!ok("http://covers.openlibrary.org/b/id/1-L.jpg"));
+        assert!(!ok("https://192.168.1.1/admin"));
+        assert!(!ok("https://evilarchive.org/x"));
+        assert!(!ok("https://covers.openlibrary.org.evil.com/x"));
+    }
+}

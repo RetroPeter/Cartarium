@@ -97,7 +97,7 @@ pub fn display_name_or<'a>(raw: &'a str, fallback: &'a str) -> ApiResult<&'a str
 }
 
 /// Gleiche Rechenzeit für unbekannte Benutzernamen, damit man sie nicht an der Antwortzeit erkennt.
-async fn dummy_hash() -> String {
+pub(crate) async fn dummy_hash() -> String {
     static HASH: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
     HASH.get_or_init(|| async { hash_password(random_token()).await.unwrap_or_default() })
         .await

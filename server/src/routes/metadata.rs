@@ -1,0 +1,413 @@
+//! Metadaten bearbeiten, aus externen Quellen holen, Cover ersetzen und in Dateien schreiben.
+
+use crate::auth::{Admin, CurrentUser};
+use crate::error::{ApiError, ApiResult};
+use crate::media::write::{self, Fields};
+use crate::providers::{self, Candidate, Provider};
+use crate::routes::admin::audit;
+use crate::routes::books::{people, require_visible};
+use crate::state::AppState;
+use crate::{now, scan};
+use axum::Json;
+use axum::body::Bytes;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+pub const MAX_COVER_UPLOAD: usize = 20 * 1024 * 1024;
+const MAX_BULK: usize = 500;
+const MAX_TITLE_LEN: usize = 500;
+const MAX_FIELD_LEN: usize = 200;
+const MAX_DESCRIPTION_LEN: usize = 20_000;
+const MAX_PEOPLE: usize = 50;
+
+fn require_edit(user: &CurrentUser) -> ApiResult<()> {
+    if user.is_admin || user.can_edit {
+        Ok(())
+    } else {
+        Err(ApiError::FORBIDDEN)
+    }
+}
+
+/// Änderungen an einem Buch. Fehlt ein Feld, bleibt es unverändert; ein leerer Text löscht es.
+#[derive(Deserialize, Default)]
+pub struct BookEdit {
+    title: Option<String>,
+    description: Option<String>,
+    language: Option<String>,
+    published: Option<String>,
+    isbn: Option<String>,
+    series: Option<String>,
+    series_index: Option<f64>,
+    authors: Option<Vec<String>>,
+    narrators: Option<Vec<String>>,
+    /// Cover von einer Metadatenquelle übernehmen
+    cover_url: Option<String>,
+}
+
+fn too_long(value: Option<&String>, max: usize) -> bool {
+    value.is_some_and(|v| v.chars().count() > max || v.chars().any(|c| c.is_control() && c != '\n'))
+}
+
+impl BookEdit {
+    fn validate(&self) -> ApiResult<()> {
+        let people_ok = |p: &Option<Vec<String>>| {
+            p.as_ref().is_none_or(|v| {
+                v.len() <= MAX_PEOPLE && v.iter().all(|n| !too_long(Some(n), MAX_FIELD_LEN))
+            })
+        };
+        let invalid = self.title.as_ref().is_some_and(|t| t.trim().is_empty())
+            || too_long(self.title.as_ref(), MAX_TITLE_LEN)
+            || too_long(self.description.as_ref(), MAX_DESCRIPTION_LEN)
+            || [&self.language, &self.published, &self.isbn, &self.series]
+                .iter()
+                .any(|f| too_long(f.as_ref(), MAX_FIELD_LEN))
+            || self.series_index.is_some_and(|i| !i.is_finite() || i < 0.0)
+            || !people_ok(&self.authors)
+            || !people_ok(&self.narrators);
+        if invalid {
+            Err(ApiError::bad_request("invalid_metadata"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// Leerer Text wird zu NULL.
+fn opt(v: &Option<String>) -> Option<Option<&str>> {
+    v.as_deref()
+        .map(|s| Some(s.trim()).filter(|s| !s.is_empty()))
+}
+
+/// Übernimmt die Änderungen und sperrt das Buch gegen Überschreiben durch den Scan.
+async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> ApiResult<()> {
+    let mut tx = state.db.begin().await?;
+    if let Some(title) = edit.title.as_deref().map(str::trim) {
+        sqlx::query("UPDATE books SET title = ?, sort_title = ? WHERE id = ?")
+            .bind(title)
+            .bind(scan::sort_title(title))
+            .bind(book_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    for (column, value) in [
+        ("description", &edit.description),
+        ("language", &edit.language),
+        ("published", &edit.published),
+        ("isbn", &edit.isbn),
+    ] {
+        if let Some(v) = opt(value) {
+            // Spaltenname stammt aus der festen Liste oben, nie aus der Anfrage.
+            sqlx::query(&format!("UPDATE books SET {column} = ? WHERE id = ?"))
+                .bind(v)
+                .bind(book_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    if let Some(series) = opt(&edit.series) {
+        let id = scan::series_id(&mut tx, series).await?;
+        sqlx::query("UPDATE books SET series_id = ? WHERE id = ?")
+            .bind(id)
+            .bind(book_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(index) = edit.series_index {
+        sqlx::query("UPDATE books SET series_index = ? WHERE id = ?")
+            .bind(index)
+            .bind(book_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if edit.authors.is_some() || edit.narrators.is_some() {
+        let authors = match &edit.authors {
+            Some(a) => a.clone(),
+            None => people(&state.db, book_id, "author").await?,
+        };
+        let narrators = match &edit.narrators {
+            Some(n) => n.clone(),
+            None => people(&state.db, book_id, "narrator").await?,
+        };
+        scan::set_people(&mut tx, book_id, &authors, &narrators).await?;
+    }
+    sqlx::query("UPDATE books SET locked = 1, updated_at = ? WHERE id = ?")
+        .bind(now())
+        .bind(book_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn set_cover(state: &AppState, book_id: i64, bytes: Vec<u8>) -> ApiResult<()> {
+    let target = state.cfg.covers_dir().join(format!("{book_id}.jpg"));
+    // Erst prüfen und schreiben; ein kaputtes Bild lässt das alte Cover stehen.
+    tokio::task::spawn_blocking(move || scan::write_cover(&bytes, &target))
+        .await
+        .map_err(|_| ApiError::INTERNAL)?
+        .map_err(|_| ApiError::bad_request("invalid_image"))?;
+    sqlx::query("UPDATE books SET has_cover = 1, locked = 1, updated_at = ? WHERE id = ?")
+        .bind(now())
+        .bind(book_id)
+        .execute(&state.db)
+        .await?;
+    Ok(())
+}
+
+pub async fn edit(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+    Json(req): Json<BookEdit>,
+) -> ApiResult<StatusCode> {
+    require_edit(&user)?;
+    require_visible(&state.db, &user, id).await?;
+    req.validate()?;
+    if let Some(url) = &req.cover_url {
+        let bytes = providers::download_cover(url)
+            .await
+            .map_err(ApiError::bad_request)?;
+        set_cover(&state, id, bytes).await?;
+    }
+    apply(&state, id, &req).await?;
+    audit(&state.db, user.id, "metadata_edit", format!("Buch {id}")).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct BulkEdit {
+    ids: Vec<i64>,
+    #[serde(flatten)]
+    changes: BookEdit,
+}
+
+/// Gleiche Änderung für viele Bücher, z. B. Reihe oder Sprache setzen. Titel und Cover nur einzeln.
+pub async fn bulk_edit(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(req): Json<BulkEdit>,
+) -> ApiResult<StatusCode> {
+    require_edit(&user)?;
+    if req.ids.is_empty()
+        || req.ids.len() > MAX_BULK
+        || req.changes.title.is_some()
+        || req.changes.cover_url.is_some()
+    {
+        return Err(ApiError::bad_request("invalid_bulk_edit"));
+    }
+    req.changes.validate()?;
+    for id in &req.ids {
+        require_visible(&state.db, &user, *id).await?;
+    }
+    for id in &req.ids {
+        apply(&state, *id, &req.changes).await?;
+    }
+    audit(
+        &state.db,
+        user.id,
+        "metadata_bulk_edit",
+        format!("{} Bücher", req.ids.len()),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Cover als Bild hochladen (roher Inhalt).
+pub async fn upload_cover(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+    body: Bytes,
+) -> ApiResult<StatusCode> {
+    require_edit(&user)?;
+    require_visible(&state.db, &user, id).await?;
+    set_cover(&state, id, body.to_vec()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Sperre aufheben und Angaben beim nächsten Scan wieder aus der Datei lesen.
+pub async fn refresh(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    require_edit(&user)?;
+    require_visible(&state.db, &user, id).await?;
+    let library: i64 =
+        sqlx::query_scalar("UPDATE books SET locked = 0 WHERE id = ? RETURNING library_id")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
+    // Änderungsdatum zurücksetzen, damit der Scan die Datei neu liest.
+    sqlx::query("UPDATE book_files SET modified_at = 0 WHERE book_id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    scan::start(state.clone(), library);
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+pub struct SearchQuery {
+    provider: Provider,
+    q: String,
+}
+
+pub async fn search(
+    user: CurrentUser,
+    Query(q): Query<SearchQuery>,
+) -> ApiResult<Json<Vec<Candidate>>> {
+    require_edit(&user)?;
+    let query = q.q.trim();
+    if query.is_empty() || query.chars().count() > MAX_FIELD_LEN {
+        return Err(ApiError::bad_request("invalid_query"));
+    }
+    providers::search(q.provider, query)
+        .await
+        .map(Json)
+        .map_err(|e| {
+            tracing::warn!("Metadatenquelle nicht erreichbar: {e}");
+            ApiError::new(StatusCode::BAD_GATEWAY, "provider_unavailable")
+        })
+}
+
+#[derive(sqlx::FromRow)]
+struct StoredMeta {
+    title: String,
+    description: Option<String>,
+    language: Option<String>,
+    published: Option<String>,
+    series: Option<String>,
+    series_index: Option<f64>,
+}
+
+/// Schreibt die aktuellen Angaben in die Datei(en) des Buchs (EPUB und Hörbücher).
+pub async fn write_to_file(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    require_edit(&user)?;
+    require_visible(&state.db, &user, id).await?;
+    let row: StoredMeta = sqlx::query_as(
+        "SELECT b.title, b.description, b.language, b.published, s.name AS series, b.series_index FROM books b
+         LEFT JOIN series s ON s.id = b.series_id WHERE b.id = ?",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
+    let fields = Fields {
+        title: row.title,
+        authors: people(&state.db, id, "author").await?,
+        narrators: people(&state.db, id, "narrator").await?,
+        description: row.description,
+        language: row.language,
+        published: row.published,
+        series: row.series,
+        series_index: row.series_index,
+    };
+    let files: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT id, path, format FROM book_files WHERE book_id = ? ORDER BY position",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    let paths: Vec<PathBuf> = files.iter().map(|(_, p, _)| PathBuf::from(p)).collect();
+    let format = files.first().map(|(_, _, f)| f.clone()).unwrap_or_default();
+
+    let is_epub = format == "epub";
+    if !is_epub && !matches!(format.as_str(), "m4b" | "m4a" | "mp3" | "opus") {
+        return Err(ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_format",
+        ));
+    }
+    let paths = tokio::task::spawn_blocking(move || {
+        if is_epub {
+            write::write_epub(&paths[0], &fields)
+        } else {
+            write::write_audio(&paths, &fields)
+        }
+        .map(|()| paths)
+    })
+    .await
+    .map_err(|_| ApiError::INTERNAL)?
+    .map_err(|e| {
+        tracing::warn!("Schreiben in Buch {id} fehlgeschlagen: {e}");
+        ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "write_failed")
+    })?;
+    // Neue Größe und Änderungszeit übernehmen, damit der Scan die Datei nicht als fremd geändert ansieht.
+    for ((file_id, _, _), path) in files.iter().zip(&paths) {
+        if let Ok(md) = std::fs::metadata(path) {
+            let modified = md
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_secs() as i64);
+            sqlx::query(
+                "UPDATE book_files SET size = ?, modified_at = ?, koreader_hash = ? WHERE id = ?",
+            )
+            .bind(md.len() as i64)
+            .bind(modified)
+            .bind(crate::media::koreader_hash(path))
+            .bind(file_id)
+            .execute(&state.db)
+            .await?;
+        }
+    }
+    audit(
+        &state.db,
+        user.id,
+        "metadata_written_to_file",
+        format!("Buch {id}"),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+pub struct DuplicateGroup {
+    reason: &'static str,
+    book_ids: Vec<i64>,
+}
+
+/// Mögliche Doppelte: gleiche ISBN oder gleicher Titel mit gleichem ersten Autor.
+pub async fn duplicates(
+    State(state): State<AppState>,
+    _: Admin,
+) -> ApiResult<Json<Vec<DuplicateGroup>>> {
+    let ids = |s: String| {
+        s.split(',')
+            .filter_map(|i| i.parse().ok())
+            .collect::<Vec<i64>>()
+    };
+    let by_isbn: Vec<String> = sqlx::query_scalar("SELECT group_concat(id) FROM books WHERE isbn IS NOT NULL GROUP BY isbn HAVING COUNT(*) > 1")
+        .fetch_all(&state.db)
+        .await?;
+    let by_title: Vec<String> = sqlx::query_scalar(
+        "SELECT group_concat(b.id) FROM books b
+         LEFT JOIN book_authors ba ON ba.book_id = b.id AND ba.role = 'author' AND ba.position = 0
+         GROUP BY b.sort_title, b.kind, ba.author_id HAVING COUNT(*) > 1",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let mut groups: Vec<DuplicateGroup> = by_isbn
+        .into_iter()
+        .map(|g| DuplicateGroup {
+            reason: "isbn",
+            book_ids: ids(g),
+        })
+        .collect();
+    for g in by_title {
+        let book_ids = ids(g);
+        if !groups.iter().any(|x| x.book_ids == book_ids) {
+            groups.push(DuplicateGroup {
+                reason: "title_author",
+                book_ids,
+            });
+        }
+    }
+    Ok(Json(groups))
+}

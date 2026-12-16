@@ -1,0 +1,316 @@
+//! Metadaten in Dateien schreiben – immer sicher:
+//! 1. neue Fassung als Kopie im selben Ordner anlegen,
+//! 2. die Kopie wieder einlesen und prüfen,
+//! 3. erst dann das Original ersetzen (Umbenennen ist auf demselben Laufwerk atomar).
+//!
+//! Geht etwas schief, bleibt das Original unangetastet.
+
+use super::epub;
+use lofty::config::WriteOptions;
+use lofty::prelude::*;
+use lofty::probe::Probe;
+use lofty::tag::{ItemKey, Tag};
+use quick_xml::events::{BytesStart, BytesText, Event};
+use quick_xml::{Reader, Writer};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+type WriteResult<T> = Result<T, super::BoxError>;
+
+/// Was in die Datei geschrieben wird.
+#[derive(Debug, Clone, Default)]
+pub struct Fields {
+    pub title: String,
+    pub authors: Vec<String>,
+    pub narrators: Vec<String>,
+    pub description: Option<String>,
+    pub language: Option<String>,
+    pub published: Option<String>,
+    pub series: Option<String>,
+    pub series_index: Option<f64>,
+}
+
+fn temp_path(original: &Path) -> PathBuf {
+    let name = original
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    original.with_file_name(format!(".{name}.cartarium-neu"))
+}
+
+/// Ersetzt das Original durch die geprüfte Kopie; bei Fehlern wird die Kopie entfernt.
+fn finish(temp: &Path, original: &Path, verify: impl FnOnce(&Path) -> bool) -> WriteResult<()> {
+    let ok = std::fs::File::open(temp).and_then(|f| f.sync_all()).is_ok() && verify(temp);
+    if !ok {
+        std::fs::remove_file(temp).ok();
+        return Err("Prüfung der neuen Fassung fehlgeschlagen".into());
+    }
+    std::fs::rename(temp, original).inspect_err(|_| {
+        std::fs::remove_file(temp).ok();
+    })?;
+    Ok(())
+}
+
+// ---------- EPUB ----------
+
+/// Ist dieses Element in `<metadata>` eines, das wir neu schreiben?
+fn replaced(e: &BytesStart) -> bool {
+    let attr = |key: &[u8]| {
+        e.attributes()
+            .flatten()
+            .find(|a| a.key.local_name().as_ref() == key)
+            .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+    };
+    match e.local_name().as_ref() {
+        b"title" | b"creator" | b"description" | b"language" | b"date" => true,
+        b"meta" => {
+            matches!(attr(b"name").as_deref(), Some("calibre:series" | "calibre:series_index"))
+                || matches!(attr(b"property").as_deref(), Some("belongs-to-collection" | "group-position"))
+                // Verweise auf ersetzte Einträge (z. B. Rollen von Sprechern) gehen mit
+                || attr(b"refines").is_some_and(|r| r.starts_with("#cartarium-"))
+        }
+        _ => false,
+    }
+}
+
+fn write_text<W: Write>(w: &mut Writer<W>, start: BytesStart, text: &str) -> std::io::Result<()> {
+    let end = start.to_end().into_owned();
+    w.write_event(Event::Start(start))?;
+    w.write_event(Event::Text(BytesText::new(text)))?;
+    w.write_event(Event::End(end))
+}
+
+fn write_fields<W: Write>(w: &mut Writer<W>, f: &Fields) -> std::io::Result<()> {
+    write_text(w, BytesStart::new("dc:title"), &f.title)?;
+    for a in &f.authors {
+        write_text(w, BytesStart::new("dc:creator"), a)?;
+    }
+    for (i, n) in f.narrators.iter().enumerate() {
+        let id = format!("cartarium-nrt{i}");
+        write_text(
+            w,
+            BytesStart::new("dc:creator").with_attributes([("id", id.as_str())]),
+            n,
+        )?;
+        let refines = format!("#{id}");
+        let role = BytesStart::new("meta").with_attributes([
+            ("refines", refines.as_str()),
+            ("property", "role"),
+            ("scheme", "marc:relators"),
+        ]);
+        write_text(w, role, "nrt")?;
+    }
+    if let Some(d) = &f.description {
+        write_text(w, BytesStart::new("dc:description"), d)?;
+    }
+    if let Some(l) = &f.language {
+        write_text(w, BytesStart::new("dc:language"), l)?;
+    }
+    if let Some(p) = &f.published {
+        write_text(w, BytesStart::new("dc:date"), p)?;
+    }
+    if let Some(s) = &f.series {
+        w.write_event(Event::Empty(BytesStart::new("meta").with_attributes([
+            ("name", "calibre:series"),
+            ("content", s.as_str()),
+        ])))?;
+        if let Some(i) = f.series_index {
+            let index = i.to_string();
+            w.write_event(Event::Empty(BytesStart::new("meta").with_attributes([
+                ("name", "calibre:series_index"),
+                ("content", index.as_str()),
+            ])))?;
+        }
+    }
+    Ok(())
+}
+
+/// Neue OPF-Datei: alles bleibt, nur die von uns verwalteten Angaben werden ersetzt.
+fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
+    let mut reader = Reader::from_str(opf);
+    let mut writer = Writer::new(Vec::new());
+    let mut in_metadata = false;
+    let mut skip_depth = 0usize;
+    loop {
+        let event = reader.read_event()?;
+        if skip_depth > 0 {
+            match &event {
+                Event::Start(_) => skip_depth += 1,
+                Event::End(_) => skip_depth -= 1,
+                Event::Eof => return Err("OPF endet unerwartet".into()),
+                _ => {}
+            }
+            continue;
+        }
+        match &event {
+            Event::Start(e) if e.local_name().as_ref() == b"metadata" => in_metadata = true,
+            Event::Start(e) if in_metadata && replaced(e) => {
+                skip_depth = 1;
+                continue;
+            }
+            Event::Empty(e) if in_metadata && replaced(e) => continue,
+            Event::End(e) if e.local_name().as_ref() == b"metadata" => {
+                write_fields(&mut writer, f)?;
+                in_metadata = false;
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+        writer.write_event(event)?;
+    }
+    Ok(writer.into_inner())
+}
+
+pub fn write_epub(path: &Path, f: &Fields) -> WriteResult<()> {
+    let mut source = zip::ZipArchive::new(std::fs::File::open(path)?)?;
+    let opf_path = epub::opf_path(&mut source)?;
+    let mut opf = String::new();
+    source.by_name(&opf_path)?.read_to_string(&mut opf)?;
+    let new_opf = rewrite_opf(&opf, f)?;
+
+    let temp = temp_path(path);
+    let result = (|| -> WriteResult<()> {
+        let mut out = zip::ZipWriter::new(std::fs::File::create(&temp)?);
+        // Reihenfolge und Komprimierung bleiben erhalten (mimetype muss zuerst und unkomprimiert sein).
+        for i in 0..source.len() {
+            let entry = source.by_index_raw(i)?;
+            if entry.name() == opf_path {
+                let name = entry.name().to_owned();
+                drop(entry);
+                out.start_file(name, zip::write::SimpleFileOptions::default())?;
+                out.write_all(&new_opf)?;
+            } else {
+                out.raw_copy_file(entry)?;
+            }
+        }
+        out.finish()?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        std::fs::remove_file(&temp).ok();
+        return Err(e);
+    }
+    finish(&temp, path, |t| {
+        epub::read(t).ok().and_then(|m| m.title).as_deref() == Some(f.title.as_str())
+    })
+}
+
+// ---------- Hörbücher ----------
+
+fn set_tags(tag: &mut Tag, f: &Fields) {
+    tag.insert_text(ItemKey::AlbumTitle, f.title.clone());
+    let mut set = |key: ItemKey, value: Option<String>| match value.filter(|v| !v.is_empty()) {
+        Some(v) => {
+            tag.insert_text(key, v);
+        }
+        None => tag.remove_key(&key),
+    };
+    set(ItemKey::AlbumArtist, Some(f.authors.join("; ")));
+    set(ItemKey::Composer, Some(f.narrators.join("; ")));
+    set(ItemKey::Description, f.description.clone());
+    set(ItemKey::Language, f.language.clone());
+    set(ItemKey::Year, f.published.clone());
+}
+
+/// Schreibt die Angaben in alle Dateien eines Hörbuchs. Erst wenn alle Kopien geprüft sind, wird ersetzt.
+pub fn write_audio(paths: &[PathBuf], f: &Fields) -> WriteResult<()> {
+    let mut temps = Vec::with_capacity(paths.len());
+    let cleanup = |temps: &[PathBuf]| temps.iter().for_each(|t| drop(std::fs::remove_file(t)));
+    for path in paths {
+        let temp = temp_path(path);
+        temps.push(temp.clone());
+        let step = (|| -> WriteResult<()> {
+            std::fs::copy(path, &temp)?;
+            let mut tagged = Probe::open(&temp)?.guess_file_type()?.read()?;
+            let tag_type = tagged.primary_tag_type();
+            if tagged.primary_tag().is_none() {
+                tagged.insert_tag(Tag::new(tag_type));
+            }
+            if let Some(tag) = tagged.primary_tag_mut() {
+                set_tags(tag, f);
+            }
+            tagged.save_to_path(&temp, WriteOptions::default())?;
+            let check = Probe::open(&temp)?.guess_file_type()?.read()?;
+            let title = check
+                .primary_tag()
+                .and_then(|t| t.get_string(&ItemKey::AlbumTitle))
+                .map(str::to_owned);
+            if title.as_deref() != Some(f.title.as_str()) {
+                return Err("Prüfung der neuen Fassung fehlgeschlagen".into());
+            }
+            Ok(())
+        })();
+        if let Err(e) = step {
+            cleanup(&temps);
+            return Err(e);
+        }
+    }
+    for (temp, path) in temps.iter().zip(paths) {
+        finish(temp, path, |_| true)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opf_keeps_other_metadata_and_replaces_ours() {
+        let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Alt</dc:title><dc:creator>Alter Autor</dc:creator><dc:identifier id="uid">urn:isbn:9783150069616</dc:identifier><meta name="calibre:series" content="Alt"/><meta property="dcterms:modified">2020-01-01T00:00:00Z</meta></metadata><manifest/></package>"#;
+        let f = Fields {
+            title: "Effi Briest & Co".into(),
+            authors: vec!["Theodor Fontane".into()],
+            series: Some("Klassiker".into()),
+            series_index: Some(3.0),
+            ..Fields::default()
+        };
+        let out = String::from_utf8(rewrite_opf(opf, &f).unwrap()).unwrap();
+        assert!(
+            out.contains("<dc:title>Effi Briest &amp; Co</dc:title>"),
+            "{out}"
+        );
+        assert!(
+            out.contains("urn:isbn:9783150069616") && out.contains("dcterms:modified"),
+            "andere Angaben bleiben: {out}"
+        );
+        assert!(
+            !out.contains("Alter Autor") && !out.contains(r#"content="Alt""#),
+            "{out}"
+        );
+        assert!(
+            out.contains(r#"<meta name="calibre:series_index" content="3"/>"#),
+            "{out}"
+        );
+    }
+
+    /// Kleinste gültige MP3: einige leere Frames (MPEG-1 Layer III, 128 kbit/s, 44,1 kHz).
+    fn tiny_mp3(path: &Path) {
+        let mut frame = vec![0xFF, 0xFB, 0x90, 0x00];
+        frame.resize(417, 0);
+        std::fs::write(path, frame.repeat(20)).unwrap();
+    }
+
+    #[test]
+    fn audio_tags_are_written_and_verified() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = [dir.path().join("01.mp3"), dir.path().join("02.mp3")];
+        files.iter().for_each(|f| tiny_mp3(f));
+        let f = Fields {
+            title: "Die Schatzinsel".into(),
+            authors: vec!["R. L. Stevenson".into()],
+            narrators: vec!["Sprecher".into()],
+            ..Fields::default()
+        };
+        write_audio(&files, &f).unwrap();
+        let meta = super::super::audio::read(&files).unwrap();
+        assert_eq!(meta.title.as_deref(), Some("Die Schatzinsel"));
+        assert_eq!(meta.authors, ["R. L. Stevenson"]);
+        assert_eq!(meta.narrators, ["Sprecher"]);
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            2,
+            "keine Reste der Kopien"
+        );
+    }
+}

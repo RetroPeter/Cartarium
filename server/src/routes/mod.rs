@@ -1,4 +1,15 @@
+pub mod admin;
 pub mod books;
+pub mod catalog;
+pub mod email;
+pub mod fonts;
+pub mod inbox;
+pub mod koreader;
 pub mod libraries;
+pub mod metadata;
+pub mod opds;
+pub mod reading;
+pub mod shelves;
+pub mod stats;
 pub mod system;
 pub mod users;

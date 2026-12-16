@@ -1,16 +1,24 @@
 pub mod auth;
 pub mod config;
+pub mod devices;
 pub mod error;
+pub mod inbox;
 pub mod media;
+pub mod oidc;
+pub mod providers;
 pub mod routes;
 pub mod scan;
 pub mod state;
 pub mod throttle;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, header};
 use axum::routing::{get, post, put};
-use routes::{books, libraries, system, users};
+use routes::{
+    admin, books, catalog, email, fonts, inbox as inbox_routes, koreader, libraries, metadata,
+    opds, reading, shelves, stats, system, users,
+};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 pub fn now() -> i64 {
@@ -26,8 +34,21 @@ pub fn app(state: state::AppState) -> Router {
         .route("/auth/login", post(auth::login))
         .route("/auth/refresh", post(auth::refresh))
         .route("/auth/logout", post(auth::logout))
+        .route("/auth/oidc/start", get(oidc::start))
+        .route("/auth/oidc/callback", get(oidc::callback))
+        .route("/auth/oidc/exchange", post(oidc::exchange))
         .route("/me", get(users::me).patch(users::update_me))
         .route("/me/password", put(users::change_password))
+        .route(
+            "/me/device-password",
+            get(users::device_password_status)
+                .put(users::set_device_password)
+                .delete(users::delete_device_password),
+        )
+        .route(
+            "/me/preferences",
+            get(users::get_preferences).put(users::put_preferences),
+        )
         .route("/users", get(users::list).post(users::create))
         .route(
             "/users/{id}",
@@ -41,17 +62,103 @@ pub fn app(state: state::AppState) -> Router {
             axum::routing::patch(libraries::update).delete(libraries::delete),
         )
         .route("/libraries/{id}/scan", post(libraries::scan))
-        .route("/books", get(books::list))
-        .route("/books/{id}", get(books::get_one))
-        .route("/books/{id}/cover", get(books::cover))
+        .route("/books", get(books::list).patch(metadata::bulk_edit))
+        .route("/books/duplicates", get(metadata::duplicates))
+        .route("/books/{id}", get(books::get_one).patch(metadata::edit))
+        .route(
+            "/books/{id}/cover",
+            get(books::cover)
+                .put(metadata::upload_cover)
+                .layer(DefaultBodyLimit::max(metadata::MAX_COVER_UPLOAD)),
+        )
+        .route("/books/{id}/refresh", post(metadata::refresh))
+        .route("/books/{id}/send", post(email::send))
+        .route("/books/{id}/write-file", post(metadata::write_to_file))
+        .route("/metadata/search", get(metadata::search))
+        .route(
+            "/settings",
+            get(admin::get_settings).patch(admin::update_settings),
+        )
+        .route("/audit-log", get(admin::audit_log))
+        .route("/jobs", get(admin::jobs))
+        .route(
+            "/inbox",
+            get(inbox_routes::list).delete(inbox_routes::delete),
+        )
+        .route("/inbox/import", post(inbox_routes::import))
+        // Eigene Größenprüfung beim Streamen, daher ohne Standardgrenze
+        .route(
+            "/uploads",
+            post(inbox_routes::upload).layer(DefaultBodyLimit::disable()),
+        )
         .route("/books/{id}/file", get(books::file))
+        .route("/books/{id}/pages/{number}", get(books::page))
+        .route(
+            "/books/{id}/annotations",
+            get(reading::list).post(reading::create),
+        )
+        .route(
+            "/annotations/{id}",
+            axum::routing::patch(reading::update).delete(reading::delete),
+        )
+        .route("/notebook", get(reading::notebook))
+        .route(
+            "/books/{id}/rating",
+            get(reading::get_rating).put(reading::put_rating),
+        )
+        .route("/books/{id}/sessions", post(reading::add_session))
+        .route("/stats/me", get(stats::me))
+        .route("/stats/library", get(stats::library))
+        .route(
+            "/fonts",
+            get(fonts::list)
+                .post(fonts::upload)
+                .layer(DefaultBodyLimit::max(fonts::MAX_FONT_BYTES)),
+        )
+        .route("/fonts/{id}", get(fonts::download).delete(fonts::delete))
+        .route("/authors", get(catalog::authors))
+        .route("/authors/{id}", get(catalog::author))
+        .route("/series", get(catalog::series_list))
+        .route("/series/{id}", get(catalog::series))
+        .route("/shelves", get(shelves::list).post(shelves::create))
+        .route(
+            "/shelves/{id}",
+            axum::routing::patch(shelves::update).delete(shelves::delete),
+        )
+        .route(
+            "/shelves/{id}/books/{book_id}",
+            put(shelves::add_book).delete(shelves::remove_book),
+        )
         .route(
             "/books/{id}/progress",
             get(books::get_progress).put(books::put_progress),
         );
 
+    let opds = Router::new()
+        .route("/", get(opds::root))
+        .route("/new", get(opds::new_books))
+        .route("/all", get(opds::all_books))
+        .route("/search", get(opds::search))
+        .route("/search.xml", get(opds::opensearch))
+        .route("/authors", get(opds::authors))
+        .route("/authors/{id}", get(opds::author))
+        .route("/series", get(opds::series_list))
+        .route("/series/{id}", get(opds::series))
+        .route("/shelves", get(opds::shelves))
+        .route("/shelves/{id}", get(opds::shelf))
+        .route("/books/{id}/cover", get(opds::cover))
+        .route("/books/{id}/file", get(opds::file));
+
+    let koreader = Router::new()
+        .route("/users/create", post(koreader::create_user))
+        .route("/users/auth", get(koreader::auth))
+        .route("/syncs/progress", put(koreader::put_progress))
+        .route("/syncs/progress/{document}", get(koreader::get_progress));
+
     Router::new()
         .nest("/api/v1", api)
+        .nest("/opds", opds)
+        .nest("/koreader", koreader)
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),

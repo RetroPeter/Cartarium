@@ -1,4 +1,6 @@
 use crate::config::Config;
+use crate::devices::DeviceAuth;
+use crate::oidc::OidcState;
 use crate::throttle::LoginThrottle;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
@@ -13,6 +15,8 @@ pub struct AppState {
     /// Bibliotheken, die gerade eingelesen werden
     pub scanning: Arc<Mutex<HashSet<i64>>>,
     pub login_throttle: Arc<LoginThrottle>,
+    pub device_auth: Arc<DeviceAuth>,
+    pub oidc: Arc<OidcState>,
 }
 
 impl AppState {
@@ -41,6 +45,8 @@ impl AppState {
             cfg: Arc::new(cfg),
             scanning: Arc::default(),
             login_throttle: Arc::default(),
+            device_auth: Arc::default(),
+            oidc: Arc::default(),
         })
     }
 }

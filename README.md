@@ -1,34 +1,212 @@
-# Cartarium
+<p align="center">
+  <img src="docs/cartarium-logo.png" width="320" alt="Cartarium">
+</p>
 
-Selbst gehostete Bibliothek für E-Books, Comics und Hörbücher – Server und App.
+<h1 align="center">Cartarium</h1>
 
-- `server/` – Cartarium Server (Rust)
-- `app/` – Cartarium-App (Flutter, folgt)
+<p align="center">🇩🇪 <b>Deutsch</b> | 🇬🇧 <a href="README.en.md">English</a></p>
 
-© Peter Schäfer (RetroPeter) · [www.RetroPeter.de](https://www.RetroPeter.de) · Lizenz: [AGPL-3.0](LICENSE)
+<p align="center"><b>Selbst gehostete Bibliothek für E-Books, Comics und Hörbücher – mit eigener App für Android und iOS. Kostenlos, ohne Werbung, ohne Tracking.</b></p>
 
-## Installation auf einer Synology NAS
+<p align="center"><a href="https://www.buymeacoffee.com/RetroPeter"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="60" width="217"></a></p>
+
+**Cartarium** besteht aus zwei Teilen:
+
+- **Cartarium Server** (`server/`): läuft auf deiner NAS oder deinem Server, liest deine
+  Bücherordner ein und stellt sie bereit. Geschrieben in Rust, ein einziges Programm
+  mit SQLite – schnell und sparsam (im Leerlauf rund 10 MB Arbeitsspeicher).
+- **Cartarium-App** (`app/`): App für Android und iOS, geschrieben in Flutter.
+  Sie wird gerade auf den neuen Server umgestellt und folgt in Kürze.
+
+> Bis die App fertig ist, lässt sich der Server mit jedem eReader über OPDS,
+> mit KOReader und über die API nutzen. Eine Anleitung zum Ausprobieren steht in
+> [docs/testen.md](docs/testen.md).
+
+## Funktionen
+
+- **Bibliotheken:** E-Books (EPUB, PDF), Comics (CBZ, CBR, CB7) und Hörbücher
+  (M4B, M4A, MP3, OPUS; auch als Ordner mit mehreren Dateien). Mehrere Ordner je
+  Bibliothek, Scan beim Start, alle 30 Minuten und auf Knopfdruck. Systemordner
+  der NAS (z. B. `@eaDir`, `#recycle`) werden übersprungen
+- **Metadaten und Cover** direkt aus den Dateien: Titel, Autoren, Sprecher,
+  Beschreibung, Sprache, ISBN, Reihe und Band
+- **Benutzer und Rechte:** Administratoren und Benutzer, Freigabe je Bibliothek,
+  Einzelrechte für Hochladen und Bearbeiten. Eingeschränkte Benutzer sehen nur ihre
+  freigegebenen Bibliotheken
+- **Anmeldung** mit Benutzername und Passwort oder per OIDC (z. B. Pocket ID,
+  Authentik, Keycloak)
+- **Stöbern:** Suche, Filter (Bibliothek, Autor, Reihe, Art, Lesestatus), Sortierung
+  nach Titel, Datum oder Reihe; Autoren- und Reihenübersicht
+- **Lesen und Hören:** Datei-Download und Streaming mit Spulen, Comic-Seiten einzeln,
+  Lesefortschritt und Lesestatus je Benutzer
+- **Notizen:** Lesezeichen, Markierungen und Notizen, Notizbuch über alle Bücher mit
+  Export als Markdown, eigene Bewertung und Rezension
+- **Regale:** von Hand gefüllt oder als **intelligentes Regal** mit Regeln
+  (z. B. „Autor enthält Fontane und ungelesen“)
+- **Statistiken:** Lese- und Hörzeit je Tag, gelesene Bücher, Umfang der Bibliothek
+- **Metadaten bearbeiten:** einzeln oder für viele Bücher auf einmal, Cover hochladen,
+  Angaben von **Open Library** oder **Google Books** übernehmen. Bearbeitete Bücher
+  werden gesperrt, damit der nächste Scan nichts überschreibt
+- **In Dateien schreiben:** Metadaten auf Wunsch in EPUB-Dateien und Hörbuch-Tags
+  übernehmen. Sicher: Erst entsteht eine Kopie, sie wird geprüft, erst dann wird das
+  Original ersetzt
+- **Eingangsordner und Hochladen:** neue Dateien prüfen und nach eigenem Namensmuster
+  (z. B. `{author}/{series} {series_index} - {title}`) in eine Bibliothek übernehmen
+- **eReader:** OPDS-Katalog für eReader-Apps und Fortschrittsabgleich mit KOReader,
+  mit eigenem Gerätepasswort
+- **E-Mail:** Bücher per E-Mail verschicken, z. B. an die Kindle-Adresse
+- **Verwaltung:** doppelte Bücher finden, Protokoll der Verwaltungsaktionen,
+  Übersicht laufender Scans
+- **Eigene Schriften** für den EPUB-Reader der App
+
+## Installieren
+
+Der Server wird als Docker-Image bereitgestellt:
+`ghcr.io/retropeter/cartarium:latest`.
+
+### Synology NAS (Container Manager)
 
 Voraussetzung: DSM 7.2 oder neuer mit **Container Manager**.
 
-1. **Ordner anlegen:** In der File Station unter `docker` einen Ordner `cartarium` und darin einen Ordner `data` anlegen.
-2. **Benutzer-ID ermitteln:** Die Datei `docker-compose.yml` enthält `user: "1026:100"`. Das ist meist der erste angelegte Benutzer. Prüfen lässt sich das per SSH mit `id <Benutzername>`. Der Benutzer braucht Lese- und Schreibrechte auf `docker/cartarium/data` und auf den Bücherordner.
-3. **Projekt anlegen:** Container Manager → Projekt → Erstellen. Als Pfad `docker/cartarium` wählen, als Quelle „docker-compose.yml erstellen“ und den Inhalt der Datei `docker-compose.yml` einfügen. Den Bücherordner (`/volume1/ebooks`) bei Bedarf anpassen.
-4. **Starten:** Nach dem Start zeigt `http://<NAS-IP>:8420/api/v1/system` die Version an.
-5. **Einrichten:** In der Cartarium-App die Adresse `http://<NAS-IP>:8420` eingeben, den ersten Benutzer (Administrator) anlegen und eine Bibliothek mit dem Pfad `/books` hinzufügen.
+1. **Ordner anlegen:** In der File Station unter `docker` einen Ordner `cartarium`
+   und darin einen Ordner `data` anlegen.
+2. **Benutzer-ID ermitteln:** [`docker-compose.yml`](docker-compose.yml) enthält
+   `user: "1026:100"`. Das ist meist der erste angelegte Benutzer; prüfen lässt es
+   sich per SSH mit `id <Benutzername>`. Dieser Benutzer braucht Lese- und
+   Schreibrechte auf `docker/cartarium/data` und auf den Bücherordner.
+3. **Projekt anlegen:** Container Manager → Projekt → Erstellen. Als Pfad
+   `docker/cartarium` wählen, als Quelle „docker-compose.yml erstellen“ und den
+   Inhalt von [`docker-compose.yml`](docker-compose.yml) einfügen. Den Bücherordner
+   (`/volume1/ebooks`) bei Bedarf anpassen.
+4. **Starten:** Danach zeigt `http://<NAS-IP>:8420/api/v1/system` die Version an.
+5. **Einrichten:** In der Cartarium-App die Adresse `http://<NAS-IP>:8420` eingeben,
+   den ersten Benutzer (Administrator) anlegen und eine Bibliothek mit dem Pfad
+   `/books` hinzufügen.
 
-**Sicherheit:** Den Port 8420 nicht direkt ins Internet freigeben. Für Zugriff von unterwegs ein VPN nutzen oder den Reverse-Proxy der NAS mit HTTPS (Systemsteuerung → Anmeldeportal → Erweitert → Reverse-Proxy).
+### Andere Systeme mit Docker
 
-**Sicherung:** Der Ordner `docker/cartarium/data` enthält Datenbank und Cover. Er gehört in die Datensicherung.
+Neben `docker-compose.yml` einen Ordner `data` anlegen, `user` (UID:GID) und den
+Bücherordner anpassen, dann `docker compose up -d`.
 
-## Installation with Docker (English)
+### Sicherheit und Sicherung
 
-Create a `data` folder next to `docker-compose.yml`, adjust `user` (UID:GID) and the books path, then run `docker compose up -d`. The server listens on port 8420; add a library with the path `/books` in the Cartarium app. Do not expose the port to the internet directly – use a VPN or an HTTPS reverse proxy.
+- Den Port 8420 **nicht direkt ins Internet** freigeben. Für unterwegs ein VPN nutzen
+  oder einen Reverse-Proxy mit HTTPS (Synology: Systemsteuerung → Anmeldeportal →
+  Erweitert → Reverse-Proxy).
+- Der Container läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und ohne
+  Sonderrechte.
+- Der Ordner `data` enthält Datenbank und Cover und gehört in die Datensicherung.
+  Für den Bücherordner empfiehlt sich auf der Synology „Snapshot Replication“.
 
-## Entwicklung
+## eReader und KOReader
+
+Für Geräte gibt es ein **eigenes Gerätepasswort**, getrennt vom Hauptpasswort
+(in der App unter Einstellungen bzw. über `PUT /api/v1/me/device-password`).
+
+- **OPDS-Katalog** (z. B. KOReader, Moon+ Reader, Thorium):
+  `http://<Server>:8420/opds`, Anmeldung mit Benutzername und Gerätepasswort
+- **KOReader-Fortschritt:** Werkzeuge → Fortschritt synchronisieren → Eigener
+  Sync-Server → `http://<Server>:8420/koreader`. Liest man ein Buch aus der
+  Bibliothek, wird der Fortschritt auch im Server übernommen
+
+## OIDC
+
+In den Server-Einstellungen `oidc_issuer`, `oidc_client_id`, `oidc_client_secret`
+und `public_url` (die Adresse, unter der der Server erreichbar ist) eintragen. Beim
+Identity-Provider als Redirect-URI eintragen:
+
+```
+<public_url>/api/v1/auth/oidc/callback
+```
+
+Die App meldet sich über PKCE an und wird danach zu `cartarium://` zurückgeleitet.
+Neue Konten aus dem Identity-Provider bekommen keine Rechte und keine Bibliotheken,
+bis ein Administrator sie freigibt.
+
+## Datenschutz
+
+Der Server sammelt keine Daten und sendet nichts nach außen. Ausnahmen gibt es nur auf
+ausdrückliche Aktion: Die Metadatensuche schickt den Suchbegriff an Open Library
+bzw. Google Books, der E-Mail-Versand nutzt den eingestellten Mailserver, die
+Anmeldung per OIDC den eingestellten Identity-Provider.
+
+## Build (GitHub Actions)
+
+`.github/workflows/docker.yml` baut das Server-Image bei jedem Versions-Tag (`v*`)
+sowie manuell über „Run workflow“. Vorher laufen `cargo clippy` (Warnungen gelten als
+Fehler) und `cargo test`; schlägt eines davon fehl, entsteht kein Image. Das Image
+wird unter `ghcr.io/retropeter/cartarium` mit `latest` und der Versionsnummer
+veröffentlicht.
+
+## Selbst bauen
+
+Voraussetzung ist [Rust](https://rustup.rs) (stable).
 
 ```
 cd server
 cargo test
-cargo run          # Daten landen in ./data, Port 8420
+cargo run --release
 ```
+
+Der Server läuft dann auf `http://localhost:8420`, die Daten liegen in `server/data`.
+Einstellbar über Umgebungsvariablen: `CARTARIUM_DATA` (Datenordner) und
+`CARTARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:8420`).
+
+Docker-Image selbst bauen:
+
+```
+docker build -t cartarium server
+```
+
+## Projektaufbau
+
+```
+server/src/main.rs      Start, regelmäßiger Scan, Gesundheitscheck für Docker
+server/src/lib.rs       alle Routen der API, von OPDS und KOReader
+server/src/auth.rs      Anmeldung, Tokens, Passwortregeln
+server/src/scan.rs      Einlesen der Bibliotheken
+server/src/media/       Lesen und sicheres Schreiben von EPUB, Comics, Hörbüchern
+server/src/routes/      Endpunkte je Thema (Bücher, Regale, Notizen, Verwaltung …)
+server/src/inbox.rs     Eingangsordner und Namensmuster
+server/src/providers.rs Metadatenquellen (Open Library, Google Books)
+server/src/oidc.rs      Anmeldung per OIDC
+server/migrations/      Datenbankstruktur
+server/tests/           Tests der API (Anmeldung, Rechte, Scan, Verwaltung, Geräte)
+docs/                   Logo, Testanleitung
+```
+
+## Zweckbestimmung
+
+Cartarium ist ein kostenloses, nicht-kommerzielles Open-Source-Projekt für die eigene,
+selbst gehostete Bibliothek. Die Apps in App Store und Google Play sind ebenfalls
+kostenlos, ohne Werbung und ohne In-App-Käufe. Fehler bitte über die
+[Issues](https://github.com/RetroPeter/Cartarium/issues) melden.
+
+## Unterstützen
+
+Cartarium ist kostenlos und frei. Wenn du das Projekt unterstützen willst,
+freue ich mich über einen Kaffee.
+
+<p align="center"><a href="https://www.buymeacoffee.com/RetroPeter"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="60" width="217"></a></p>
+
+## Lizenz
+
+© 2026 Peter Schäfer (RetroPeter) · [www.RetroPeter.de](https://www.RetroPeter.de)
+
+Cartarium ist freie Software unter der
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+Der vollständige Quellcode ist unter derselben Lizenz frei verfügbar.
+Einzelheiten stehen in [`NOTICE.md`](NOTICE.md).
+
+**Name und Logo** „Cartarium“, das Buch-Logo und das App-Symbol sind davon
+ausgenommen (AGPL-3.0, Abschnitt 7 c und e): Wer Cartarium weitergibt, muss einen
+eigenen Namen und ein eigenes Logo verwenden und darf seine Fassung nicht als das
+Original ausgeben. Offizielle Fassungen veröffentlicht nur der Urheber.
+
+Enthaltene Bestandteile Dritter behalten ihre eigenen Lizenzen
+(Übersicht in [`NOTICE.md`](NOTICE.md)):
+
+- Rust-Bibliotheken des Servers: freie Lizenzen (überwiegend MIT bzw. Apache-2.0;
+  vollständige Liste über `cargo metadata`)
+- Der Cartarium-Schriftzug ist aus der Schrift Cinzel (SIL Open Font License 1.1)
+  in Pfade umgewandelt

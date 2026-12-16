@@ -41,8 +41,16 @@ async fn main() {
         }
     };
 
-    // Änderungen, die passiert sind, während der Server aus war, gleich einlesen.
-    tokio::spawn(scan::scan_all(state.clone()));
+    // Beim Start und danach alle 30 Minuten einlesen. Unveränderte Dateien werden übersprungen.
+    // shortcut: Intervall statt Ordnerüberwachung; Netzlaufwerke melden Änderungen oft nicht zuverlässig.
+    let scanner = state.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(30 * 60));
+        loop {
+            every.tick().await;
+            scan::scan_all(scanner.clone()).await;
+        }
+    });
 
     let bind = state.cfg.bind.clone();
     let listener = match tokio::net::TcpListener::bind(&bind).await {

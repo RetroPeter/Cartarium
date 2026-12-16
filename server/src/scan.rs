@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-type BoxError = Box<dyn std::error::Error + Send + Sync>;
+pub use crate::media::BoxError;
 
 /// Eine Datei auf der Platte.
 #[derive(Debug, Clone)]
@@ -213,25 +213,16 @@ async fn save(
     let title = meta.title.clone().unwrap_or_default();
     let mut tx = state.db.begin().await?;
 
-    let series_id: Option<i64> = match meta.series.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(name) => Some(
-            sqlx::query_scalar("INSERT INTO series (name) VALUES (?) ON CONFLICT(name) DO UPDATE SET name = name RETURNING id")
-                .bind(name)
-                .fetch_one(&mut *tx)
-                .await?,
-        ),
-        None => None,
-    };
+    let series_id = series_id(&mut tx, meta.series.as_deref()).await?;
 
-    let book_id: i64 = sqlx::query_scalar(
+    // Metadaten nur bei neuen Büchern und bei nicht gesperrten (= nicht von Hand bearbeiteten) Büchern übernehmen.
+    let (book_id, locked): (i64, bool) = sqlx::query_as(
         "INSERT INTO books (id, library_id, kind, title, sort_title, description, language, published, isbn,
                             series_id, series_index, duration_ms, page_count, added_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, title = excluded.title, sort_title = excluded.sort_title,
-            description = excluded.description, language = excluded.language, published = excluded.published,
-            isbn = excluded.isbn, series_id = excluded.series_id, series_index = excluded.series_index,
-            duration_ms = excluded.duration_ms, page_count = excluded.page_count, updated_at = excluded.updated_at
-         RETURNING id",
+         ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, duration_ms = excluded.duration_ms,
+            page_count = excluded.page_count, updated_at = excluded.updated_at
+         RETURNING id, locked",
     )
     .bind(existing)
     .bind(library_id)
@@ -261,7 +252,10 @@ async fn save(
             .bind(f.path.to_string_lossy().as_ref())
             .execute(&mut *tx)
             .await?;
-        sqlx::query("INSERT INTO book_files (book_id, path, format, size, modified_at, position, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        sqlx::query(
+            "INSERT INTO book_files (book_id, path, format, size, modified_at, position, duration_ms, koreader_hash)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
             .bind(book_id)
             .bind(f.path.to_string_lossy().as_ref())
             .bind(media::classify(&f.path).map_or(unit.format, |(_, fmt)| fmt))
@@ -269,19 +263,78 @@ async fn save(
             .bind(f.modified)
             .bind(pos as i64)
             .bind(meta.file_durations.get(pos).copied().flatten())
+            .bind(meta.file_hashes.get(pos).cloned().flatten())
             .execute(&mut *tx)
             .await?;
     }
 
+    if !locked {
+        apply_metadata(&mut tx, book_id, &title, series_id, &meta).await?;
+    }
+    tx.commit().await?;
+    if !locked {
+        store_cover(state, book_id, meta.cover).await?;
+    }
+    Ok(())
+}
+
+/// Übernimmt die Angaben aus der Datei in ein nicht gesperrtes Buch.
+async fn apply_metadata(
+    tx: &mut sqlx::SqliteConnection,
+    book_id: i64,
+    title: &str,
+    series_id: Option<i64>,
+    meta: &Meta,
+) -> Result<(), BoxError> {
+    sqlx::query(
+        "UPDATE books SET title = ?, sort_title = ?, description = ?, language = ?, published = ?, isbn = ?,
+            series_id = ?, series_index = ? WHERE id = ?",
+    )
+    .bind(title)
+    .bind(sort_title(title))
+    .bind(&meta.description)
+    .bind(&meta.language)
+    .bind(&meta.published)
+    .bind(&meta.isbn)
+    .bind(series_id)
+    .bind(meta.series_index)
+    .bind(book_id)
+    .execute(&mut *tx)
+    .await?;
+    set_people(&mut *tx, book_id, &meta.authors, &meta.narrators).await?;
+    Ok(())
+}
+
+/// Reihe anlegen bzw. finden; leerer Name = keine Reihe.
+pub async fn series_id(
+    tx: &mut sqlx::SqliteConnection,
+    name: Option<&str>,
+) -> sqlx::Result<Option<i64>> {
+    let Some(name) = name.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    sqlx::query_scalar("INSERT INTO series (name) VALUES (?) ON CONFLICT(name) DO UPDATE SET name = name RETURNING id")
+        .bind(name)
+        .fetch_one(tx)
+        .await
+        .map(Some)
+}
+
+/// Autoren und Sprecher eines Buchs ersetzen.
+pub async fn set_people(
+    tx: &mut sqlx::SqliteConnection,
+    book_id: i64,
+    authors: &[String],
+    narrators: &[String],
+) -> sqlx::Result<()> {
     sqlx::query("DELETE FROM book_authors WHERE book_id = ?")
         .bind(book_id)
         .execute(&mut *tx)
         .await?;
-    let people = meta
-        .authors
+    let people = authors
         .iter()
         .map(|a| (a, "author"))
-        .chain(meta.narrators.iter().map(|n| (n, "narrator")));
+        .chain(narrators.iter().map(|n| (n, "narrator")));
     for (pos, (name, role)) in people.enumerate() {
         let name = name.trim();
         if name.is_empty() {
@@ -299,9 +352,16 @@ async fn save(
             .execute(&mut *tx)
             .await?;
     }
-    tx.commit().await?;
+    Ok(())
+}
 
-    let has_cover = match meta.cover {
+/// Speichert ein Cover (oder entfernt es bei `None`) und vermerkt das am Buch.
+pub async fn store_cover(
+    state: &AppState,
+    book_id: i64,
+    cover: Option<Vec<u8>>,
+) -> Result<bool, BoxError> {
+    let has_cover = match cover {
         Some(bytes) => {
             let target = state.cfg.covers_dir().join(format!("{book_id}.jpg"));
             tokio::task::spawn_blocking(move || write_cover(&bytes, &target))
@@ -318,11 +378,11 @@ async fn save(
         .bind(book_id)
         .execute(&state.db)
         .await?;
-    Ok(())
+    Ok(has_cover)
 }
 
 /// Cover verkleinert als JPEG ablegen (höchstens 600 × 900 Pixel).
-fn write_cover(bytes: &[u8], target: &Path) -> Result<(), BoxError> {
+pub fn write_cover(bytes: &[u8], target: &Path) -> Result<(), BoxError> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
     // Schutz vor manipulierten Bildern, die beim Entpacken riesig werden
     let mut limits = image::Limits::default();

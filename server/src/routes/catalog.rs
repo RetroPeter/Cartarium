@@ -1,0 +1,122 @@
+//! Autoren und Reihen: nur solche mit mindestens einem sichtbaren Buch.
+
+use crate::auth::CurrentUser;
+use crate::error::{ApiError, ApiResult};
+use crate::routes::books::{Page, offset_from, push_visible};
+use crate::routes::shelves::like_pattern;
+use crate::state::AppState;
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use serde::{Deserialize, Serialize};
+use sqlx::QueryBuilder;
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Entry {
+    pub id: i64,
+    pub name: String,
+    pub book_count: i64,
+}
+
+#[derive(Deserialize, Default)]
+pub struct ListQuery {
+    pub q: Option<String>,
+    pub limit: Option<i64>,
+    pub cursor: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Catalog {
+    Authors,
+    Series,
+}
+
+impl Catalog {
+    fn sql_source(self) -> &'static str {
+        match self {
+            Catalog::Authors => {
+                "FROM authors e JOIN book_authors ba ON ba.author_id = e.id JOIN books b ON b.id = ba.book_id WHERE"
+            }
+            Catalog::Series => "FROM series e JOIN books b ON b.series_id = e.id WHERE",
+        }
+    }
+}
+
+pub async fn query(
+    state: &AppState,
+    user: &CurrentUser,
+    catalog: Catalog,
+    id: Option<i64>,
+    q: &ListQuery,
+) -> ApiResult<Page<Entry>> {
+    let limit = q.limit.unwrap_or(100).clamp(1, 500);
+    let offset = offset_from(q.cursor.as_deref())?;
+    let mut qb = QueryBuilder::new("SELECT e.id, e.name, COUNT(DISTINCT b.id) AS book_count ");
+    qb.push(catalog.sql_source());
+    push_visible(&mut qb, user);
+    if let Some(id) = id {
+        qb.push(" AND e.id = ").push_bind(id);
+    }
+    if let Some(term) = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        qb.push(" AND e.name LIKE ")
+            .push_bind(like_pattern(term))
+            .push(" ESCAPE '\\'");
+    }
+    qb.push(" GROUP BY e.id ORDER BY e.name COLLATE NOCASE LIMIT ")
+        .push_bind(limit + 1)
+        .push(" OFFSET ")
+        .push_bind(offset);
+    let mut items: Vec<Entry> = qb.build_query_as().fetch_all(&state.db).await?;
+    let next_cursor = (items.len() as i64 > limit).then(|| (offset + limit).to_string());
+    items.truncate(limit as usize);
+    Ok(Page { items, next_cursor })
+}
+
+const NO_FILTER: ListQuery = ListQuery {
+    q: None,
+    limit: None,
+    cursor: None,
+};
+
+pub async fn authors(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(q): Query<ListQuery>,
+) -> ApiResult<Json<Page<Entry>>> {
+    Ok(Json(
+        query(&state, &user, Catalog::Authors, None, &q).await?,
+    ))
+}
+
+pub async fn author(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Entry>> {
+    let page = query(&state, &user, Catalog::Authors, Some(id), &NO_FILTER).await?;
+    page.items
+        .into_iter()
+        .next()
+        .map(Json)
+        .ok_or(ApiError::not_found("author_not_found"))
+}
+
+pub async fn series_list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(q): Query<ListQuery>,
+) -> ApiResult<Json<Page<Entry>>> {
+    Ok(Json(query(&state, &user, Catalog::Series, None, &q).await?))
+}
+
+pub async fn series(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Entry>> {
+    let page = query(&state, &user, Catalog::Series, Some(id), &NO_FILTER).await?;
+    page.items
+        .into_iter()
+        .next()
+        .map(Json)
+        .ok_or(ApiError::not_found("series_not_found"))
+}

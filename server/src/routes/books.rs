@@ -26,36 +26,42 @@ pub struct Progress {
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct BookSummary {
-    id: i64,
-    library_id: i64,
-    kind: String,
-    title: String,
-    series: Option<String>,
-    series_index: Option<f64>,
-    has_cover: bool,
-    added_at: i64,
-    status: Option<String>,
-    percent: Option<f64>,
+    pub id: i64,
+    pub library_id: i64,
+    pub kind: String,
+    pub title: String,
+    pub series: Option<String>,
+    pub series_index: Option<f64>,
+    pub has_cover: bool,
+    pub added_at: i64,
+    pub status: Option<String>,
+    pub percent: Option<f64>,
     #[sqlx(skip)]
-    authors: Vec<String>,
+    pub authors: Vec<String>,
 }
 
 #[derive(Serialize)]
 pub struct Page<T> {
-    items: Vec<T>,
-    next_cursor: Option<String>,
+    pub items: Vec<T>,
+    pub next_cursor: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 pub struct ListQuery {
-    library_id: Option<i64>,
-    kind: Option<String>,
-    status: Option<String>,
-    q: Option<String>,
+    pub library_id: Option<i64>,
+    pub author_id: Option<i64>,
+    pub series_id: Option<i64>,
+    pub shelf_id: Option<i64>,
+    pub kind: Option<String>,
+    pub status: Option<String>,
+    pub q: Option<String>,
     #[serde(default)]
-    sort: Sort,
-    limit: Option<i64>,
-    cursor: Option<String>,
+    pub sort: Sort,
+    pub limit: Option<i64>,
+    pub cursor: Option<String>,
+    /// Für OPDS: Hörbücher (mehrere Dateien) passen nicht in einen Katalog für eReader
+    #[serde(skip)]
+    pub without_audiobooks: bool,
 }
 
 #[derive(Deserialize, Default, Clone, Copy)]
@@ -64,14 +70,29 @@ pub enum Sort {
     #[default]
     Title,
     Added,
+    /// Nach Reihe und Band
+    Series,
 }
 
 /// Nur Bibliotheken, die der Benutzer sehen darf.
-fn push_visible(qb: &mut QueryBuilder<'_, Sqlite>, user: &CurrentUser) {
+pub fn push_visible(qb: &mut QueryBuilder<'_, Sqlite>, user: &CurrentUser) {
     qb.push(" (")
         .push_bind(user.is_admin)
         .push(" OR b.library_id IN (SELECT library_id FROM library_access WHERE user_id = ");
     qb.push_bind(user.id).push("))");
+}
+
+/// Cursor ist ein Versatz.
+/// shortcut: reicht für Heimbibliotheken; bei sehr großen Listen auf Keyset umstellen.
+pub fn offset_from(cursor: Option<&str>) -> ApiResult<i64> {
+    match cursor {
+        Some(c) => c
+            .parse()
+            .ok()
+            .filter(|o| *o >= 0)
+            .ok_or(ApiError::bad_request("invalid_cursor")),
+        None => Ok(0),
+    }
 }
 
 pub async fn list(
@@ -79,15 +100,23 @@ pub async fn list(
     user: CurrentUser,
     Query(q): Query<ListQuery>,
 ) -> ApiResult<Json<Page<BookSummary>>> {
+    find(&state, &user, q).await.map(Json)
+}
+
+/// Bücherliste mit Filtern und Rechteprüfung; genutzt von der App-API und von OPDS.
+pub async fn find(
+    state: &AppState,
+    user: &CurrentUser,
+    q: ListQuery,
+) -> ApiResult<Page<BookSummary>> {
     let limit = q.limit.unwrap_or(50).clamp(1, MAX_PAGE);
-    // shortcut: Cursor ist ein Versatz; reicht für Heimbibliotheken, bei sehr großen Listen auf Keyset umstellen.
-    let offset: i64 = match q.cursor.as_deref() {
-        Some(c) => c
-            .parse()
-            .ok()
-            .filter(|o| *o >= 0)
-            .ok_or(ApiError::bad_request("invalid_cursor"))?,
-        None => 0,
+    let offset = offset_from(q.cursor.as_deref())?;
+    let shelf = match q.shelf_id {
+        Some(id) => Some((
+            id,
+            crate::routes::shelves::owned(&state.db, user, id).await?.1,
+        )),
+        None => None,
     };
 
     let mut qb = QueryBuilder::new(
@@ -97,9 +126,30 @@ pub async fn list(
          LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = ",
     );
     qb.push_bind(user.id).push(" WHERE");
-    push_visible(&mut qb, &user);
+    push_visible(&mut qb, user);
     if let Some(lib) = q.library_id {
         qb.push(" AND b.library_id = ").push_bind(lib);
+    }
+    if let Some(author) = q.author_id {
+        qb.push(" AND EXISTS (SELECT 1 FROM book_authors ba WHERE ba.book_id = b.id AND ba.author_id = ").push_bind(author).push(")");
+    }
+    if let Some(series) = q.series_id {
+        qb.push(" AND b.series_id = ").push_bind(series);
+    }
+    match &shelf {
+        Some((_, Some(rules))) => {
+            qb.push(" AND");
+            rules.push_sql(&mut qb);
+        }
+        Some((id, None)) => {
+            qb.push(" AND b.id IN (SELECT book_id FROM shelf_books WHERE shelf_id = ")
+                .push_bind(*id)
+                .push(")");
+        }
+        None => {}
+    }
+    if q.without_audiobooks {
+        qb.push(" AND b.kind != 'audiobook'");
     }
     if let Some(kind) = q.kind.filter(|k| !k.is_empty()) {
         qb.push(" AND b.kind = ").push_bind(kind);
@@ -109,12 +159,7 @@ pub async fn list(
             .push_bind(status);
     }
     if let Some(term) = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-        let like = format!(
-            "%{}%",
-            term.replace('\\', "\\\\")
-                .replace('%', "\\%")
-                .replace('_', "\\_")
-        );
+        let like = crate::routes::shelves::like_pattern(term);
         qb.push(" AND (b.title LIKE ")
             .push_bind(like.clone())
             .push(" ESCAPE '\\' OR s.name LIKE ")
@@ -125,6 +170,7 @@ pub async fn list(
     qb.push(match q.sort {
         Sort::Title => " ORDER BY b.sort_title, b.id",
         Sort::Added => " ORDER BY b.added_at DESC, b.id DESC",
+        Sort::Series => " ORDER BY s.name COLLATE NOCASE, b.series_index, b.sort_title, b.id",
     });
     qb.push(" LIMIT ")
         .push_bind(limit + 1)
@@ -140,7 +186,15 @@ pub async fn list(
     for item in &mut items {
         item.authors = authors.remove(&item.id).unwrap_or_default();
     }
-    Ok(Json(Page { items, next_cursor }))
+    Ok(Page { items, next_cursor })
+}
+
+/// Namen der Autoren (`author`) oder Sprecher (`narrator`) eines Buchs, in Reihenfolge.
+pub async fn people(db: &SqlitePool, book_id: i64, role: &str) -> ApiResult<Vec<String>> {
+    Ok(authors_of(db, &[book_id], role)
+        .await?
+        .remove(&book_id)
+        .unwrap_or_default())
 }
 
 async fn authors_of(
@@ -169,7 +223,7 @@ async fn authors_of(
 }
 
 /// Prüft Existenz und Zugriff. Fremde Bücher sehen aus wie nicht vorhandene.
-async fn require_visible(db: &SqlitePool, user: &CurrentUser, book_id: i64) -> ApiResult<()> {
+pub async fn require_visible(db: &SqlitePool, user: &CurrentUser, book_id: i64) -> ApiResult<()> {
     let library: i64 = sqlx::query_scalar("SELECT library_id FROM books WHERE id = ?")
         .bind(book_id)
         .fetch_optional(db)
@@ -231,14 +285,8 @@ pub async fn get_one(
     .bind(id)
     .fetch_one(&state.db)
     .await?;
-    book.authors = authors_of(&state.db, &[id], "author")
-        .await?
-        .remove(&id)
-        .unwrap_or_default();
-    book.narrators = authors_of(&state.db, &[id], "narrator")
-        .await?
-        .remove(&id)
-        .unwrap_or_default();
+    book.authors = people(&state.db, id, "author").await?;
+    book.narrators = people(&state.db, id, "narrator").await?;
     book.files = sqlx::query_as("SELECT position, format, size, duration_ms FROM book_files WHERE book_id = ? ORDER BY position")
         .bind(id)
         .fetch_all(&state.db)
@@ -248,7 +296,7 @@ pub async fn get_one(
 }
 
 /// Liefert eine Datei mit Range-Unterstützung (Spulen, Fortsetzen von Downloads).
-async fn serve(path: impl AsRef<std::path::Path>, req: Request) -> ApiResult<Response> {
+pub async fn serve(path: impl AsRef<std::path::Path>, req: Request) -> ApiResult<Response> {
     let res = ServeFile::new(path)
         .oneshot(req)
         .await
@@ -393,4 +441,39 @@ pub async fn put_progress(
         .await?
         .map(Json)
         .ok_or(ApiError::INTERNAL)
+}
+
+/// Einzelne Comic-Seite (Zählung ab 0), damit die App nicht das ganze Archiv laden muss.
+pub async fn page(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path((id, number)): Path<(i64, usize)>,
+) -> ApiResult<Response> {
+    require_visible(&state.db, &user, id).await?;
+    let (path, format): (String, String) =
+        sqlx::query_as("SELECT path, format FROM book_files WHERE book_id = ? AND position = 0")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::not_found("file_not_found"))?;
+    if format != "cbz" {
+        return Err(ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_format",
+        ));
+    }
+    let page = tokio::task::spawn_blocking(move || {
+        crate::media::comic::read_page(std::path::Path::new(&path), number)
+    })
+    .await
+    .map_err(|_| ApiError::INTERNAL)?
+    .ok_or(ApiError::not_found("page_not_found"))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, page.1),
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+        ],
+        page.0,
+    )
+        .into_response())
 }

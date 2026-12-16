@@ -17,7 +17,7 @@ fn attrs(e: &BytesStart) -> HashMap<String, String> {
 fn read_entry(
     zip: &mut zip::ZipArchive<std::fs::File>,
     name: &str,
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+) -> Result<Vec<u8>, super::BoxError> {
     Ok(super::read_limited(zip.by_name(name)?)?)
 }
 
@@ -63,23 +63,28 @@ fn looks_like_isbn(id: &str) -> Option<String> {
         .then_some(digits)
 }
 
-pub fn read(path: &Path) -> ReadResult {
-    let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
-
-    let container = String::from_utf8(read_entry(&mut zip, "META-INF/container.xml")?)?;
-    let mut opf_path = None;
+/// Pfad der OPF-Datei laut META-INF/container.xml.
+pub fn opf_path(zip: &mut zip::ZipArchive<std::fs::File>) -> Result<String, super::BoxError> {
+    let container =
+        String::from_utf8(super::read_limited(zip.by_name("META-INF/container.xml")?)?)?;
     let mut reader = Reader::from_str(&container);
     loop {
         match reader.read_event()? {
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"rootfile" => {
-                opf_path = attrs(&e).remove("full-path");
-                break;
+                return attrs(&e)
+                    .remove("full-path")
+                    .ok_or_else(|| "rootfile ohne Pfad".into());
             }
-            Event::Eof => break,
+            Event::Eof => return Err("container.xml ohne rootfile".into()),
             _ => {}
         }
     }
-    let opf_path = opf_path.ok_or("container.xml ohne rootfile")?;
+}
+
+pub fn read(path: &Path) -> ReadResult {
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
+
+    let opf_path = opf_path(&mut zip)?;
     let opf = String::from_utf8(read_entry(&mut zip, &opf_path)?)?;
     let base_dir = opf_path
         .rsplit_once('/')

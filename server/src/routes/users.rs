@@ -259,3 +259,95 @@ async fn set_libraries(
     }
     Ok(())
 }
+
+/// Größte erlaubte Einstellungsdatei je Benutzer (Darstellung, Leser-Einstellungen usw.)
+const MAX_PREFERENCES_BYTES: usize = 64 * 1024;
+
+pub async fn get_preferences(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> ApiResult<Json<serde_json::Value>> {
+    let raw: Option<String> =
+        sqlx::query_scalar("SELECT data FROM user_preferences WHERE user_id = ?")
+            .bind(user.id)
+            .fetch_optional(&state.db)
+            .await?;
+    Ok(Json(
+        raw.and_then(|r| serde_json::from_str(&r).ok())
+            .unwrap_or_else(|| serde_json::json!({})),
+    ))
+}
+
+pub async fn put_preferences(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(value): Json<serde_json::Value>,
+) -> ApiResult<StatusCode> {
+    let raw = value.to_string();
+    if !value.is_object() || raw.len() > MAX_PREFERENCES_BYTES {
+        return Err(ApiError::bad_request("invalid_preferences"));
+    }
+    sqlx::query("INSERT INTO user_preferences (user_id, data) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data")
+        .bind(user.id)
+        .bind(raw)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct DevicePassword {
+    password: String,
+}
+
+#[derive(Serialize)]
+pub struct DevicePasswordStatus {
+    configured: bool,
+}
+
+pub async fn device_password_status(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> ApiResult<Json<DevicePasswordStatus>> {
+    let found: Option<i64> =
+        sqlx::query_scalar("SELECT user_id FROM device_credentials WHERE user_id = ?")
+            .bind(user.id)
+            .fetch_optional(&state.db)
+            .await?;
+    Ok(Json(DevicePasswordStatus {
+        configured: found.is_some(),
+    }))
+}
+
+/// Eigenes Passwort für eReader und OPDS-Apps, getrennt vom Hauptpasswort.
+pub async fn set_device_password(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(req): Json<DevicePassword>,
+) -> ApiResult<StatusCode> {
+    auth::check_password_rules(&req.password)?;
+    let hash = auth::hash_password(crate::devices::md5_hex(&req.password)).await?;
+    sqlx::query(
+        "INSERT INTO device_credentials (user_id, password_hash, created_at) VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET password_hash = excluded.password_hash, created_at = excluded.created_at",
+    )
+    .bind(user.id)
+    .bind(hash)
+    .bind(now())
+    .execute(&state.db)
+    .await?;
+    state.device_auth.clear();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_device_password(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> ApiResult<StatusCode> {
+    sqlx::query("DELETE FROM device_credentials WHERE user_id = ?")
+        .bind(user.id)
+        .execute(&state.db)
+        .await?;
+    state.device_auth.clear();
+    Ok(StatusCode::NO_CONTENT)
+}
