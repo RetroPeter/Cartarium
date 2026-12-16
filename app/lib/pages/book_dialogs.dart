@@ -96,8 +96,12 @@ Future<void> sendToReaderDialog(BuildContext context, int bookId) async {
   );
 }
 
-/// Lesesitzung nachtragen: Tag und Dauer in Minuten. `true`, wenn gespeichert.
-Future<bool> addSessionDialog(BuildContext context, int bookId) async {
+/// Lese- oder Hörsitzung nachtragen: Tag und Dauer in Minuten. `true`, wenn gespeichert.
+Future<bool> addSessionDialog(
+  BuildContext context,
+  int bookId,
+  String title,
+) async {
   final l = context.l;
   final repo = context.repo;
   var day = DateTime.now();
@@ -106,7 +110,7 @@ Future<bool> addSessionDialog(BuildContext context, int bookId) async {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
-        title: Text(l.addSession),
+        title: Text(title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

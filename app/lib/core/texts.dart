@@ -24,6 +24,8 @@ String errorText(BuildContext context, Object error) {
     'wrong_password' => l.err_wrong_password,
     'invalid_username' => l.err_invalid_username,
     'path_not_found' => l.err_path_not_found,
+    'books_root_missing' => l.err_books_root_missing,
+    'path_outside_books' => l.err_path_outside_books,
     'paths_required' => l.err_paths_required,
     'name_required' => l.err_name_required,
     'cannot_delete_self' => l.err_cannot_delete_self,
@@ -36,6 +38,11 @@ String errorText(BuildContext context, Object error) {
     'oidc_state_invalid' ||
     'invalid_code' => l.err_oidc_failed,
     'book_not_found' => l.err_book_not_found,
+    'inbox_not_configured' => l.err_inbox_not_configured,
+    'inbox_item_not_found' => l.err_inbox_item_not_found,
+    'import_failed' => l.err_import_failed,
+    'upload_failed' => l.err_upload_failed,
+    'library_not_found' => l.err_library_not_found,
     final code => l.errorGeneric(code),
   };
 }

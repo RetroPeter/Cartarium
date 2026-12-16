@@ -457,15 +457,6 @@ class LEn extends L {
   String get addLibrary => 'Add library';
 
   @override
-  String get libraryName => 'Name';
-
-  @override
-  String get libraryPaths => 'Folders on the server';
-
-  @override
-  String get libraryPathsHint => 'One folder per line, e.g. /books';
-
-  @override
   String get folder => 'Folder';
 
   @override
@@ -682,12 +673,6 @@ class LEn extends L {
   String get contents => 'Contents';
 
   @override
-  String get textSmaller => 'Smaller text';
-
-  @override
-  String get textLarger => 'Larger text';
-
-  @override
   String get readerNoFile => 'This book has no readable file.';
 
   @override
@@ -713,7 +698,7 @@ class LEn extends L {
   }
 
   @override
-  String get sleepEndOfTrack => 'End of part';
+  String get sleepEndOfTrack => 'End of chapter';
 
   @override
   String get sleepOff => 'Timer off';
@@ -786,4 +771,350 @@ class LEn extends L {
   @override
   String get settingOfflineDays =>
       'Delete offline books after … days without server contact (0 = never)';
+
+  @override
+  String get syncAppearance => 'Sync appearance across all devices';
+
+  @override
+  String get syncLanguage => 'Sync language across all devices';
+
+  @override
+  String get markHeard => 'Mark as listened';
+
+  @override
+  String get markUnheard => 'Mark as not listened';
+
+  @override
+  String get addListenSession => 'Add listening session';
+
+  @override
+  String get sortAuthor => 'Author';
+
+  @override
+  String get sortPublished => 'Publication date';
+
+  @override
+  String get sortRecent => 'Recently read';
+
+  @override
+  String get sortProgress => 'Reading progress';
+
+  @override
+  String get sortRating => 'Rating';
+
+  @override
+  String get sortLength => 'Length';
+
+  @override
+  String get reverseOrder => 'Reverse order';
+
+  @override
+  String get navSeries => 'Series';
+
+  @override
+  String get navAuthors => 'Authors';
+
+  @override
+  String get searchCatalogHint => 'Search names …';
+
+  @override
+  String get contentSection => 'Content';
+
+  @override
+  String get showComics => 'Show comics';
+
+  @override
+  String get showAudiobooks => 'Show audiobooks';
+
+  @override
+  String get expandLibraries => 'Show libraries';
+
+  @override
+  String get collapseLibraries => 'Hide libraries';
+
+  @override
+  String get searchInBook => 'Search in book';
+
+  @override
+  String searchHits(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count matches',
+      one: '1 match',
+      zero: 'No matches',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get addBookmark => 'Add bookmark';
+
+  @override
+  String get removeBookmark => 'Remove bookmark';
+
+  @override
+  String get notesAndBookmarks => 'Bookmarks and notes';
+
+  @override
+  String get readerSettings => 'Appearance';
+
+  @override
+  String get previousPage => 'Previous page';
+
+  @override
+  String get nextPage => 'Next page';
+
+  @override
+  String get highlight => 'Highlight';
+
+  @override
+  String get addNote => 'Note';
+
+  @override
+  String get noNotesYet =>
+      'No bookmarks or highlights yet. Select text to highlight a passage.';
+
+  @override
+  String get bookmarks => 'Bookmarks';
+
+  @override
+  String get highlightsAndNotes => 'Highlights and notes';
+
+  @override
+  String get note => 'Note';
+
+  @override
+  String get pageTurn => 'Page turning';
+
+  @override
+  String get pageTurnBoth => 'Tap and swipe';
+
+  @override
+  String get pageTurnTap => 'Tap only';
+
+  @override
+  String get pageTurnSwipe => 'Swipe only';
+
+  @override
+  String get readerTheme => 'Colours';
+
+  @override
+  String get themeApp => 'Like app';
+
+  @override
+  String get themeSepia => 'Sepia';
+
+  @override
+  String get themeGray => 'Grey';
+
+  @override
+  String get themeBlack => 'Black';
+
+  @override
+  String get layout => 'Layout';
+
+  @override
+  String get layoutPages => 'Pages';
+
+  @override
+  String get layoutScroll => 'Scrolling';
+
+  @override
+  String get fontSizeLabel => 'Font size';
+
+  @override
+  String get fontLabel => 'Font';
+
+  @override
+  String get fontBook => 'As in book';
+
+  @override
+  String get fontSerif => 'Serif';
+
+  @override
+  String get fontSans => 'Sans serif';
+
+  @override
+  String get lineHeightLabel => 'Line spacing';
+
+  @override
+  String get pageWidth => 'Text width';
+
+  @override
+  String get widthNarrow => 'Narrow';
+
+  @override
+  String get widthMedium => 'Medium';
+
+  @override
+  String get widthWide => 'Wide';
+
+  @override
+  String get twoColumns => 'Two columns';
+
+  @override
+  String get twoColumnsHint => 'On wide screens like an open book';
+
+  @override
+  String get justify => 'Justified text';
+
+  @override
+  String get hyphenate => 'Hyphenation';
+
+  @override
+  String get chapters => 'Chapters';
+
+  @override
+  String get bookmarkAdded => 'Bookmark added';
+
+  @override
+  String get noBookmarksYet => 'No bookmarks yet.';
+
+  @override
+  String get pickFoldersHint =>
+      'Tick the folders that should each become a library. Use the arrow to open subfolders.';
+
+  @override
+  String get folderUp => 'Up one level';
+
+  @override
+  String get openFolder => 'Open folder';
+
+  @override
+  String get noSubfolders => 'No subfolders';
+
+  @override
+  String newLibraries(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new libraries – names:',
+      one: '1 new library – name:',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get enterPath => 'Enter path';
+
+  @override
+  String get path => 'Path';
+
+  @override
+  String get err_books_root_missing =>
+      'The server\'s books folder was not found. Please enter the path by hand.';
+
+  @override
+  String get err_path_outside_books =>
+      'This folder is outside the books folder.';
+
+  @override
+  String get inbox => 'Inbox';
+
+  @override
+  String get inboxHint => 'Upload new files, look up metadata and import';
+
+  @override
+  String get uploadToInbox => 'Upload files';
+
+  @override
+  String get inboxEmpty => 'The inbox is empty.';
+
+  @override
+  String get importInto => 'Into which library?';
+
+  @override
+  String get importToLibrary => 'Import';
+
+  @override
+  String imported(String library) {
+    return 'Imported into “$library”';
+  }
+
+  @override
+  String importAs(String title) {
+    return 'Will be imported as: $title';
+  }
+
+  @override
+  String deleteInboxItem(String path) {
+    return 'Permanently delete “$path” from the inbox?';
+  }
+
+  @override
+  String uploaded(String name) {
+    return '“$name” uploaded';
+  }
+
+  @override
+  String get err_inbox_not_configured =>
+      'No inbox folder is set (server settings).';
+
+  @override
+  String get err_inbox_item_not_found =>
+      'This entry is no longer in the inbox.';
+
+  @override
+  String get err_import_failed => 'The file could not be moved.';
+
+  @override
+  String get err_upload_failed => 'The upload failed.';
+
+  @override
+  String get err_library_not_found => 'The library no longer exists.';
+
+  @override
+  String get settingsGeneral => 'General';
+
+  @override
+  String get settingsGeneralHint =>
+      'Server address and rules for books saved offline.';
+
+  @override
+  String get settingsInboxNaming => 'Inbox and naming';
+
+  @override
+  String get settingsInboxHint =>
+      'Where new files arrive and how they are filed.';
+
+  @override
+  String get settingsEmail => 'Email';
+
+  @override
+  String get settingsEmailHint =>
+      'Cartarium uses this to send books to e-readers.';
+
+  @override
+  String get settingsLogin => 'Sign-in service';
+
+  @override
+  String get settingsLoginHint =>
+      'Sign in via OIDC, e.g. Authentik or Authelia.';
+
+  @override
+  String get statusConfigured => 'set up';
+
+  @override
+  String get statusOff => 'off';
+
+  @override
+  String get statusOpen => 'open';
+
+  @override
+  String get unsavedTitle => 'Save changes?';
+
+  @override
+  String unsavedText(String section) {
+    return 'The changes in “$section” are not saved yet.';
+  }
+
+  @override
+  String get discard => 'Discard';
+
+  @override
+  String get saveAndContinue => 'Save and continue';
+
+  @override
+  String get unsavedChanges => 'Unsaved changes';
 }

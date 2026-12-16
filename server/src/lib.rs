@@ -49,7 +49,9 @@ pub fn app(state: state::AppState) -> Router {
         )
         .route(
             "/me/preferences",
-            get(users::get_preferences).put(users::put_preferences),
+            get(users::get_preferences)
+                .put(users::put_preferences)
+                .patch(users::patch_preferences),
         )
         .route("/users", get(users::list).post(users::create))
         .route(
@@ -63,6 +65,7 @@ pub fn app(state: state::AppState) -> Router {
             "/libraries/{id}",
             axum::routing::patch(libraries::update).delete(libraries::delete),
         )
+        .route("/libraries/browse", get(libraries::browse))
         .route("/libraries/{id}/scan", post(libraries::scan))
         .route("/books", get(books::list).patch(metadata::bulk_edit))
         .route("/books/duplicates", get(metadata::duplicates))

@@ -132,12 +132,9 @@ class _MetadataFormState extends State<MetadataForm> {
   }
 
   Future<void> _search() async {
-    final result = await showDialog<MetadataResult>(
-      context: context,
-      builder: (_) => _SearchDialog(
-        initial: '${_title.text} ${_split(_authors.text).firstOrNull ?? ''}'
-            .trim(),
-      ),
+    final result = await searchMetadataDialog(
+      context,
+      '${_title.text} ${_split(_authors.text).firstOrNull ?? ''}'.trim(),
     );
     if (result == null) return;
     setState(() {
@@ -295,6 +292,15 @@ class _MetadataFormState extends State<MetadataForm> {
     );
   }
 }
+
+/// Sucht Angaben bei Open Library oder Google Books; Ergebnis ist der gewählte Treffer.
+Future<MetadataResult?> searchMetadataDialog(
+  BuildContext context,
+  String initial,
+) => showDialog<MetadataResult>(
+  context: context,
+  builder: (_) => _SearchDialog(initial: initial),
+);
 
 class _SearchDialog extends StatefulWidget {
   const _SearchDialog({required this.initial});

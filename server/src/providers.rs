@@ -160,7 +160,7 @@ pub fn parse_google(json: &Value) -> Vec<Candidate> {
                 provider: "google",
                 title: text(&v["title"])?,
                 authors: strings(&v["authors"]),
-                description: text(&v["description"]),
+                description: text(&v["description"]).map(|d| crate::media::text::plain(&d)),
                 published: text(&v["publishedDate"]),
                 language: text(&v["language"]),
                 isbn,

@@ -11,6 +11,9 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// Ordner mit der Weboberfläche (Web-Build der App); fehlt er, gibt es nur die Schnittstelle.
     pub web_dir: PathBuf,
+    /// Ordner, in dem die Ordnerauswahl beim Anlegen einer Bibliothek stöbern darf
+    /// (im Container der eingebundene Bücherordner)
+    pub books_root: PathBuf,
 }
 
 impl Default for Config {
@@ -19,6 +22,7 @@ impl Default for Config {
             bind: "0.0.0.0:6060".into(),
             data_dir: PathBuf::from("data"),
             web_dir: PathBuf::from("web"),
+            books_root: PathBuf::from("/books"),
         }
     }
 }
@@ -46,6 +50,9 @@ pub fn load() -> Config {
     }
     if let Some(web) = std::env::var_os("CARTARIUM_WEB") {
         cfg.web_dir = PathBuf::from(web);
+    }
+    if let Some(root) = std::env::var_os("CARTARIUM_BOOKS") {
+        cfg.books_root = PathBuf::from(root);
     }
     cfg
 }

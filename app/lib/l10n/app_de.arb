@@ -203,9 +203,6 @@
   },
   "libraries": "Bibliotheken",
   "addLibrary": "Bibliothek hinzufügen",
-  "libraryName": "Name",
-  "libraryPaths": "Ordner im Server",
-  "libraryPathsHint": "Ein Ordner pro Zeile, z. B. /books",
   "folder": "Ordner",
   "books": "Bücher",
   "status": "Status",
@@ -315,8 +312,6 @@
   "peek": "Reinschauen",
   "peekHint": "Fortschritt wird nicht gespeichert",
   "contents": "Inhalt",
-  "textSmaller": "Schrift kleiner",
-  "textLarger": "Schrift größer",
   "readerNoFile": "Für dieses Buch gibt es keine lesbare Datei.",
   "readerFailed": "Das Buch konnte nicht geöffnet werden.",
   "track": "Teil {n}",
@@ -324,7 +319,7 @@
   "speed": "Geschwindigkeit",
   "sleepTimer": "Schlaftimer",
   "sleepMinutes": "{n} min",
-  "sleepEndOfTrack": "Ende des Teils",
+  "sleepEndOfTrack": "Ende des Kapitels",
   "sleepOff": "Timer aus",
   "sleepStopped": "Der Schlaftimer hat die Wiedergabe angehalten.",
   "back30": "30 Sekunden zurück",
@@ -383,5 +378,157 @@
         "type": "int"
       }
     }
-  }
+  },
+  "syncAppearance": "Darstellung auf allen Geräten synchronisieren",
+  "syncLanguage": "Sprache auf allen Geräten synchronisieren",
+  "markHeard": "Als gehört markieren",
+  "markUnheard": "Als ungehört markieren",
+  "addListenSession": "Hörsitzung nachtragen",
+  "sortAuthor": "Autor",
+  "sortPublished": "Erscheinungsdatum",
+  "sortRecent": "Zuletzt gelesen",
+  "sortProgress": "Lesefortschritt",
+  "sortRating": "Bewertung",
+  "sortLength": "Länge",
+  "reverseOrder": "Reihenfolge umkehren",
+  "navSeries": "Reihen",
+  "navAuthors": "Autoren",
+  "searchCatalogHint": "Namen suchen …",
+  "contentSection": "Inhalte",
+  "showComics": "Comics anzeigen",
+  "showAudiobooks": "Hörbücher anzeigen",
+  "expandLibraries": "Bibliotheken zeigen",
+  "collapseLibraries": "Bibliotheken ausblenden",
+  "searchInBook": "Im Buch suchen",
+  "searchHits": "{count, plural, =0{Keine Treffer} =1{1 Treffer} other{{count} Treffer}}",
+  "addBookmark": "Lesezeichen setzen",
+  "removeBookmark": "Lesezeichen entfernen",
+  "notesAndBookmarks": "Lesezeichen und Notizen",
+  "readerSettings": "Darstellung",
+  "previousPage": "Vorige Seite",
+  "nextPage": "Nächste Seite",
+  "highlight": "Markieren",
+  "addNote": "Notiz",
+  "noNotesYet": "Noch keine Lesezeichen oder Markierungen. Text markieren, um eine Stelle hervorzuheben.",
+  "bookmarks": "Lesezeichen",
+  "highlightsAndNotes": "Markierungen und Notizen",
+  "note": "Notiz",
+  "pageTurn": "Umblättern",
+  "pageTurnBoth": "Tippen und Wischen",
+  "pageTurnTap": "Nur Tippen",
+  "pageTurnSwipe": "Nur Wischen",
+  "readerTheme": "Farben",
+  "themeApp": "Wie App",
+  "themeSepia": "Sepia",
+  "themeGray": "Grau",
+  "themeBlack": "Schwarz",
+  "layout": "Anordnung",
+  "layoutPages": "Seiten",
+  "layoutScroll": "Fließtext",
+  "fontSizeLabel": "Schriftgröße",
+  "fontLabel": "Schrift",
+  "fontBook": "Wie im Buch",
+  "fontSerif": "Serifen",
+  "fontSans": "Ohne Serifen",
+  "lineHeightLabel": "Zeilenabstand",
+  "pageWidth": "Textbreite",
+  "widthNarrow": "Schmal",
+  "widthMedium": "Mittel",
+  "widthWide": "Breit",
+  "twoColumns": "Zwei Spalten",
+  "twoColumnsHint": "Auf breiten Bildschirmen wie ein aufgeschlagenes Buch",
+  "justify": "Blocksatz",
+  "hyphenate": "Silbentrennung",
+  "@searchHits": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chapters": "Kapitel",
+  "bookmarkAdded": "Lesezeichen gesetzt",
+  "noBookmarksYet": "Noch keine Lesezeichen.",
+  "pickFoldersHint": "Ordner anhaken, die eine eigene Bibliothek werden sollen. Mit dem Pfeil geht es in Unterordner.",
+  "folderUp": "Eine Ebene höher",
+  "openFolder": "Ordner öffnen",
+  "noSubfolders": "Keine Unterordner",
+  "newLibraries": "{count, plural, =1{1 neue Bibliothek – Name:} other{{count} neue Bibliotheken – Namen:}}",
+  "@newLibraries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "enterPath": "Pfad eingeben",
+  "path": "Pfad",
+  "err_books_root_missing": "Der Bücherordner des Servers wurde nicht gefunden. Pfad bitte von Hand eingeben.",
+  "err_path_outside_books": "Dieser Ordner liegt außerhalb des Bücherordners.",
+  "inbox": "Eingang",
+  "inboxHint": "Neue Dateien hochladen, Metadaten suchen und übernehmen",
+  "uploadToInbox": "Dateien hochladen",
+  "inboxEmpty": "Der Eingang ist leer.",
+  "importInto": "In welche Bibliothek?",
+  "importToLibrary": "Übernehmen",
+  "imported": "In „{library}“ übernommen",
+  "@imported": {
+    "placeholders": {
+      "library": {
+        "type": "String"
+      }
+    }
+  },
+  "importAs": "Wird übernommen als: {title}",
+  "@importAs": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteInboxItem": "„{path}“ endgültig aus dem Eingang löschen?",
+  "@deleteInboxItem": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "uploaded": "„{name}“ hochgeladen",
+  "@uploaded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "err_inbox_not_configured": "Es ist kein Eingangsordner eingestellt (Server-Einstellungen).",
+  "err_inbox_item_not_found": "Dieser Eintrag ist nicht mehr im Eingang.",
+  "err_import_failed": "Die Datei konnte nicht verschoben werden.",
+  "err_upload_failed": "Das Hochladen ist fehlgeschlagen.",
+  "err_library_not_found": "Die Bibliothek gibt es nicht mehr.",
+  "settingsGeneral": "Allgemein",
+  "settingsGeneralHint": "Adresse des Servers und Regeln für offline gespeicherte Bücher.",
+  "settingsInboxNaming": "Eingang und Benennung",
+  "settingsInboxHint": "Wohin neue Dateien kommen und wie sie abgelegt werden.",
+  "settingsEmail": "E-Mail",
+  "settingsEmailHint": "Damit verschickt Cartarium Bücher an E-Reader.",
+  "settingsLogin": "Anmeldedienst",
+  "settingsLoginHint": "Anmelden über OIDC, z. B. Authentik oder Authelia.",
+  "statusConfigured": "eingerichtet",
+  "statusOff": "aus",
+  "statusOpen": "offen",
+  "unsavedTitle": "Änderungen speichern?",
+  "unsavedText": "Die Änderungen unter „{section}“ sind noch nicht gespeichert.",
+  "@unsavedText": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "discard": "Verwerfen",
+  "saveAndContinue": "Speichern und weiter",
+  "unsavedChanges": "Ungespeicherte Änderungen"
 }

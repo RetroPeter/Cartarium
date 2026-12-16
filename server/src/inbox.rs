@@ -44,7 +44,8 @@ fn clean_part(raw: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    let trimmed = cleaned.trim_matches(|c: char| c == '.' || c == ' ');
+    // Auch Trenner, die eine leere Angabe übrig lässt ("{series} - {title}" ohne Reihe)
+    let trimmed = cleaned.trim_matches(|c: char| matches!(c, '.' | ' ' | '-' | '_' | ','));
     let short: String = trimmed.chars().take(MAX_PART_LEN).collect();
     if short.is_empty() {
         "Unbekannt".to_owned()
@@ -86,7 +87,8 @@ pub fn render(pattern: &str, meta: &Meta) -> PathBuf {
             for (p, v) in PLACEHOLDERS.iter().zip(&values) {
                 out = out.replace(p, v);
             }
-            clean_part(&out)
+            // Leere Angaben hinterlassen keine "()" oder "[]"
+            clean_part(&out.replace("()", "").replace("[]", ""))
         })
         .collect()
 }
@@ -220,6 +222,14 @@ mod tests {
         assert_eq!(
             render("{series}", &Meta::default()),
             PathBuf::from("Unbekannt")
+        );
+        let plain = Meta {
+            title: Some("Effi Briest".into()),
+            ..Meta::default()
+        };
+        assert_eq!(
+            render("{series} {series_index} - {title} ({year})", &plain),
+            PathBuf::from("Effi Briest")
         );
     }
 }

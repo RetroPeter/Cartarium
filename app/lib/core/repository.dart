@@ -8,6 +8,7 @@ class BookQuery {
     this.status,
     this.q,
     this.sort = BookSort.title,
+    this.reverse = false,
     this.libraryId,
     this.authorId,
     this.seriesId,
@@ -20,6 +21,9 @@ class BookQuery {
   final ReadStatus? status;
   final String? q;
   final BookSort sort;
+
+  /// Umgekehrte Reihenfolge der Sortierung
+  final bool reverse;
   final int? libraryId;
   final int? authorId;
   final int? seriesId;
@@ -32,11 +36,13 @@ class BookQuery {
     bool clearKind = false,
     String? q,
     BookSort? sort,
+    bool? reverse,
   }) => BookQuery(
     kind: clearKind ? null : kind ?? this.kind,
     status: status,
     q: q ?? this.q,
     sort: sort ?? this.sort,
+    reverse: reverse ?? this.reverse,
     libraryId: libraryId,
     authorId: authorId,
     seriesId: seriesId,
@@ -50,6 +56,7 @@ class BookQuery {
     'status': status?.name,
     'q': q?.trim(),
     'sort': sort.name,
+    if (reverse) 'reverse': true,
     'library_id': libraryId,
     'author_id': authorId,
     'series_id': seriesId,
@@ -148,6 +155,42 @@ class Repository {
 
   String coverUrl(int id) => '${_api.baseUrl}/books/$id/cover';
 
+  Future<List<Annotation>> annotations(int bookId) async => [
+    for (final a in await _api.get<List<dynamic>>('/books/$bookId/annotations'))
+      Annotation.fromJson(a as Json),
+  ];
+
+  Future<Annotation> addAnnotation(
+    int bookId,
+    AnnotationKind kind,
+    String locator, {
+    String? text,
+    String? note,
+    String? color,
+  }) async => Annotation.fromJson(
+    await _api.post<Json>('/books/$bookId/annotations', {
+      'kind': kind.name,
+      'locator': locator,
+      'text': ?text,
+      'note': ?note,
+      'color': ?color,
+    }),
+  );
+
+  Future<Annotation> updateAnnotation(
+    int id, {
+    String? note,
+    String? color,
+  }) async => Annotation.fromJson(
+    await _api.patch<Json>('/annotations/$id', {
+      'note': ?note,
+      'color': ?color,
+    }),
+  );
+
+  Future<void> deleteAnnotation(int id) =>
+      _api.delete<void>('/annotations/$id');
+
   /// Gültiges Zugangs-Token für einen Abruf außerhalb von dio (Leser)
   Future<String> freshToken() async {
     await _api.get<Json>('/me');
@@ -220,6 +263,40 @@ class Repository {
   Future<void> addSessionRaw(int id, Json session) =>
       _api.post<void>('/books/$id/sessions', session);
 
+  // ---- Eingang ----
+
+  Future<List<InboxItem>> inbox() async => [
+    for (final i in await _api.get<List<dynamic>>('/inbox'))
+      InboxItem.fromJson(i as Json),
+  ];
+
+  /// Übernimmt einen Eintrag in die Bibliothek, auf Wunsch mit gewählten Metadaten.
+  Future<void> importInbox(String path, int libraryId, MetadataResult? meta) =>
+      _api.post<void>('/inbox/import', {
+        'path': path,
+        'library_id': libraryId,
+        'metadata': ?meta?.toEdit(),
+      });
+
+  Future<void> deleteInbox(String path) =>
+      _api.delete<void>('/inbox?path=${Uri.encodeQueryComponent(path)}');
+
+  Future<void> uploadToInbox(
+    String filename,
+    Stream<List<int>> data,
+    int length,
+  ) async {
+    // Ein Datenstrom lässt sich nach abgelaufenem Token nicht erneut senden: vorher auffrischen.
+    await _api.get<Json>('/me');
+    await _api.upload(
+      '/uploads',
+      data,
+      length,
+      method: 'POST',
+      query: {'filename': filename},
+    );
+  }
+
   Future<List<MetadataResult>> searchMetadata(
     String provider,
     String q,
@@ -233,13 +310,19 @@ class Repository {
 
   // ---- Katalog ----
 
-  Future<List<CatalogEntry>> catalog(String kind, {String? q}) async {
-    final page = Page.fromJson(
-      await _api.get<Json>('/$kind', {'q': q, 'limit': 500}),
-      CatalogEntry.fromJson,
-    );
-    return page.items;
-  }
+  /// Autoren, Reihen oder Schlagwörter, seitenweise
+  Future<Page<CatalogEntry>> catalog(
+    Catalog kind, {
+    String? q,
+    String? cursor,
+  }) async => Page.fromJson(
+    await _api.get<Json>('/${kind.name}', {
+      'q': q,
+      'cursor': cursor,
+      'limit': 120,
+    }),
+    CatalogEntry.fromJson,
+  );
 
   // ---- Regale ----
 
@@ -263,8 +346,9 @@ class Repository {
 
   Future<Json> preferences() => _api.get<Json>('/me/preferences');
 
-  Future<void> savePreferences(Json prefs) =>
-      _api.put<void>('/me/preferences', prefs);
+  /// Ändert nur die angegebenen Schlüssel; `null` löscht einen
+  Future<void> patchPreferences(Map<String, Object?> changes) =>
+      _api.patch<void>('/me/preferences', changes);
 
   Future<void> changePassword(String current, String next) => _api.put<void>(
     '/me/password',
@@ -286,6 +370,11 @@ class Repository {
     for (final l in await _api.get<List<dynamic>>('/libraries'))
       Library.fromJson(l as Json),
   ];
+
+  Future<FolderListing> browseFolders([String? path]) async =>
+      FolderListing.fromJson(
+        await _api.get<Json>('/libraries/browse', {'path': path}),
+      );
 
   Future<void> createLibrary(String name, List<String> paths) =>
       _api.post<void>('/libraries', {'name': name, 'paths': paths});

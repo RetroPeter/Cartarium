@@ -9,6 +9,9 @@ import '../theme/skin.dart';
 import '../widgets/book_tiles.dart';
 import '../widgets/common.dart';
 import 'admin_users.dart';
+import 'inbox_page.dart';
+import 'library_picker.dart';
+import 'server_settings_page.dart';
 import 'shell.dart';
 
 /// Verwaltung (nur Admins): fehlende Bücher, Bibliotheken, Benutzer, Doppelte, Server.
@@ -45,29 +48,47 @@ class AdminPage extends StatelessWidget {
           const SizedBox(height: 28),
           SectionHeading(l.server),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              _Tile(
-                Icons.group_outlined,
-                l.users,
-                l.usersHint,
-                () => _push(context, const UsersPage()),
-              ),
-              _Tile(
-                Icons.content_copy_outlined,
-                l.duplicates,
-                l.duplicatesHint,
-                () => _push(context, const DuplicatesPage()),
-              ),
-              _Tile(
-                Icons.tune,
-                l.serverSettings,
-                l.serverSettingsHint,
-                () => _push(context, const ServerSettingsPage()),
-              ),
-            ],
+          // Schmal (Handy): Kacheln über die volle Breite wie die Bibliotheken darüber
+          LayoutBuilder(
+            builder: (context, box) {
+              final width = box.maxWidth < 2 * _Tile.width + 16
+                  ? box.maxWidth
+                  : _Tile.width;
+              return Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  _Tile(
+                    Icons.group_outlined,
+                    l.users,
+                    l.usersHint,
+                    width,
+                    () => _push(context, const UsersPage()),
+                  ),
+                  _Tile(
+                    Icons.move_to_inbox_outlined,
+                    l.inbox,
+                    l.inboxHint,
+                    width,
+                    () => _push(context, const InboxPage()),
+                  ),
+                  _Tile(
+                    Icons.content_copy_outlined,
+                    l.duplicates,
+                    l.duplicatesHint,
+                    width,
+                    () => _push(context, const DuplicatesPage()),
+                  ),
+                  _Tile(
+                    Icons.tune,
+                    l.serverSettings,
+                    l.serverSettingsHint,
+                    width,
+                    () => _push(context, const ServerSettingsPage()),
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -79,18 +100,21 @@ class AdminPage extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile(this.icon, this.title, this.subtitle, this.onTap);
+  const _Tile(this.icon, this.title, this.subtitle, this.size, this.onTap);
+
+  static const width = 340.0;
 
   final IconData icon;
   final String title;
   final String subtitle;
+  final double size;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final skin = context.skin;
     return SizedBox(
-      width: 340,
+      width: size,
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -325,57 +349,16 @@ class _LibrariesState extends State<_Libraries> {
   }
 
   Future<void> _add() async {
-    final l = context.l;
-    final name = TextEditingController();
-    final paths = TextEditingController(text: '/books');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.addLibrary),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: name,
-                autofocus: true,
-                decoration: InputDecoration(labelText: l.libraryName),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: paths,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: l.libraryPaths,
-                  helperText: l.libraryPathsHint,
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l.add),
-          ),
-        ],
-      ),
-    );
-    final n = name.text.trim();
-    final p = paths.text
-        .split('\n')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
-    name.dispose();
-    paths.dispose();
-    if (ok != true || !mounted) return;
-    if (await run(context, () => context.repo.createLibrary(n, p))) _load();
+    final picked = await pickLibraryFolders(context);
+    if (picked == null || !mounted) return;
+    final repo = context.repo;
+    // Jeder Ordner eine eigene Bibliothek
+    if (await run(context, () async {
+      for (final (name, path) in picked) {
+        await repo.createLibrary(name, [path]);
+      }
+    }))
+      _load();
   }
 
   @override
@@ -537,101 +520,6 @@ class DuplicatesPage extends StatelessWidget {
                     ),
                 ],
               ),
-      ),
-    );
-  }
-}
-
-/// Server-Einstellungen: Eingang, Benennung, E-Mail, OIDC. Geheime Werte kommen nur als ******** zurück.
-class ServerSettingsPage extends StatefulWidget {
-  const ServerSettingsPage({super.key});
-
-  @override
-  State<ServerSettingsPage> createState() => _ServerSettingsPageState();
-}
-
-class _ServerSettingsPageState extends State<ServerSettingsPage> {
-  static const _secret = '********';
-  final _controllers = <String, TextEditingController>{};
-  late final Future<Map<String, dynamic>> _future = context.app.session.api
-      .get<Map<String, dynamic>>('/settings');
-
-  @override
-  void dispose() {
-    for (final c in _controllers.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _save(Map<String, dynamic> original) async {
-    final changes = <String, String>{
-      for (final e in _controllers.entries)
-        if (e.value.text != (original[e.key] ?? '') && e.value.text != _secret)
-          e.key: e.value.text.trim(),
-    };
-    if (changes.isEmpty) return;
-    await run(
-      context,
-      () => context.app.session.api.patch<void>('/settings', changes),
-      success: context.l.saved,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l;
-    final labels = {
-      'public_url': l.settingPublicUrl,
-      'inbox_path': l.settingInbox,
-      'naming_pattern': l.settingNaming,
-      'smtp_host': 'SMTP-Server',
-      'smtp_port': 'SMTP-Port',
-      'smtp_username': l.settingSmtpUser,
-      'smtp_password': l.settingSmtpPassword,
-      'smtp_from': l.settingSmtpFrom,
-      'oidc_issuer': 'OIDC Issuer',
-      'oidc_client_id': 'OIDC Client-ID',
-      'oidc_client_secret': 'OIDC Client-Secret',
-      'oidc_button_label': l.settingOidcLabel,
-      'offline_max_days': l.settingOfflineDays,
-    };
-    return Scaffold(
-      appBar: AppBar(title: Text(l.serverSettings)),
-      body: FutureBuilder<Map<String, dynamic>>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.hasError) return ErrorView(snap.error!);
-          if (!snap.hasData)
-            return const Center(child: CircularProgressIndicator());
-          final data = snap.data!;
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              for (final e in labels.entries) ...[
-                TextField(
-                  controller: _controllers.putIfAbsent(
-                    e.key,
-                    () => TextEditingController(
-                      text: data[e.key] as String? ?? '',
-                    ),
-                  ),
-                  obscureText:
-                      e.key.contains('password') || e.key.contains('secret'),
-                  decoration: InputDecoration(labelText: e.value),
-                ),
-                const SizedBox(height: 14),
-              ],
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton(
-                  onPressed: () => _save(data),
-                  child: Text(l.save),
-                ),
-              ),
-            ],
-          );
-        },
       ),
     );
   }

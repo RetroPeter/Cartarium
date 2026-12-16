@@ -5,6 +5,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::inbox;
 use crate::media::{self, Meta};
 use crate::routes::admin::{DEFAULT_NAMING_PATTERN, audit, setting};
+use crate::routes::metadata::{self, BookEdit};
 use crate::scan;
 use crate::state::AppState;
 use axum::Json;
@@ -89,14 +90,19 @@ pub async fn list(
 pub struct ImportRequest {
     path: String,
     library_id: i64,
+    /// Vorher gesuchte Metadaten; bestimmen Name und Ablage und werden ins Buch übernommen.
+    metadata: Option<BookEdit>,
 }
 
 #[derive(Serialize)]
 pub struct Imported {
     target: String,
+    /// Fehlt, wenn ein laufender Scan das Buch aufnimmt
+    book_id: Option<i64>,
 }
 
-/// Übernimmt einen Eintrag nach Namensmuster in den ersten Ordner der Bibliothek.
+/// Übernimmt einen Eintrag nach Namensmuster in den ersten Ordner der Bibliothek
+/// und nimmt ihn sofort als Buch auf, auf Wunsch mit vorher gesuchten Metadaten.
 pub async fn import(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -116,30 +122,62 @@ pub async fn import(
     if !crate::routes::libraries::can_access(&state.db, &user, req.library_id).await? {
         return Err(ApiError::not_found("library_not_found"));
     }
+    // Alles prüfen und laden, bevor die Datei bewegt wird.
+    let cover = match &req.metadata {
+        Some(edit) => {
+            metadata::require_edit(&user)?;
+            edit.validate()?;
+            edit.fetch_cover().await?
+        }
+        None => None,
+    };
     let pattern = setting(&state.db, "naming_pattern")
         .await?
         .unwrap_or_else(|| DEFAULT_NAMING_PATTERN.to_owned());
 
-    let target = tokio::task::spawn_blocking(move || -> Option<PathBuf> {
-        let entry = inbox::entry(&source)?;
-        let meta: Meta = media::read(entry.kind, entry.format, &entry.files);
-        let base = PathBuf::from(&library_root).join(inbox::render(&pattern, &meta));
-        let ext = source.is_file().then_some(entry.format);
-        let target = inbox::free_target(&base, ext);
-        inbox::move_entry(&source, &target).ok()?;
-        Some(target)
+    let metadata = req.metadata;
+    let (metadata, moved) = tokio::task::spawn_blocking(move || {
+        let moved = (|| {
+            let entry = inbox::entry(&source)?;
+            let mut meta: Meta = media::read(entry.kind, entry.format, &entry.files);
+            if let Some(edit) = &metadata {
+                edit.name_meta(&mut meta);
+            }
+            let base = PathBuf::from(&library_root).join(inbox::render(&pattern, &meta));
+            let ext = source.is_file().then_some(entry.format);
+            let target = inbox::free_target(&base, ext);
+            inbox::move_entry(&source, &target).ok()?;
+            Some((target, entry.kind, entry.format))
+        })();
+        (metadata, moved)
     })
     .await
-    .map_err(|_| ApiError::INTERNAL)?
-    .ok_or(ApiError::new(
+    .map_err(|_| ApiError::INTERNAL)?;
+    let (target, kind, format) = moved.ok_or(ApiError::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         "import_failed",
     ))?;
 
+    // Die Datei liegt jetzt in der Bibliothek; klappt das Aufnehmen nicht, holt sie der Scan.
+    let files = inbox::entry(&target).map(|e| e.files).unwrap_or_default();
+    let book_id = match scan::add_entry(&state, req.library_id, kind, format, files).await {
+        Ok(id) => Some(id),
+        Err(e) => {
+            tracing::warn!("Übernommenes Buch nicht sofort aufgenommen: {e}");
+            scan::start(state.clone(), req.library_id);
+            None
+        }
+    };
+    if let (Some(id), Some(edit)) = (book_id, &metadata) {
+        if let Some(bytes) = cover {
+            metadata::set_cover(&state, id, bytes).await?;
+        }
+        metadata::apply(&state, id, edit).await?;
+    }
+
     let target = target.to_string_lossy().into_owned();
     audit(&state.db, user.id, "inbox_import", &target).await;
-    scan::start(state.clone(), req.library_id);
-    Ok(Json(Imported { target }))
+    Ok(Json(Imported { target, book_id }))
 }
 
 #[derive(Deserialize)]

@@ -1,0 +1,144 @@
+import 'dart:ui';
+
+import '../theme/skin.dart';
+
+enum PageTurn { both, tap, swipe }
+
+/// Farben des Lesers; [app] folgt Hell/Dunkel/OLED der App
+enum ReaderTheme {
+  app(null, null, null),
+  light(Color(0xFFFFFFFF), Color(0xFF1C1C1C), Color(0xFF7A4E1D)),
+  sepia(Color(0xFFF4ECD8), Color(0xFF5B4636), Color(0xFF8A5A2B)),
+  gray(Color(0xFFDCDCDC), Color(0xFF222222), Color(0xFF3B5E8C)),
+  dark(Color(0xFF242424), Color(0xFFDCDCDC), Color(0xFF8EB6E0)),
+  black(Color(0xFF000000), Color(0xFFC8C8C8), Color(0xFFE2B567));
+
+  const ReaderTheme(this.background, this.foreground, this.link);
+  final Color? background;
+  final Color? foreground;
+  final Color? link;
+}
+
+enum ReaderFont {
+  book(''),
+  // Allgemeine Schriften des Systems: Buchseiten laufen in eigenen Rahmen ohne App-Schriften
+  serif("Georgia, 'Times New Roman', serif"),
+  sans('system-ui, -apple-system, Roboto, sans-serif');
+
+  const ReaderFont(this.css);
+  final String css;
+}
+
+/// Seitenbreite im Seiten-Modus (je Spalte)
+enum ReaderWidth {
+  narrow(560),
+  medium(720),
+  wide(960);
+
+  const ReaderWidth(this.px);
+  final int px;
+}
+
+/// Einstellungen des Lesers; gelten pro Gerät für alle Bücher.
+class ReaderPrefs {
+  const ReaderPrefs({
+    this.fontSize = 100,
+    this.lineHeight = 1.5,
+    this.justify = true,
+    this.hyphenate = true,
+    this.scrolled = false,
+    this.pageTurn = PageTurn.both,
+    this.theme = ReaderTheme.app,
+    this.font = ReaderFont.book,
+    this.width = ReaderWidth.medium,
+    this.twoColumns = true,
+  });
+
+  factory ReaderPrefs.fromJson(Map<String, Object?> j) {
+    T pick<T extends Enum>(List<T> values, Object? name, T fallback) =>
+        values.asNameMap()[name] ?? fallback;
+    const d = ReaderPrefs();
+    return ReaderPrefs(
+      fontSize: (j['fontSize'] as num?)?.toInt().clamp(70, 200) ?? d.fontSize,
+      lineHeight:
+          (j['lineHeight'] as num?)?.toDouble().clamp(1.0, 2.2) ?? d.lineHeight,
+      justify: j['justify'] as bool? ?? d.justify,
+      hyphenate: j['hyphenate'] as bool? ?? d.hyphenate,
+      scrolled: j['scrolled'] as bool? ?? d.scrolled,
+      pageTurn: pick(PageTurn.values, j['pageTurn'], d.pageTurn),
+      theme: pick(ReaderTheme.values, j['theme'], d.theme),
+      font: pick(ReaderFont.values, j['font'], d.font),
+      width: pick(ReaderWidth.values, j['width'], d.width),
+      twoColumns: j['twoColumns'] as bool? ?? d.twoColumns,
+    );
+  }
+
+  final int fontSize;
+  final double lineHeight;
+  final bool justify;
+  final bool hyphenate;
+  final bool scrolled;
+  final PageTurn pageTurn;
+  final ReaderTheme theme;
+  final ReaderFont font;
+  final ReaderWidth width;
+  final bool twoColumns;
+
+  Map<String, Object?> toJson() => {
+    'fontSize': fontSize,
+    'lineHeight': lineHeight,
+    'justify': justify,
+    'hyphenate': hyphenate,
+    'scrolled': scrolled,
+    'pageTurn': pageTurn.name,
+    'theme': theme.name,
+    'font': font.name,
+    'width': width.name,
+    'twoColumns': twoColumns,
+  };
+
+  ReaderPrefs copyWith({
+    int? fontSize,
+    double? lineHeight,
+    bool? justify,
+    bool? hyphenate,
+    bool? scrolled,
+    PageTurn? pageTurn,
+    ReaderTheme? theme,
+    ReaderFont? font,
+    ReaderWidth? width,
+    bool? twoColumns,
+  }) => ReaderPrefs(
+    fontSize: fontSize ?? this.fontSize,
+    lineHeight: lineHeight ?? this.lineHeight,
+    justify: justify ?? this.justify,
+    hyphenate: hyphenate ?? this.hyphenate,
+    scrolled: scrolled ?? this.scrolled,
+    pageTurn: pageTurn ?? this.pageTurn,
+    theme: theme ?? this.theme,
+    font: font ?? this.font,
+    width: width ?? this.width,
+    twoColumns: twoColumns ?? this.twoColumns,
+  );
+
+  Color background(Skin skin) => theme.background ?? skin.background;
+
+  /// Für den Leser im Browser bzw. in der WebView (siehe web/reader/reader.js)
+  Map<String, Object?> toStyle(Skin skin) => {
+    'background': _hex(background(skin)),
+    'foreground': _hex(theme.foreground ?? skin.body),
+    'link': _hex(theme.link ?? skin.accent),
+    'fontSize': fontSize,
+    'fontFamily': font.css,
+    'lineHeight': lineHeight,
+    'justify': justify,
+    'hyphenate': hyphenate,
+    'flow': scrolled ? 'scrolled' : 'paginated',
+    'maxInlineSize': width.px,
+    'maxColumnCount': twoColumns ? 2 : 1,
+    'pageTurn': pageTurn.name,
+  };
+}
+
+String _hex(Color c) =>
+    '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';

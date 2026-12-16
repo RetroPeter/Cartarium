@@ -26,7 +26,18 @@ enum ReadStatus {
       s == null ? null : values.where((v) => v.name == s).firstOrNull;
 }
 
-enum BookSort { title, added, series, recent }
+/// Reihenfolge wie im Menü; entspricht `sort` von GET /books
+enum BookSort {
+  title,
+  author,
+  series,
+  added,
+  published,
+  recent,
+  progress,
+  rating,
+  length,
+}
 
 class SystemInfo {
   SystemInfo.fromJson(Json j)
@@ -142,12 +153,22 @@ class BookFile {
     : position = j['position'] as int,
       format = j['format'] as String,
       size = j['size'] as int,
-      durationMs = j['duration_ms'] as int?;
+      durationMs = j['duration_ms'] as int?,
+      chapters = [
+        for (final c in j['chapters'] as List? ?? const [])
+          (
+            start: Duration(milliseconds: (c as Json)['start_ms'] as int),
+            title: c['title'] as String,
+          ),
+      ];
 
   final int position;
   final String format;
   final int size;
   final int? durationMs;
+
+  /// Kapitel innerhalb der Datei (M4B); leer, wenn sie keine hat
+  final List<({Duration start, String title})> chapters;
 }
 
 /// Zugehörigkeit zu einer Reihe, z. B. „Scheibenwelt“ Nr. 8.
@@ -226,15 +247,24 @@ class BookDetail {
 }
 
 /// Autor, Reihe oder Genre mit Anzahl der Bücher
+/// Übersichten des Servers; der Name ist zugleich der Pfad (GET /authors …)
+enum Catalog { authors, series, tags }
+
 class CatalogEntry {
   CatalogEntry.fromJson(Json j)
     : id = j['id'] as int,
       name = j['name'] as String,
-      bookCount = j['book_count'] as int;
+      bookCount = j['book_count'] as int,
+      coverBookId = j['cover_book_id'] as int,
+      hasCover = j['has_cover'] as bool;
 
   final int id;
   final String name;
   final int bookCount;
+
+  /// Buch, dessen Cover für den Eintrag steht (bei Reihen der erste Band)
+  final int coverBookId;
+  final bool hasCover;
 }
 
 class DuplicateGroup {
@@ -327,4 +357,76 @@ class MetadataResult {
   final String? isbn;
   final String? language;
   final String? coverUrl;
+
+  /// Als Änderung für den Server; leere Angaben bleiben, wie sie in der Datei stehen.
+  Json toEdit() => {
+    'title': title,
+    if (authors.isNotEmpty) 'authors': authors,
+    'description': ?description,
+    'published': ?published,
+    'isbn': ?isbn,
+    'language': ?language,
+    'cover_url': ?coverUrl,
+  };
+}
+
+/// Datei oder Hörbuch-Ordner im Eingangsordner des Servers
+class InboxItem {
+  InboxItem.fromJson(Json j)
+    : path = j['path'] as String,
+      kind = j['kind'] as String,
+      format = j['format'] as String,
+      size = j['size'] as int,
+      title = j['title'] as String?,
+      authors = _strings(j['authors']),
+      series = j['series'] as String?;
+
+  final String path;
+  final String kind;
+  final String format;
+  final int size;
+  final String? title;
+  final List<String> authors;
+  final String? series;
+}
+
+enum AnnotationKind { bookmark, highlight, note }
+
+/// Lesezeichen, Markierung oder Notiz; [locator] ist eine EPUB-CFI bzw. Seite
+class Annotation {
+  Annotation.fromJson(Json j)
+    : id = j['id'] as int,
+      kind = AnnotationKind.values.byName(j['kind'] as String),
+      locator = j['locator'] as String,
+      text = j['text'] as String?,
+      note = j['note'] as String?,
+      color = j['color'] as String?,
+      createdAt = j['created_at'] as int;
+
+  final int id;
+  final AnnotationKind kind;
+  final String locator;
+  final String? text;
+  final String? note;
+  final String? color;
+  final int createdAt;
+}
+
+/// Ordner im Bücherordner des Servers (Auswahl beim Anlegen einer Bibliothek)
+class FolderListing {
+  FolderListing.fromJson(Json j)
+    : root = j['root'] as String,
+      path = j['path'] as String,
+      folders = [
+        for (final f in j['folders'] as List)
+          (
+            name: (f as Json)['name'] as String,
+            path: f['path'] as String,
+            hasChildren: f['has_children'] as bool,
+          ),
+      ];
+
+  final String root;
+  final String path;
+  final List<({String name, String path, bool hasChildren})> folders;
 }

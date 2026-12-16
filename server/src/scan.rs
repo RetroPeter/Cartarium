@@ -15,6 +15,26 @@ struct FileInfo {
     modified: i64,
 }
 
+impl FileInfo {
+    fn read(path: &Path) -> std::io::Result<Self> {
+        let md = std::fs::metadata(path)?;
+        Ok(Self::new(path, &md))
+    }
+
+    fn new(path: &Path, md: &std::fs::Metadata) -> Self {
+        let modified = md
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs() as i64);
+        Self {
+            path: path.to_path_buf(),
+            size: md.len() as i64,
+            modified,
+        }
+    }
+}
+
 /// Was ein Buch ergibt: eine Datei, oder bei Hörbüchern alle Audiodateien eines Ordners.
 #[derive(Debug)]
 struct Unit {
@@ -38,13 +58,65 @@ pub async fn scan_all(state: AppState) {
     }
 }
 
-pub async fn scan_library(state: AppState, library_id: i64) {
-    // Läuft für diese Bibliothek schon ein Scan, gibt es keinen zweiten.
-    if !state
+fn try_lock(state: &AppState, library_id: i64) -> bool {
+    state
         .scanning
         .lock()
         .is_ok_and(|mut s| s.insert(library_id))
-    {
+}
+
+fn unlock(state: &AppState, library_id: i64) {
+    if let Ok(mut s) = state.scanning.lock() {
+        s.remove(&library_id);
+    }
+}
+
+/// Nimmt ein einzelnes neues Buch sofort auf (Übernahme aus dem Eingang) und gibt seine Nummer zurück.
+/// Wartet dafür, bis ein laufender Scan der Bibliothek fertig ist, damit das Buch nicht doppelt entsteht.
+pub async fn add_entry(
+    state: &AppState,
+    library_id: i64,
+    kind: Kind,
+    format: &'static str,
+    files: Vec<PathBuf>,
+) -> Result<i64, BoxError> {
+    const WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+    const MAX_WAIT: u32 = 4 * 120;
+    let mut waited = 0;
+    while !try_lock(state, library_id) {
+        if waited == MAX_WAIT {
+            return Err("Bibliothek wird gerade eingelesen".into());
+        }
+        waited += 1;
+        tokio::time::sleep(WAIT).await;
+    }
+    let result = async {
+        let (unit, meta) = tokio::task::spawn_blocking(move || -> std::io::Result<_> {
+            let infos = files
+                .iter()
+                .map(|f| FileInfo::read(f))
+                .collect::<Result<_, _>>()?;
+            Ok((
+                Unit {
+                    kind,
+                    format,
+                    files: infos,
+                },
+                media::read(kind, format, &files),
+            ))
+        })
+        .await??;
+        let existing = existing_book(state, &unit).await?.map(|(id, _)| id);
+        save(state, library_id, existing, &unit, meta).await
+    }
+    .await;
+    unlock(state, library_id);
+    result
+}
+
+pub async fn scan_library(state: AppState, library_id: i64) {
+    // Läuft für diese Bibliothek schon ein Scan, gibt es keinen zweiten.
+    if !try_lock(&state, library_id) {
         return;
     }
     let started = std::time::Instant::now();
@@ -55,9 +127,7 @@ pub async fn scan_library(state: AppState, library_id: i64) {
         ),
         Err(e) => tracing::error!("Scan von Bibliothek {library_id} fehlgeschlagen: {e}"),
     }
-    if let Ok(mut s) = state.scanning.lock() {
-        s.remove(&library_id);
-    }
+    unlock(&state, library_id);
 }
 
 async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
@@ -143,16 +213,7 @@ fn collect(roots: &[String]) -> (Vec<Unit>, usize) {
                     continue;
                 }
             };
-            let modified = md
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_secs() as i64);
-            let info = FileInfo {
-                path: entry.path().to_path_buf(),
-                size: md.len() as i64,
-                modified,
-            };
+            let info = FileInfo::new(entry.path(), &md);
             if kind == Kind::Audiobook {
                 let dir = entry
                     .path()
@@ -223,7 +284,7 @@ async fn save(
     existing: Option<i64>,
     unit: &Unit,
     meta: Meta,
-) -> Result<(), BoxError> {
+) -> Result<i64, BoxError> {
     let t = now();
     let title = meta.title.clone().unwrap_or_default();
     let mut tx = state.db.begin().await?;
@@ -264,8 +325,8 @@ async fn save(
             .execute(&mut *tx)
             .await?;
         sqlx::query(
-            "INSERT INTO book_files (book_id, path, format, size, modified_at, position, duration_ms, koreader_hash)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO book_files (book_id, path, format, size, modified_at, position, duration_ms, koreader_hash, chapters)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
             .bind(book_id)
             .bind(f.path.to_string_lossy().as_ref())
@@ -275,6 +336,12 @@ async fn save(
             .bind(pos as i64)
             .bind(meta.file_durations.get(pos).copied().flatten())
             .bind(meta.file_hashes.get(pos).cloned().flatten())
+            .bind(
+                meta.file_chapters
+                    .get(pos)
+                    .filter(|c| !c.is_empty())
+                    .map(|c| serde_json::to_string(c).unwrap_or_default()),
+            )
             .execute(&mut *tx)
             .await?;
     }
@@ -286,7 +353,7 @@ async fn save(
     if !locked {
         store_cover(state, book_id, meta.cover).await?;
     }
-    Ok(())
+    Ok(book_id)
 }
 
 /// Übernimmt die Angaben aus der Datei in ein nicht gesperrtes Buch.

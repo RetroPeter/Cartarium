@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 
-import '../offline/offline_page.dart';
-import 'book_page.dart' show formatBytes;
-
 import '../core/app_info.dart';
 import '../core/app_settings.dart';
 import '../core/models.dart';
 import '../core/scope.dart';
 import '../core/session.dart';
 import '../core/texts.dart';
+import '../offline/offline_page.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'admin_page.dart';
+import 'book_page.dart' show formatBytes;
 import 'home_page.dart';
+import 'inbox_page.dart';
 import 'shell.dart';
 
 /// Profil: Darstellung, Sprache, Startseite, Passwörter, Abmelden.
@@ -53,11 +53,22 @@ class ProfilePage extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.settings_outlined),
-              title: Text(l.navAdmin),
+              title: Text(l.navSettings),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(
                 context,
               ).push(MaterialPageRoute(builder: (_) => const AdminPage())),
+            ),
+          // Admins finden den Eingang in den Einstellungen
+          if (user.canUpload && !user.isAdmin)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.move_to_inbox_outlined),
+              title: Text(l.inbox),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const InboxPage())),
             ),
           const SizedBox(height: 16),
           SectionHeading(l.appearance),
@@ -79,6 +90,12 @@ class ProfilePage extends StatelessWidget {
                 ),
             ],
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.syncAppearance),
+            value: settings.syncAppearance,
+            onChanged: settings.setSyncAppearance,
+          ),
           const SizedBox(height: 20),
           SectionHeading(l.languageSetting),
           const SizedBox(height: 10),
@@ -98,6 +115,24 @@ class ProfilePage extends StatelessWidget {
                 ),
             ],
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.syncLanguage),
+            value: settings.syncLanguage,
+            onChanged: settings.setSyncLanguage,
+          ),
+          const SizedBox(height: 20),
+          SectionHeading(l.contentSection),
+          for (final (kind, label) in [
+            (BookKind.comic, l.showComics),
+            (BookKind.audiobook, l.showAudiobooks),
+          ])
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(label),
+              value: !settings.hiddenKinds.contains(kind),
+              onChanged: (on) => settings.setKindShown(kind, on),
+            ),
           const SizedBox(height: 20),
           SectionHeading(l.homeLibraries),
           const SizedBox(height: 4),
@@ -244,8 +279,7 @@ class _HomeLibraries extends StatelessWidget {
                 if (!show) next.add(lib.id);
                 if (await run(
                   context,
-                  () => context.repo.savePreferences({
-                    ...prefs,
+                  () => context.repo.patchPreferences({
                     hiddenLibrariesKey: next.toList(),
                   }),
                 )) {

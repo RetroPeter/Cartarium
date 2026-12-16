@@ -3,7 +3,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 use crate::{now, scan};
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -66,7 +66,12 @@ pub async fn list(
     .await?;
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
-        out.push(load(&state, id).await?);
+        let mut library = load(&state, id).await?;
+        // Wo die Bücher auf dem Server liegen, geht nur den Admin etwas an
+        if !user.is_admin {
+            library.paths.clear();
+        }
+        out.push(library);
     }
     Ok(Json(out))
 }
@@ -194,4 +199,77 @@ pub async fn scan(
     load(&state, id).await?;
     scan::start(state, id);
     Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+pub struct BrowseQuery {
+    path: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Folder {
+    name: String,
+    path: String,
+    has_children: bool,
+}
+
+#[derive(Serialize)]
+pub struct Browse {
+    /// Bücherordner des Servers (Wurzel der Auswahl)
+    root: String,
+    path: String,
+    folders: Vec<Folder>,
+}
+
+/// Unterordner für die Ordnerauswahl beim Anlegen einer Bibliothek. Nur für Admins und
+/// nur unterhalb des Bücherordners: `..` und Verknüpfungen nach außen werden abgewiesen.
+pub async fn browse(
+    State(state): State<AppState>,
+    _admin: Admin,
+    Query(q): Query<BrowseQuery>,
+) -> ApiResult<Json<Browse>> {
+    let root = std::fs::canonicalize(&state.cfg.books_root)
+        .map_err(|_| ApiError::not_found("books_root_missing"))?;
+    let dir = match q.path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => std::fs::canonicalize(p).map_err(|_| ApiError::not_found("path_not_found"))?,
+        None => root.clone(),
+    };
+    if !dir.starts_with(&root) || !dir.is_dir() {
+        return Err(ApiError::bad_request("path_outside_books"));
+    }
+    let listing = tokio::task::spawn_blocking(move || {
+        let mut folders: Vec<Folder> = std::fs::read_dir(&dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                    .filter_map(|e| {
+                        let name = e.file_name().to_string_lossy().into_owned();
+                        // Versteckte Ordner und Synology-Systemordner (@eaDir, #recycle)
+                        if name.starts_with(['.', '@', '#']) {
+                            return None;
+                        }
+                        let path = e.path();
+                        let has_children = std::fs::read_dir(&path).is_ok_and(|mut r| {
+                            r.any(|c| c.is_ok_and(|c| c.file_type().is_ok_and(|t| t.is_dir())))
+                        });
+                        Some(Folder {
+                            name,
+                            path: path.to_string_lossy().into_owned(),
+                            has_children,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        folders.sort_by_key(|f| f.name.to_lowercase());
+        Browse {
+            root: root.to_string_lossy().into_owned(),
+            path: dir.to_string_lossy().into_owned(),
+            folders,
+        }
+    })
+    .await
+    .map_err(|_| ApiError::INTERNAL)?;
+    Ok(Json(listing))
 }

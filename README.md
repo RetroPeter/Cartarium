@@ -80,8 +80,9 @@ Voraussetzung: DSM 7.2 oder neuer mit **Container Manager**.
    (`/volume1/ebooks`) bei Bedarf anpassen.
 4. **Starten:** Danach zeigt `http://<NAS-IP>:6060/api/v1/system` die Version an.
 5. **Einrichten:** Im Browser `http://<NAS-IP>:6060` öffnen (oder in der
-   Cartarium-App diese Adresse eingeben), den ersten Benutzer (Administrator) anlegen und eine Bibliothek mit dem Pfad
-   `/books` hinzufügen.
+   Cartarium-App diese Adresse eingeben), den ersten Benutzer (Administrator) anlegen und
+   unter „Bibliothek hinzufügen“ die gewünschten Ordner aus `/books` anhaken – jeder
+   angehakte Ordner (z. B. „Krimi“, „Kochen“) wird eine eigene Bibliothek.
 
 ### Andere Systeme mit Docker
 
@@ -152,8 +153,9 @@ CARTARIUM_WEB=../app/build/web cargo run --release
 
 Der Server läuft dann auf `http://localhost:6060`, die Daten liegen in `server/data`.
 Einstellbar über Umgebungsvariablen: `CARTARIUM_DATA` (Datenordner),
-`CARTARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:6060`) und `CARTARIUM_WEB`
-(Ordner der Weboberfläche, Standard `web`).
+`CARTARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:6060`), `CARTARIUM_WEB`
+(Ordner der Weboberfläche, Standard `web`) und `CARTARIUM_BOOKS` (Bücherordner für die
+Ordnerauswahl, Standard `/books`).
 
 Android-App (APK): `cd app && flutter build apk --release`.
 

@@ -2,7 +2,7 @@
 
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiResult};
-use crate::routes::books::{Page, offset_from, push_visible};
+use crate::routes::books::{Page, offset_from, push_shown_kinds, push_visible};
 use crate::routes::shelves::like_pattern;
 use crate::state::AppState;
 use axum::Json;
@@ -15,6 +15,9 @@ pub struct Entry {
     pub id: i64,
     pub name: String,
     pub book_count: i64,
+    /// Buch, dessen Cover für den Eintrag steht: bei Reihen der erste Band, sonst das neueste
+    pub cover_book_id: i64,
+    pub has_cover: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -32,6 +35,15 @@ pub enum Catalog {
 }
 
 impl Catalog {
+    /// Wählt mit SQLites „bare column“-Regel die Zeile des Cover-Buchs:
+    /// bei genau einem MIN/MAX stammen die übrigen Spalten aus dieser Zeile.
+    fn cover_pick(self) -> &'static str {
+        match self {
+            Catalog::Series => "MIN(CASE WHEN b.has_cover THEN COALESCE(bs.number, 1e9) END)",
+            Catalog::Authors | Catalog::Tags => "MAX(CASE WHEN b.has_cover THEN b.added_at END)",
+        }
+    }
+
     fn sql_source(self) -> &'static str {
         match self {
             Catalog::Authors => {
@@ -56,9 +68,13 @@ pub async fn query(
 ) -> ApiResult<Page<Entry>> {
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
     let offset = offset_from(q.cursor.as_deref())?;
-    let mut qb = QueryBuilder::new("SELECT e.id, e.name, COUNT(DISTINCT b.id) AS book_count ");
+    let mut qb = QueryBuilder::new(
+        "SELECT e.id, e.name, COUNT(DISTINCT b.id) AS book_count, b.id AS cover_book_id, b.has_cover, ",
+    );
+    qb.push(catalog.cover_pick()).push(" AS pick ");
     qb.push(catalog.sql_source());
     push_visible(&mut qb, user);
+    push_shown_kinds(&mut qb, user);
     if let Some(id) = id {
         qb.push(" AND e.id = ").push_bind(id);
     }

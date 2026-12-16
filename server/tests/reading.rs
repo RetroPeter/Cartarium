@@ -284,6 +284,24 @@ async fn catalog_pages_and_preferences() {
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // PATCH ändert nur die gesendeten Schlüssel, null löscht
+    let patch = |body| {
+        call(
+            &ctx,
+            "PATCH",
+            "/api/v1/me/preferences",
+            Some(&token),
+            Some(body),
+        )
+    };
+    let (s, _) = patch(json!({"language": "en", "sync_language": true})).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    patch(json!({"theme": null})).await;
+    let (_, p) = call(&ctx, "GET", "/api/v1/me/preferences", Some(&token), None).await;
+    assert_eq!(p, json!({"language": "en", "sync_language": true}));
+    let (s, _) = patch(json!({"big": "x".repeat(70 * 1024)})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -429,4 +447,119 @@ async fn fonts_upload_checks_format() {
     )
     .await;
     assert_eq!((s, body), (StatusCode::OK, woff2));
+}
+
+#[tokio::test]
+async fn sorting_keeps_missing_values_last_in_both_directions() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let titles = |sort: String| {
+        let (ctx, token) = (&ctx, token.clone());
+        async move {
+            let (s, v) = call(
+                ctx,
+                "GET",
+                &format!("/api/v1/books?{sort}"),
+                Some(&token),
+                None,
+            )
+            .await;
+            assert_eq!(s, StatusCode::OK, "{sort}: {v}");
+            v["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|b| b["title"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        }
+    };
+    let by_title = titles("sort=title".into()).await;
+    let mut reversed = titles("sort=title&reverse=true".into()).await;
+    reversed.reverse();
+    assert_eq!(by_title, reversed);
+
+    // Der Comic hat keinen Autor: steht in beiden Richtungen hinten
+    for sort in ["sort=author", "sort=author&reverse=true"] {
+        assert_eq!(
+            titles(sort.into()).await.first().unwrap(),
+            "Effi Briest",
+            "{sort}"
+        );
+    }
+    // Nur ein Buch hat Fortschritt: es steht immer vorn
+    let (_, list) = call(&ctx, "GET", "/api/v1/books?sort=title", Some(&token), None).await;
+    let comic = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["title"] != "Effi Briest")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    call(
+        &ctx,
+        "PUT",
+        &format!("/api/v1/books/{comic}/progress"),
+        Some(&token),
+        Some(json!({"percent": 30.0})),
+    )
+    .await;
+    for sort in ["sort=progress", "sort=progress&reverse=true"] {
+        assert_ne!(
+            titles(sort.into()).await.first().unwrap(),
+            "Effi Briest",
+            "{sort}"
+        );
+    }
+    for sort in ["published", "recent", "rating", "length", "series", "added"] {
+        assert_eq!(titles(format!("sort={sort}")).await.len(), 2);
+    }
+}
+
+#[tokio::test]
+async fn hidden_kinds_leave_lists_but_stay_openable() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let kinds = || async {
+        let (_, v) = call(&ctx, "GET", "/api/v1/books", Some(&token), None).await;
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["kind"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert!(kinds().await.contains(&"comic".to_owned()));
+    let (_, v) = call(&ctx, "GET", "/api/v1/books?kind=comic", Some(&token), None).await;
+    let comic = v["items"][0]["id"].as_i64().unwrap();
+
+    call(
+        &ctx,
+        "PATCH",
+        "/api/v1/me/preferences",
+        Some(&token),
+        Some(json!({"hidden_kinds": ["comic"]})),
+    )
+    .await;
+    assert_eq!(kinds().await, ["ebook"]);
+    // Autor des Comics verschwindet aus der Übersicht, das Buch bleibt direkt erreichbar
+    let (_, authors) = call(&ctx, "GET", "/api/v1/authors", Some(&token), None).await;
+    assert!(
+        authors["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["name"] != "Test Zeichner")
+    );
+    let (s, _) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{comic}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
 }

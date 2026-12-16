@@ -10,6 +10,7 @@ import '../core/texts.dart';
 import '../theme/skin.dart';
 import '../audio/audiobook_page.dart';
 import '../offline/offline_page.dart';
+import 'catalog_page.dart';
 import '../reader/reader_page.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
@@ -206,6 +207,7 @@ class BookActions extends StatelessWidget {
     final progress = book.progress;
     final percent = progress?.percent.round() ?? 0;
     final read = progress?.status == ReadStatus.read;
+    final audio = book.kind == BookKind.audiobook;
     final primary = book.kind == BookKind.audiobook
         ? l.listen
         : (percent > 0 && !read ? l.continueAt(percent) : l.read);
@@ -258,19 +260,31 @@ class BookActions extends StatelessWidget {
               case 'send':
                 await sendToReaderDialog(context, book.id);
               case 'session':
-                if (await addSessionDialog(context, book.id)) onChanged();
+                if (await addSessionDialog(
+                  context,
+                  book.id,
+                  audio ? l.addListenSession : l.addSession,
+                ))
+                  onChanged();
             }
           },
           itemBuilder: (_) => [
             PopupMenuItem(
               value: 'read',
-              child: Text(read ? l.markUnread : l.markRead),
+              child: Text(
+                audio
+                    ? (read ? l.markUnheard : l.markHeard)
+                    : (read ? l.markUnread : l.markRead),
+              ),
             ),
-            if (book.kind != BookKind.audiobook) ...[
+            if (!audio) ...[
               PopupMenuItem(value: 'peek', child: Text(l.peek)),
               PopupMenuItem(value: 'send', child: Text(l.sendToReader)),
             ],
-            PopupMenuItem(value: 'session', child: Text(l.addSession)),
+            PopupMenuItem(
+              value: 'session',
+              child: Text(audio ? l.addListenSession : l.addSession),
+            ),
           ],
         ),
       ],
@@ -346,7 +360,7 @@ class _Overview extends StatelessWidget {
                     color: skin.accent,
                   ),
                   label: Text(s.label),
-                  onPressed: () => _openSearch(context, s.name),
+                  onPressed: () => openSeriesNamed(context, s.name),
                 ),
               for (final t in book.tags)
                 ActionChip(

@@ -26,6 +26,7 @@ pub async fn setup_ctx() -> Ctx {
     write_cbz(&books_dir.join("@eaDir").join("versteckt.cbz"));
     let cfg = Config {
         data_dir: dir.path().join("data"),
+        books_root: books_dir.clone(),
         ..Config::default()
     };
     let state = AppState::open(cfg).await.unwrap();

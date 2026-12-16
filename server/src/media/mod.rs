@@ -1,6 +1,8 @@
 pub mod audio;
+pub mod chapters;
 pub mod comic;
 pub mod epub;
+pub mod text;
 pub mod write;
 
 use std::path::{Path, PathBuf};
@@ -65,6 +67,8 @@ pub struct Meta {
     /// Gesamtdauer und Dauer je Datei (nur Hörbücher)
     pub duration_ms: Option<i64>,
     pub file_durations: Vec<Option<i64>>,
+    /// Kapitel je Datei (M4B); leer, wenn die Datei keine hat
+    pub file_chapters: Vec<Vec<chapters::Chapter>>,
     /// KOReader-Prüfsumme je Datei (nur E-Books und Comics)
     pub file_hashes: Vec<Option<String>>,
 }
@@ -117,6 +121,10 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
         tracing::warn!("Konnte {} nicht lesen: {e}", first.display());
         Meta::default()
     });
+    meta.description = meta
+        .description
+        .map(|d| text::plain(&d))
+        .filter(|d| !d.is_empty());
     if kind != Kind::Audiobook {
         meta.file_hashes = files.iter().map(|f| koreader_hash(f)).collect();
     }

@@ -168,64 +168,52 @@ class _LoginPageState extends State<LoginPage> {
                                 ],
                                 const SizedBox(height: 22),
                                 if (!Session.fixedServer && system == null) ...[
-                                  TextFormField(
+                                  _CenteredField(
                                     controller: _server,
+                                    label: l.serverAddress,
+                                    hint: l.serverAddressHint,
                                     keyboardType: TextInputType.url,
-                                    autocorrect: false,
-                                    decoration: InputDecoration(
-                                      labelText: l.serverAddress,
-                                      hintText: l.serverAddressHint,
-                                    ),
                                     validator: required,
-                                    onFieldSubmitted: (_) => _submit(system),
+                                    onSubmitted: (_) => _submit(system),
                                   ),
                                 ],
                                 if (system != null) ...[
                                   if (setup) ...[
-                                    TextFormField(
+                                    _CenteredField(
                                       controller: _displayName,
-                                      decoration: InputDecoration(
-                                        labelText: l.displayName,
-                                      ),
+                                      label: l.displayName,
                                     ),
                                     const SizedBox(height: 14),
                                   ],
-                                  TextFormField(
+                                  _CenteredField(
                                     controller: _username,
-                                    autocorrect: false,
+                                    label: l.username,
                                     autofillHints: const [
                                       AutofillHints.username,
                                     ],
-                                    decoration: InputDecoration(
-                                      labelText: l.username,
-                                    ),
                                     validator: required,
                                   ),
                                   const SizedBox(height: 14),
-                                  TextFormField(
+                                  _CenteredField(
                                     controller: _password,
-                                    obscureText: true,
+                                    label: l.password,
+                                    obscure: true,
                                     autofillHints: [
                                       setup
                                           ? AutofillHints.newPassword
                                           : AutofillHints.password,
                                     ],
-                                    decoration: InputDecoration(
-                                      labelText: l.password,
-                                    ),
                                     validator: required,
-                                    onFieldSubmitted: setup
+                                    onSubmitted: setup
                                         ? null
                                         : (_) => _submit(system),
                                   ),
                                   if (setup) ...[
                                     const SizedBox(height: 14),
-                                    TextFormField(
+                                    _CenteredField(
                                       controller: _password2,
-                                      obscureText: true,
-                                      decoration: InputDecoration(
-                                        labelText: l.passwordRepeat,
-                                      ),
+                                      label: l.passwordRepeat,
+                                      obscure: true,
                                       validator: (v) => v != _password.text
                                           ? l.passwordsDiffer
                                           : null,
@@ -337,4 +325,66 @@ class _LoginPageState extends State<LoginPage> {
       ),
     );
   }
+}
+
+/// Eingabefeld wie die ganze Anmeldeseite mittig: Bezeichnung, Eingabe und Fehler.
+/// Die eingebaute Fehlerzeile steht immer links, daher zeichnet das Feld sie selbst.
+class _CenteredField extends StatelessWidget {
+  const _CenteredField({
+    required this.controller,
+    required this.label,
+    this.hint,
+    this.obscure = false,
+    this.keyboardType,
+    this.autofillHints,
+    this.validator,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String? hint;
+  final bool obscure;
+  final TextInputType? keyboardType;
+  final Iterable<String>? autofillHints;
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => FormField<String>(
+    validator: (_) => validator?.call(controller.text),
+    builder: (field) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: controller,
+          obscureText: obscure,
+          autocorrect: false,
+          keyboardType: keyboardType,
+          autofillHints: autofillHints,
+          textAlign: TextAlign.center,
+          onChanged: (_) {
+            if (field.hasError) field.validate();
+          },
+          onSubmitted: onSubmitted,
+          decoration: InputDecoration(
+            label: Center(child: Text(label)),
+            floatingLabelAlignment: FloatingLabelAlignment.center,
+            hintText: hint,
+            // Nur roter Rahmen; der Text steht mittig darunter
+            error: field.hasError ? const SizedBox.shrink() : null,
+          ),
+        ),
+        if (field.hasError)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              field.errorText!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Skin.danger, fontSize: 12),
+            ),
+          ),
+      ],
+    ),
+  );
 }

@@ -1,0 +1,143 @@
+//! Beschreibungen aus Buchdateien und Metadatendiensten sind oft HTML
+//! (`<p>`, `<br />`, `&amp;`). Gespeichert wird überall reiner Text mit Absätzen.
+
+/// HTML zu reinem Text: Zeilenumbrüche und Absätze bleiben, andere Befehle fallen weg.
+/// Reiner Text ohne `<` und `&` bleibt unverändert (bis auf Leerraum am Rand).
+pub fn plain(input: &str) -> String {
+    if !input.contains(['<', '&']) {
+        return input.trim().to_owned();
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(i) = rest.find(['<', '&']) {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let consumed = if rest.starts_with('<') {
+            tag(rest, &mut out)
+        } else {
+            entity(rest, &mut out)
+        };
+        rest = &rest[consumed..];
+    }
+    out.push_str(rest);
+    tidy(&out)
+}
+
+/// Verarbeitet ein Tag am Anfang von `s`; gibt die Länge zurück.
+/// Kein Tag (z. B. „a < b“): das Zeichen bleibt stehen.
+fn tag(s: &str, out: &mut String) -> usize {
+    let starts_tag = s[1..]
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '/' || c == '!');
+    let Some(end) = s.find('>').filter(|_| starts_tag) else {
+        out.push('<');
+        return 1;
+    };
+    let name: String = s[1..end]
+        .trim_start_matches('/')
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let closing = s[1..].starts_with('/');
+    match name.as_str() {
+        "br" => out.push('\n'),
+        "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "blockquote" => {
+            out.push_str("\n\n")
+        }
+        "li" if !closing => out.push_str("\n• "),
+        _ => {}
+    }
+    end + 1
+}
+
+/// Verarbeitet eine Entität wie `&amp;` oder `&#8211;` am Anfang von `s`.
+fn entity(s: &str, out: &mut String) -> usize {
+    let Some(end) = s[..s.len().min(12)].find(';') else {
+        out.push('&');
+        return 1;
+    };
+    let code = &s[1..end];
+    let decoded = match code {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        "nbsp" => Some(' '),
+        _ => code
+            .strip_prefix("#x")
+            .or_else(|| code.strip_prefix("#X"))
+            .and_then(|h| u32::from_str_radix(h, 16).ok())
+            .or_else(|| code.strip_prefix('#').and_then(|d| d.parse().ok()))
+            .and_then(char::from_u32),
+    };
+    match decoded {
+        Some(c) => {
+            out.push(c);
+            end + 1
+        }
+        None => {
+            out.push('&');
+            1
+        }
+    }
+}
+
+/// Leerraum je Zeile zusammenfassen, höchstens eine Leerzeile zwischen Absätzen.
+fn tidy(s: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for line in s.lines() {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if line.is_empty() && lines.last().is_none_or(String::is_empty) {
+            continue;
+        }
+        lines.push(line);
+    }
+    while lines.last().is_some_and(String::is_empty) {
+        lines.pop();
+    }
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn html_becomes_text_with_paragraphs() {
+        assert_eq!(
+            plain("»Essen ist fertig«!<br /><br />Weg mit Töpfen &amp; Pfannen!"),
+            "»Essen ist fertig«!\n\nWeg mit Töpfen & Pfannen!"
+        );
+        assert_eq!(
+            plain(
+                "<div><p>Erster  Absatz.</p>\n<p><b>Zweiter</b> &#8211; mit&nbsp;Fett.</p></div>"
+            ),
+            "Erster Absatz.\n\nZweiter – mit Fett."
+        );
+        assert_eq!(
+            plain("<ul><li>Eins</li><li>Zwei</li></ul>"),
+            "• Eins\n• Zwei"
+        );
+    }
+
+    #[test]
+    fn word_processor_html_with_nested_divs() {
+        let apple = r#"<div><div><font class="Apple-style-span" face="'MS Shell Dlg 2', sans-serif"><span class="Apple-style-span" style="font-size: 14px;">Hinterhalt am Schwarzen Fels</span></font></div><div><font class="Apple-style-span" face="'MS Shell Dlg 2', sans-serif"><span class="Apple-style-span" style="font-size: 14px;"><br></span></font></div><div><font class="Apple-style-span" face="'MS Shell Dlg 2', sans-serif"><span class="Apple-style-span" style="font-size: 14px;">Die Klasse 9b hat offenbar Glück. Was hat das zu bedeuten?</span></font></div><div><font class="Apple-style-span" face="'MS Shell Dlg 2', sans-serif"><span class="Apple-style-span" style="font-size: 14px;"><br></span></font></div><div><font class="Apple-style-span" face="'MS Shell Dlg 2', sans-serif"><span class="Apple-style-span" style="font-size: 14px;"><a href="https://www.cbj-verlag.de">www.cbj-verlag.de</a></span></font></div><div style="font-family: 'MS Shell Dlg 2', sans-serif; font-size: 14px; "><br></div></div>"#;
+        assert_eq!(
+            plain(apple),
+            "Hinterhalt am Schwarzen Fels\n\nDie Klasse 9b hat offenbar Glück. Was hat das zu bedeuten?\n\nwww.cbj-verlag.de"
+        );
+    }
+
+    #[test]
+    fn plain_text_stays_as_is() {
+        assert_eq!(plain("  Zeile 1\nZeile 2 "), "Zeile 1\nZeile 2");
+        assert_eq!(plain("a < b & c > d; R&D"), "a < b & c > d; R&D");
+        // Zweimal bereinigen ändert nichts mehr
+        let once = plain("<p>Fontane &amp; Co.<br>Roman</p>");
+        assert_eq!(plain(&once), once);
+    }
+}

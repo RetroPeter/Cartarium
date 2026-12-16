@@ -349,6 +349,63 @@ async fn settings_inbox_import_and_upload() {
         "{target}"
     );
     assert!(std::path::Path::new(target).exists() && !inbox.join("boese.epub").exists());
+    // Sofort als Buch da, ohne auf den Scan zu warten
+    let (_, book) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{}", v["book_id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(book["title"], "Effi Briest");
+
+    // Mit vorher gesuchten Metadaten: bestimmen Ablage und Angaben, das Buch ist danach gesperrt
+    std::fs::copy(ctx.dir.path().join("tmp.epub"), inbox.join("roh.epub")).unwrap();
+    let (s, v) = call(
+        &ctx,
+        "POST",
+        "/api/v1/inbox/import",
+        Some(&token),
+        Some(json!({"path": "roh.epub", "library_id": lib, "metadata": {
+            "title": "Effi Briest (Neuausgabe)", "authors": ["T. Fontane"], "series": [],
+            "isbn": "9783150061128", "description": "Roman"}})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert!(
+        v["target"]
+            .as_str()
+            .unwrap()
+            .ends_with("T. Fontane/Effi Briest (Neuausgabe).epub"),
+        "{v}"
+    );
+    let (_, book) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{}", v["book_id"]),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (book["title"].as_str(), book["isbn"].as_str()),
+        (Some("Effi Briest (Neuausgabe)"), Some("9783150061128"))
+    );
+    assert_eq!(book["authors"][0], "T. Fontane", "{book}");
+    // Ungültige Metadaten: nichts wird bewegt
+    std::fs::copy(ctx.dir.path().join("tmp.epub"), inbox.join("bleibt.epub")).unwrap();
+    let (s, _) = call(
+        &ctx,
+        "POST",
+        "/api/v1/inbox/import",
+        Some(&token),
+        Some(json!({"path": "bleibt.epub", "library_id": lib, "metadata": {"title": "  "}})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(inbox.join("bleibt.epub").exists());
+    std::fs::remove_file(inbox.join("bleibt.epub")).unwrap();
 
     std::fs::write(inbox.join("weg.cbz"), b"x").unwrap();
     let (s, _) = call(
@@ -544,4 +601,56 @@ async fn offline_sync_keeps_newer_progress_and_drops_lost_books() {
         (me["offline_max_days"].as_i64(), me["username"].is_string()),
         (Some(30), true)
     );
+}
+
+#[tokio::test]
+async fn folder_browser_stays_inside_books_root() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    std::fs::create_dir_all(ctx.books_dir.join("Krimi").join("Skandinavien")).unwrap();
+    std::fs::create_dir_all(ctx.books_dir.join("Kochen")).unwrap();
+
+    let (s, v) = call(&ctx, "GET", "/api/v1/libraries/browse", Some(&token), None).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let names: Vec<_> = v["folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    // @eaDir (Synology) bleibt verborgen
+    assert_eq!(names, ["Kochen", "Krimi"]);
+    assert_eq!(v["folders"][1]["has_children"], true);
+
+    let krimi = v["folders"][1]["path"].as_str().unwrap().to_owned();
+    let uri = |p: &str| format!("/api/v1/libraries/browse?path={}", urlencode(p));
+    let (_, v) = call(&ctx, "GET", &uri(&krimi), Some(&token), None).await;
+    assert_eq!(v["folders"][0]["name"], "Skandinavien");
+
+    // Nicht nach oben und nicht ohne Anmeldung
+    let outside = ctx.dir.path().to_string_lossy().into_owned();
+    let (s, _) = call(&ctx, "GET", &uri(&outside), Some(&token), None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = call(
+        &ctx,
+        "GET",
+        &uri(&format!("{krimi}/../..")),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = call(&ctx, "GET", "/api/v1/libraries/browse", None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'/' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }

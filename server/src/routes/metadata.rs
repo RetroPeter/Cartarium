@@ -25,7 +25,7 @@ const MAX_PEOPLE: usize = 50;
 const MAX_SERIES: usize = 20;
 const MAX_TAGS: usize = 100;
 
-fn require_edit(user: &CurrentUser) -> ApiResult<()> {
+pub(crate) fn require_edit(user: &CurrentUser) -> ApiResult<()> {
     if user.is_admin || user.can_edit {
         Ok(())
     } else {
@@ -55,7 +55,36 @@ fn too_long(value: Option<&String>, max: usize) -> bool {
 }
 
 impl BookEdit {
-    fn validate(&self) -> ApiResult<()> {
+    /// Übernimmt Titel, Autoren und Reihen für das Namensmuster beim Übernehmen aus dem Eingang.
+    pub(crate) fn name_meta(&self, meta: &mut crate::media::Meta) {
+        if let Some(title) = self
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        {
+            meta.title = Some(title.to_owned());
+        }
+        if let Some(authors) = &self.authors {
+            meta.authors.clone_from(authors);
+        }
+        if let Some(series) = &self.series {
+            meta.series.clone_from(series);
+        }
+    }
+
+    /// Lädt das gewählte Cover; vor allen anderen Änderungen, damit ein Fehler nichts halb übernimmt.
+    pub(crate) async fn fetch_cover(&self) -> ApiResult<Option<Vec<u8>>> {
+        match &self.cover_url {
+            Some(url) => providers::download_cover(url)
+                .await
+                .map(Some)
+                .map_err(ApiError::bad_request),
+            None => Ok(None),
+        }
+    }
+
+    pub(crate) fn validate(&self) -> ApiResult<()> {
         let names_ok = |p: &Option<Vec<String>>, max: usize| {
             p.as_ref().is_none_or(|v| {
                 v.len() <= max && v.iter().all(|n| !too_long(Some(n), MAX_FIELD_LEN))
@@ -93,7 +122,7 @@ fn opt(v: &Option<String>) -> Option<Option<&str>> {
 }
 
 /// Übernimmt die Änderungen und sperrt das Buch gegen Überschreiben durch den Scan.
-async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> ApiResult<()> {
+pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> ApiResult<()> {
     let mut tx = state.db.begin().await?;
     if let Some(title) = edit.title.as_deref().map(str::trim) {
         sqlx::query("UPDATE books SET title = ?, sort_title = ? WHERE id = ?")
@@ -144,7 +173,7 @@ async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> ApiResult<()>
     Ok(())
 }
 
-async fn set_cover(state: &AppState, book_id: i64, bytes: Vec<u8>) -> ApiResult<()> {
+pub(crate) async fn set_cover(state: &AppState, book_id: i64, bytes: Vec<u8>) -> ApiResult<()> {
     let target = state.cfg.covers_dir().join(format!("{book_id}.jpg"));
     // Erst prüfen und schreiben; ein kaputtes Bild lässt das alte Cover stehen.
     tokio::task::spawn_blocking(move || scan::write_cover(&bytes, &target))
@@ -168,10 +197,7 @@ pub async fn edit(
     require_edit(&user)?;
     require_visible(&state.db, &user, id).await?;
     req.validate()?;
-    if let Some(url) = &req.cover_url {
-        let bytes = providers::download_cover(url)
-            .await
-            .map_err(ApiError::bad_request)?;
+    if let Some(bytes) = req.fetch_cover().await? {
         set_cover(&state, id, bytes).await?;
     }
     apply(&state, id, &req).await?;

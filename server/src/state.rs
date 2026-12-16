@@ -42,6 +42,7 @@ impl AppState {
             .busy_timeout(Duration::from_secs(5));
         let db = SqlitePool::connect_with(opts).await?;
         sqlx::migrate!().run(&db).await?;
+        plain_descriptions(&db).await?;
         Ok(Self {
             db,
             cfg: Arc::new(cfg),
@@ -51,4 +52,38 @@ impl AppState {
             oidc: Arc::default(),
         })
     }
+}
+
+/// Einmalig: Beschreibungen, die noch als HTML eingelesen wurden, zu reinem Text machen.
+/// Neue kommen schon bereinigt aus `media::read`.
+async fn plain_descriptions(db: &SqlitePool) -> sqlx::Result<()> {
+    const DONE: &str = "descriptions_plain";
+    let mut tx = db.begin().await?;
+    let done: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
+        .bind(DONE)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if done.is_some() {
+        return Ok(());
+    }
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, description FROM books WHERE description LIKE '%<%' OR description LIKE '%&%'",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for (id, html) in rows {
+        let text = crate::media::text::plain(&html);
+        if text != html {
+            sqlx::query("UPDATE books SET description = NULLIF(?, '') WHERE id = ?")
+                .bind(text)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    sqlx::query("INSERT INTO settings (key, value) VALUES (?, '1')")
+        .bind(DONE)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await
 }

@@ -13,12 +13,12 @@ import '../core/repository.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
 import '../l10n/app_localizations.dart';
-import '../pages/book_page.dart' show formatDuration;
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
 import '../offline/offline_store.dart';
 import 'audio_handler.dart';
+import 'sections.dart';
 
 Future<void> openAudiobook(BuildContext context, BookDetail book) =>
     Navigator.of(
@@ -76,7 +76,13 @@ class _AudiobookPageState extends State<AudiobookPage>
 
   Timer? _sleepTimer;
   int _sleepLeft = 0;
-  int? _sleepTrack;
+  // Schlaftimer „Ende des Kapitels“: Abschnitt, nach dem angehalten wird
+  int? _sleepSection;
+
+  /// Kapitel (M4B) bzw. Teile (eine Datei je Teil)
+  late final List<Section> _sections = sectionsOf(_files, _trackName);
+  int get _section => sectionAt(_sections, _index, _pos);
+  List<Annotation> _bookmarks = const [];
 
   static const _speedKey = 'audiobook_speed';
   static const _batteryAskedKey = 'audiobook_battery_asked';
@@ -138,14 +144,16 @@ class _AudiobookPageState extends State<AudiobookPage>
                 maxPeriod: const Duration(seconds: 1),
               )
               .listen((p) {
-                if (mounted) setState(() => _pos = p);
+                if (!mounted) return;
+                setState(() => _pos = p);
+                if (_sleepSection != null && _section != _sleepSection)
+                  _sleepNow();
               }),
         )
         ..add(
           _player.currentIndexStream.listen((i) {
             if (!mounted || i == null) return;
             setState(() => _index = i);
-            if (_sleepTrack != null && i != _sleepTrack) _sleepNow();
           }),
         )
         ..add(_player.playerStateStream.listen(_onState));
@@ -153,6 +161,7 @@ class _AudiobookPageState extends State<AudiobookPage>
         if (_player.playing) _save();
       });
       if (mounted) setState(() => _ready = true);
+      unawaited(_loadBookmarks());
     } catch (_) {
       if (mounted) setState(() => _error = context.l.playerFailed);
     }
@@ -308,25 +317,96 @@ class _AudiobookPageState extends State<AudiobookPage>
     }
   }
 
+  Future<void> _seekSection(int i) =>
+      _player.seek(_sections[i].start, index: _sections[i].file);
+
   @override
   Future<void> previousSection() async {
-    // Wie bei Musik: kurz nach Beginn zum vorigen Teil, sonst an den Anfang
-    if (_pos.inSeconds < 3 && _player.hasPrevious) {
-      await _player.seekToPrevious();
-    } else {
-      await _player.seek(Duration.zero);
-    }
+    // Wie bei Musik: kurz nach Beginn zum vorigen Abschnitt, sonst an seinen Anfang
+    final i = _section;
+    final into = _pos - _sections[i].start;
+    await _seekSection(into.inSeconds < 3 && i > 0 ? i - 1 : i);
   }
 
   @override
   Future<void> nextSection() async {
-    if (_player.hasNext) await _player.seekToNext();
+    final i = _section;
+    if (i + 1 < _sections.length) await _seekSection(i + 1);
   }
+
+  // ---- Lesezeichen ----
+
+  Future<void> _loadBookmarks() async {
+    try {
+      final all = await _repo.annotations(widget.book.id);
+      if (mounted)
+        setState(
+          () => _bookmarks = [
+            for (final a in all)
+              if (a.kind == AnnotationKind.bookmark) a,
+          ],
+        );
+    } catch (_) {
+      // Offline: ohne Lesezeichen weiterhören
+    }
+  }
+
+  Future<void> _addBookmark() async {
+    final label = '${_sections[_section].title} · ${_clock(_pos)}';
+    await run(context, () async {
+      final a = await _repo.addAnnotation(
+        widget.book.id,
+        AnnotationKind.bookmark,
+        '$_index:${_pos.inMilliseconds}',
+        text: label,
+      );
+      if (mounted) setState(() => _bookmarks = [..._bookmarks, a]);
+    }, success: context.l.bookmarkAdded);
+  }
+
+  void _showBookmarks() => showModalBottomSheet<void>(
+    context: context,
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, setSheet) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          if (_bookmarks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                context.l.noBookmarksYet,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          for (final a in _bookmarks)
+            ListTile(
+              leading: Icon(Icons.bookmark, color: context.skin.accent),
+              title: Text(a.text ?? ''),
+              trailing: IconButton(
+                tooltip: context.l.delete,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  await run(context, () => _repo.deleteAnnotation(a.id));
+                  setState(() => _bookmarks = [..._bookmarks]..remove(a));
+                  setSheet(() {});
+                },
+              ),
+              onTap: () {
+                Navigator.pop(sheet);
+                final (index, position) = _parseLocator(a.locator);
+                unawaited(_player.seek(position, index: index));
+              },
+            ),
+        ],
+      ),
+    ),
+  );
 
   void _setSleep(int minutes) {
     _sleepTimer?.cancel();
     setState(() {
-      _sleepTrack = null;
+      _sleepSection = null;
       _sleepLeft = minutes * 60;
     });
     if (minutes == 0) return;
@@ -342,7 +422,7 @@ class _AudiobookPageState extends State<AudiobookPage>
     unawaited(_player.pause());
     setState(() {
       _sleepLeft = 0;
-      _sleepTrack = null;
+      _sleepSection = null;
     });
     showMessage(context, context.l.sleepStopped);
   }
@@ -360,9 +440,21 @@ class _AudiobookPageState extends State<AudiobookPage>
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
-          if (_files.length > 1)
+          if (_ready) ...[
             IconButton(
-              tooltip: l.tracks,
+              tooltip: l.addBookmark,
+              icon: const Icon(Icons.bookmark_add_outlined),
+              onPressed: _addBookmark,
+            ),
+            IconButton(
+              tooltip: l.bookmarks,
+              icon: const Icon(Icons.bookmarks_outlined),
+              onPressed: _showBookmarks,
+            ),
+          ],
+          if (_sections.length > 1)
+            IconButton(
+              tooltip: l.chapters,
               icon: const Icon(Icons.list),
               onPressed: _showTracks,
             ),
@@ -405,10 +497,11 @@ class _AudiobookPageState extends State<AudiobookPage>
                           textAlign: TextAlign.center,
                           style: TextStyle(color: skin.muted),
                         ),
-                        if (_files.length > 1) ...[
+                        if (_sections.length > 1) ...[
                           const SizedBox(height: 8),
                           Text(
-                            '${_trackName(_index)} / ${_files.length}',
+                            '${_sections[_section].title} · ${_section + 1} / ${_sections.length}',
+                            textAlign: TextAlign.center,
                             style: TextStyle(color: skin.accent),
                           ),
                         ],
@@ -479,7 +572,7 @@ class _AudiobookPageState extends State<AudiobookPage>
         tooltip: l.previousTrack,
         iconSize: 28,
         icon: const Icon(Icons.skip_previous),
-        onPressed: _files.length > 1 ? previousSection : null,
+        onPressed: _sections.length > 1 ? previousSection : null,
       ),
       IconButton(
         tooltip: l.back30,
@@ -510,7 +603,7 @@ class _AudiobookPageState extends State<AudiobookPage>
         tooltip: l.nextTrack,
         iconSize: 28,
         icon: const Icon(Icons.skip_next),
-        onPressed: _files.length > 1 ? nextSection : null,
+        onPressed: _sections.length > 1 ? nextSection : null,
       ),
     ],
   );
@@ -547,7 +640,7 @@ class _AudiobookPageState extends State<AudiobookPage>
             _sleepTimer?.cancel();
             setState(() {
               _sleepLeft = 0;
-              _sleepTrack = _index;
+              _sleepSection = _section;
             });
           } else {
             _setSleep(v);
@@ -556,9 +649,9 @@ class _AudiobookPageState extends State<AudiobookPage>
         itemBuilder: (_) => [
           for (final m in const [15, 30, 45, 60])
             PopupMenuItem(value: m, child: Text(l.sleepMinutes(m))),
-          if (_files.length > 1)
+          if (_sections.length > 1)
             PopupMenuItem(value: -1, child: Text(l.sleepEndOfTrack)),
-          if (_sleepLeft > 0 || _sleepTrack != null)
+          if (_sleepLeft > 0 || _sleepSection != null)
             PopupMenuItem(value: 0, child: Text(l.sleepOff)),
         ],
         child: Chip(
@@ -566,7 +659,7 @@ class _AudiobookPageState extends State<AudiobookPage>
           label: Text(
             _sleepLeft > 0
                 ? _clock(Duration(seconds: _sleepLeft))
-                : _sleepTrack != null
+                : _sleepSection != null
                 ? l.sleepEndOfTrack
                 : l.sleepTimer,
           ),
@@ -583,18 +676,16 @@ class _AudiobookPageState extends State<AudiobookPage>
       initialChildSize: 0.6,
       builder: (_, scroll) => ListView.builder(
         controller: scroll,
-        itemCount: _files.length,
+        itemCount: _sections.length,
         itemBuilder: (_, i) {
-          final ms = _files[i].durationMs;
+          final length = _sections[i].length;
           return ListTile(
-            selected: i == _index,
-            title: Text(_trackName(i)),
-            trailing: ms == null
-                ? null
-                : Text(formatDuration(Duration(milliseconds: ms))),
+            selected: i == _section,
+            title: Text(_sections[i].title),
+            trailing: length == null ? null : Text(_clock(length)),
             onTap: () {
               Navigator.pop(sheet);
-              unawaited(_player.seek(Duration.zero, index: i));
+              unawaited(_seekSection(i));
             },
           );
         },

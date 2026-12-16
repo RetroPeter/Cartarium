@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'audio/audio_handler.dart';
 import 'core/app_settings.dart';
+import 'core/repository.dart';
 import 'core/scope.dart';
 import 'core/session.dart';
 import 'l10n/app_localizations.dart';
@@ -15,7 +18,22 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final (session, settings) = await (Session.load(), AppSettings.load()).wait;
   await PlayerAudioHandler.init();
+  _linkSettings(session, settings);
   runApp(CartariumApp(session: session, settings: settings));
+}
+
+/// Bei jeder neuen Anmeldung holt sich [AppSettings] die abgeglichenen Werte vom Server.
+void _linkSettings(Session session, AppSettings settings) {
+  int? linked;
+  void update() {
+    final id = session.user?.id;
+    if (id == linked) return;
+    linked = id;
+    unawaited(settings.connect(id == null ? null : Repository(session.api)));
+  }
+
+  session.addListener(update);
+  update();
 }
 
 class CartariumApp extends StatelessWidget {

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -9,9 +10,9 @@ import '../theme/skin.dart';
 /// Zwischenspeicher für Cover im Arbeitsspeicher; die ältesten fallen zuerst heraus.
 class _CoverCache {
   static const _max = 300;
-  final _items = <String, Future<Uint8List?>>{};
+  final _items = <String, Future<_Cover?>>{};
 
-  Future<Uint8List?> get(String key, Future<Uint8List?> Function() load) {
+  Future<_Cover?> get(String key, Future<_Cover?> Function() load) {
     final hit = _items.remove(key);
     if (hit != null) return _items[key] = hit;
     if (_items.length >= _max) _items.remove(_items.keys.first);
@@ -27,6 +28,9 @@ class _CoverCache {
 }
 
 final _cache = _CoverCache();
+
+/// Bild mit seinem Seitenverhältnis (Breite / Höhe), damit es ganz gezeigt werden kann
+typedef _Cover = ({Uint8List bytes, double aspect});
 
 /// Nach einem neuen Cover das alte vergessen.
 void forgetCover(int bookId) => _cache.evict(bookId);
@@ -58,19 +62,28 @@ class BookCover extends StatelessWidget {
     final placeholder = _Placeholder(title: title, author: author);
     final child = !hasCover
         ? placeholder
-        : FutureBuilder<Uint8List?>(
+        : FutureBuilder<_Cover?>(
             future: _cache.get(
               '${context.app.session.api.baseUrl}:$bookId',
               () => _load(context.repo),
             ),
             builder: (context, snap) {
-              final bytes = snap.data;
-              if (bytes == null) return placeholder;
-              return Image.memory(
-                bytes,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                semanticLabel: title,
+              final cover = snap.data;
+              if (cover == null) return _framed(placeholder);
+              // Ganzes Cover im Rahmen, unten bündig; der Rest bleibt Hintergrund
+              return Align(
+                alignment: Alignment.bottomCenter,
+                child: AspectRatio(
+                  aspectRatio: cover.aspect,
+                  child: _framed(
+                    Image.memory(
+                      cover.bytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      semanticLabel: title,
+                    ),
+                  ),
+                ),
               );
             },
           );
@@ -78,29 +91,36 @@ class BookCover extends StatelessWidget {
       width: width,
       child: AspectRatio(
         aspectRatio: square ? 1 : 2 / 3,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(4),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x59000000),
-                blurRadius: 18,
-                offset: Offset(0, 6),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: child,
-          ),
-        ),
+        child: hasCover ? child : _framed(child),
       ),
     );
   }
 
-  Future<Uint8List?> _load(Repository repo) async {
+  /// Schatten und runde Ecken um das sichtbare Bild
+  static Widget _framed(Widget child) => DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(4),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x59000000),
+          blurRadius: 18,
+          offset: Offset(0, 6),
+        ),
+      ],
+    ),
+    child: ClipRRect(borderRadius: BorderRadius.circular(4), child: child),
+  );
+
+  Future<_Cover?> _load(Repository repo) async {
     try {
-      return Uint8List.fromList(await repo.cover(bookId));
+      final bytes = Uint8List.fromList(await repo.cover(bookId));
+      // Einmal dekodieren für das Seitenverhältnis (geht auch im Browser)
+      final codec = await ui.instantiateImageCodec(bytes);
+      final image = (await codec.getNextFrame()).image;
+      final aspect = image.width / image.height;
+      image.dispose();
+      codec.dispose();
+      return (bytes: bytes, aspect: aspect);
     } catch (_) {
       return null;
     }

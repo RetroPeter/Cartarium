@@ -174,12 +174,20 @@ class Api {
   Future<T> delete<T>(String path) => request<T>('DELETE', path);
 
   /// Gestreamter Upload roher Daten (große Dateien passen nicht in den Speicher).
-  Future<void> upload(String path, Stream<List<int>> data, int length) async {
+  Future<void> upload(
+    String path,
+    Stream<List<int>> data,
+    int length, {
+    String method = 'PUT',
+    Map<String, Object?>? query,
+  }) async {
     try {
-      await _dio.put<void>(
+      await _dio.request<void>(
         path,
         data: data,
+        queryParameters: query,
         options: Options(
+          method: method,
           headers: {
             Headers.contentTypeHeader: 'application/octet-stream',
             Headers.contentLengthHeader: length,

@@ -310,6 +310,35 @@ pub async fn put_preferences(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Ändert nur die gesendeten Schlüssel (JSON Merge Patch, `null` löscht einen Schlüssel).
+/// So überschreiben sich Geräte nicht gegenseitig, die gleichzeitig verschiedene Einstellungen ändern.
+pub async fn patch_preferences(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(value): Json<serde_json::Value>,
+) -> ApiResult<StatusCode> {
+    let raw = value.to_string();
+    if !value.is_object() || raw.len() > MAX_PREFERENCES_BYTES {
+        return Err(ApiError::bad_request("invalid_preferences"));
+    }
+    let mut tx = state.db.begin().await?;
+    let merged: String = sqlx::query_scalar(
+        "INSERT INTO user_preferences (user_id, data) VALUES (?, json_patch('{}', ?))
+         ON CONFLICT(user_id) DO UPDATE SET data = json_patch(user_preferences.data, ?)
+         RETURNING data",
+    )
+    .bind(user.id)
+    .bind(&raw)
+    .bind(&raw)
+    .fetch_one(&mut *tx)
+    .await?;
+    if merged.len() > MAX_PREFERENCES_BYTES {
+        return Err(ApiError::bad_request("invalid_preferences"));
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Deserialize)]
 pub struct DevicePassword {
     password: String,

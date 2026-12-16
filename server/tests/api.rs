@@ -142,7 +142,8 @@ async fn library_scan_books_and_files() {
     )
     .await;
     assert_eq!(d["isbn"], "9783150069616");
-    assert_eq!(d["description"], "Roman &amp; Ehe");
+    // Die Beschreibung im CDATA ist HTML; gespeichert wird reiner Text
+    assert_eq!(d["description"], "Roman & Ehe");
     assert_eq!(
         d["series"],
         json!([{"name": "Klassiker", "number": 3.0}, {"name": "Fontane-Werke", "number": 12.0}])

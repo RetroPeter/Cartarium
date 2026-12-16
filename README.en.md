@@ -80,7 +80,8 @@ Requirement: DSM 7.2 or later with **Container Manager**.
 4. **Start:** afterwards `http://<NAS-IP>:6060/api/v1/system` shows the version.
 5. **Set up:** open `http://<NAS-IP>:6060` in the browser (or enter this address in
    the Cartarium app), create the first
-   user (administrator) and add a library with the path `/books`.
+   user (administrator) and, under “Add library”, tick the folders inside `/books` you
+   want – each ticked folder (e.g. “Crime”, “Cooking”) becomes its own library.
 
 ### Other systems with Docker
 
@@ -149,8 +150,9 @@ CARTARIUM_WEB=../app/build/web cargo run --release
 
 The server then runs on `http://localhost:6060`, data lives in `server/data`.
 Configurable via environment variables: `CARTARIUM_DATA` (data folder),
-`CARTARIUM_BIND` (address and port, default `0.0.0.0:6060`) and `CARTARIUM_WEB`
-(folder of the web interface, default `web`).
+`CARTARIUM_BIND` (address and port, default `0.0.0.0:6060`), `CARTARIUM_WEB`
+(folder of the web interface, default `web`) and `CARTARIUM_BOOKS` (books folder for the
+folder picker, default `/books`).
 
 Android app (APK): `cd app && flutter build apk --release`.
 

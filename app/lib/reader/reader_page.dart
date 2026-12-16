@@ -8,11 +8,14 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../core/models.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
+import '../offline/offline_store.dart';
+import '../pages/shell.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
-import '../offline/offline_store.dart';
 import 'local_reader.dart';
 import 'reader_frame.dart';
+import 'reader_prefs.dart';
+import 'reader_sheets.dart';
 
 /// Formate, die der Leser (foliate-js mit pdf.js) öffnet
 const readableFormats = {'epub', 'pdf', 'cbz'};
@@ -54,46 +57,40 @@ class ReaderPage extends StatefulWidget {
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
-class _TocItem {
-  _TocItem(Map<String, Object?> j)
-    : label = j['label'] as String? ?? '',
-      href = j['href'] as String?,
-      children = [
-        for (final c in j['subitems'] as List? ?? const [])
-          _TocItem((c as Map).cast()),
-      ];
-
-  final String label;
-  final String? href;
-  final List<_TocItem> children;
-}
-
 class _ReaderPageState extends State<ReaderPage> {
   ReaderChannel? _channel;
   final _started = DateTime.now();
   // Für dispose(): dort ist der Kontext nicht mehr nutzbar
   late final _repo = context.repo;
   late final _store = context.offline;
+  late final _settings = context.app.settings;
   late final Progress? _startProgress =
       _store?.progressOf(widget.book) ?? widget.book.progress;
   late final double _startPercent = _startProgress?.percent ?? 0;
+  late ReaderPrefs _prefs = _settings.readerPrefs;
   // In der App kommt der Leser vom Gerät selbst, damit er auch offline läuft
   LocalReader? _local;
   bool _frameReady = kIsWeb;
   bool _loaded = false;
-  // PDF und Comics haben feste Seiten: keine Schriftgröße
+  // PDF und Comics haben feste Seiten: keine Schrift- und Layout-Einstellungen
   bool _fixed = false;
   bool _chrome = true;
   String? _error;
-  List<_TocItem> _toc = const [];
+  List<TocItem> _toc = const [];
   double _percent = 0;
+  double? _drag;
   String? _locator;
   String? _chapter;
-  late int _fontSize = context.app.settings.readerFontSize;
   Timer? _save;
+  List<Annotation> _annotations = const [];
+  ({String cfi, String text})? _selection;
+  final _search = ReaderSearch();
 
   // Das Inhaltsverzeichnis eines Comics besteht nur aus Bilddateinamen
   bool get _isComic => widget.file.format == 'cbz';
+  // Lesezeichen und Markierungen gehören zum Konto; beim Reinschauen bleibt nichts zurück
+  bool get _notes => !widget.peek;
+
   @override
   void initState() {
     super.initState();
@@ -121,6 +118,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void dispose() {
     unawaited(WakelockPlus.disable().catchError((_) {}));
     _local?.source = null;
+    _search.dispose();
     if (!widget.peek) {
       if (_save?.isActive ?? false) {
         _save!.cancel();
@@ -144,42 +142,20 @@ class _ReaderPageState extends State<ReaderPage> {
     super.dispose();
   }
 
-  Map<String, Object?> _style() {
-    final skin = context.skin;
-    return {
-      'background': _hex(skin.background),
-      'foreground': _hex(skin.body),
-      'link': _hex(skin.accent),
-      'fontSize': _fontSize,
-    };
-  }
+  // ---- Nachrichten vom Leser ----
 
   Future<void> _onMessage(Map<String, Object?> m) async {
     switch (m['type']) {
       case 'ready':
-        try {
-          final local = _local;
-          _channel?.send('open', {
-            'url':
-                local?.bookUrl(widget.book.id, widget.file.position) ??
-                _repo.fileUrl(widget.book.id, widget.file.position),
-            // Der lokale Server holt die Datei selbst; im Browser braucht der Abruf das Token
-            'token': local == null ? await _repo.freshToken() : null,
-            'name': 'book.${widget.file.format}',
-            'locator': widget.peek ? null : _startProgress?.locator,
-            'style': _style(),
-          });
-        } catch (e) {
-          if (mounted) setState(() => _error = errorText(context, e));
-        }
+        await _open();
       case 'loaded':
         setState(() {
           _loaded = true;
           _fixed = m['fixedLayout'] == true;
-          _chrome = false;
+          _chrome = _wide;
           _toc = [
             for (final t in m['toc'] as List? ?? const [])
-              _TocItem((t as Map).cast()),
+              TocItem((t as Map).cast()),
           ];
         });
       case 'relocate':
@@ -193,11 +169,63 @@ class _ReaderPageState extends State<ReaderPage> {
           _save = Timer(const Duration(seconds: 2), _saveNow);
         }
       case 'tap':
-        setState(() => _chrome = !_chrome);
+        if (!_wide) setState(() => _chrome = !_chrome);
+      case 'selection':
+        final cfi = m['cfi'] as String?;
+        setState(
+          () => _selection = cfi == null || !_notes
+              ? null
+              : (cfi: cfi, text: m['text'] as String? ?? ''),
+        );
+      case 'annotation':
+        final a = _annotations.where((a) => a.id == m['id']).firstOrNull;
+        if (a != null) await _editAnnotation(a);
+      case 'search-results':
+        _search.add(m);
+      case 'search-progress':
+        _search.progress((m['progress'] as num).toDouble());
+      case 'search-done':
+        _search.done();
       case 'error':
         setState(() => _error = context.l.readerFailed);
     }
   }
+
+  Future<void> _open() async {
+    try {
+      final local = _local;
+      // Offline gibt es keine Markierungen: dann liest man ohne
+      if (_notes)
+        _annotations = await _repo
+            .annotations(widget.book.id)
+            .catchError((_) => <Annotation>[]);
+      // Der lokale Server holt die Datei selbst; im Browser braucht der Abruf das Token
+      final token = local == null ? await _repo.freshToken() : null;
+      if (!mounted) return;
+      _channel?.send('open', {
+        'url':
+            local?.bookUrl(widget.book.id, widget.file.position) ??
+            _repo.fileUrl(widget.book.id, widget.file.position),
+        'token': token,
+        'name': 'book.${widget.file.format}',
+        'locator': widget.peek ? null : _startProgress?.locator,
+        'style': _prefs.toStyle(context.skin),
+        'annotations': _highlights,
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(context, e));
+    }
+  }
+
+  List<Map<String, Object?>> get _highlights => [
+    for (final a in _annotations)
+      if (a.kind != AnnotationKind.bookmark)
+        {
+          'id': a.id,
+          'cfi': a.locator,
+          'color': a.color ?? highlightColors.first,
+        },
+  ];
 
   void _saveNow() => unawaited(
     storeProgress(
@@ -209,45 +237,158 @@ class _ReaderPageState extends State<ReaderPage> {
     ).catchError((_) {}),
   );
 
-  void _changeFont(int delta) {
-    setState(() => _fontSize = (_fontSize + delta).clamp(70, 200));
-    unawaited(context.app.settings.setReaderFontSize(_fontSize));
-    _channel?.send('style', _style());
+  // ---- Einstellungen ----
+
+  void _setPrefs(ReaderPrefs prefs) {
+    setState(() => _prefs = prefs);
+    unawaited(_settings.setReaderPrefs(prefs));
+    _channel?.send('style', prefs.toStyle(context.skin));
   }
 
-  void _showToc() => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    builder: (sheet) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.6,
-      builder: (_, scroll) => ListView(
-        controller: scroll,
-        children: [
-          for (final (item, depth) in _flatten(_toc, 0))
-            ListTile(
-              contentPadding: EdgeInsets.only(
-                left: 16.0 + depth * 18,
-                right: 16,
-              ),
-              title: Text(item.label),
-              selected: item.label == _chapter,
-              onTap: item.href == null
-                  ? null
-                  : () {
-                      Navigator.pop(sheet);
-                      _channel?.send('goTo', {'target': item.href});
-                    },
-            ),
-        ],
-      ),
-    ),
-  );
+  // ---- Lesezeichen, Markierungen, Notizen ----
+
+  Annotation? get _bookmarkHere => _annotations
+      .where((a) => a.kind == AnnotationKind.bookmark && a.locator == _locator)
+      .firstOrNull;
+
+  Future<void> _toggleBookmark() async {
+    final here = _bookmarkHere;
+    final locator = _locator;
+    if (locator == null) return;
+    await run(context, () async {
+      if (here != null) {
+        await _repo.deleteAnnotation(here.id);
+        _annotations = [..._annotations]..remove(here);
+      } else {
+        final label = [?_chapter, '${_percent.round()} %'].join(' · ');
+        _annotations = [
+          ..._annotations,
+          await _repo.addAnnotation(
+            widget.book.id,
+            AnnotationKind.bookmark,
+            locator,
+            text: label,
+          ),
+        ];
+      }
+    });
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _highlight({bool withNote = false}) async {
+    final sel = _selection;
+    if (sel == null) return;
+    final note = withNote ? await promptNote(context, '') : null;
+    if (withNote && note == null) return;
+    if (!mounted) return;
+    await run(context, () async {
+      final a = await _repo.addAnnotation(
+        widget.book.id,
+        note == null ? AnnotationKind.highlight : AnnotationKind.note,
+        sel.cfi,
+        text: sel.text,
+        note: note,
+        color: highlightColors.first,
+      );
+      _annotations = [..._annotations, a];
+    });
+    _channel?.send('deselect');
+    _syncHighlights();
+  }
+
+  void _syncHighlights() {
+    if (!mounted) return;
+    setState(() => _selection = null);
+    _channel?.send('annotations', {'list': _highlights});
+  }
+
+  Future<void> _editAnnotation(Annotation a) async {
+    final result = await editAnnotationSheet(context, a);
+    if (!mounted || result == null) return;
+    await run(context, () async {
+      switch (result) {
+        case AnnotationDeleted():
+          await _repo.deleteAnnotation(a.id);
+          _annotations = [..._annotations]..remove(a);
+        case AnnotationChanged(:final note, :final color):
+          final updated = await _repo.updateAnnotation(
+            a.id,
+            note: note,
+            color: color,
+          );
+          _annotations = [
+            for (final x in _annotations) x.id == a.id ? updated : x,
+          ];
+      }
+    });
+    _syncHighlights();
+  }
+
+  // ---- Aufbau ----
+
+  bool get _wide => MediaQuery.sizeOf(context).width >= Shell.wideBreakpoint;
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l;
     final skin = context.skin;
+    final background = _prefs.background(skin);
+    final frame = _frameReady
+        ? readerFrame(
+            url: _local?.pageUrl ?? _repo.readerUrl,
+            onCreated: (c) => _channel = c,
+            onMessage: _onMessage,
+          )
+        : const SizedBox.shrink();
+    final page = Stack(
+      children: [
+        Positioned.fill(child: frame),
+        if (_error != null)
+          Positioned.fill(
+            child: ColoredBox(
+              color: background,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    _error!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: skin.body),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else if (!_loaded)
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ),
+        // Am großen Bildschirm sichtbare Pfeile zum Blättern
+        if (_wide && _loaded) ...[
+          _EdgeArrow(left: true, onTap: () => _channel?.send('prev')),
+          _EdgeArrow(left: false, onTap: () => _channel?.send('next')),
+        ],
+        if (_selection != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: _wide || _chrome ? 12 : 24,
+            child: Center(
+              child: _SelectionBar(
+                onHighlight: _highlight,
+                onNote: () => _highlight(withNote: true),
+                onClose: () {
+                  _channel?.send('deselect');
+                  setState(() => _selection = null);
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+    final showChrome = _chrome || _error != null || _wide;
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
@@ -258,108 +399,177 @@ class _ReaderPageState extends State<ReaderPage> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          backgroundColor: skin.background,
-          body: Stack(
+          backgroundColor: background,
+          body: _wide
+              // Großer Bildschirm: Leisten fest über und unter der Seite
+              ? Column(
+                  children: [
+                    _topBar(),
+                    Expanded(child: page),
+                    if (_loaded) _bottomBar(),
+                  ],
+                )
+              // Handy: Seite ganz, Leisten auf Tippen in die Mitte
+              : Stack(
+                  children: [
+                    Positioned.fill(child: SafeArea(child: page)),
+                    if (showChrome) ...[
+                      Positioned(top: 0, left: 0, right: 0, child: _topBar()),
+                      if (_loaded)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: _bottomBar(),
+                        ),
+                    ],
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _topBar() {
+    final l = context.l;
+    final skin = context.skin;
+    final bookmark = _bookmarkHere;
+    return Material(
+      color: skin.panel,
+      elevation: _wide ? 0 : 2,
+      child: SafeArea(
+        bottom: false,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: skin.line)),
+          ),
+          child: Row(
             children: [
-              Positioned.fill(
-                child: SafeArea(
-                  child: _frameReady
-                      ? readerFrame(
-                          url: _local?.pageUrl ?? _repo.readerUrl,
-                          onCreated: (c) => _channel = c,
-                          onMessage: _onMessage,
-                        )
-                      : const SizedBox.shrink(),
+              const BackButton(),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.book.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    Text(
+                      widget.peek ? l.peekHint : (_chapter ?? ''),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: skin.muted, fontSize: 12),
+                    ),
+                  ],
                 ),
               ),
-              if (_error != null)
-                Positioned.fill(
-                  child: ColoredBox(
-                    color: skin.background,
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          _error!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: skin.body),
-                        ),
-                      ),
+              if (_loaded) ...[
+                if (_toc.isNotEmpty && !_isComic)
+                  IconButton(
+                    tooltip: l.contents,
+                    icon: const Icon(Icons.toc),
+                    onPressed: () => showTocSheet(
+                      context,
+                      _toc,
+                      _chapter,
+                      (href) => _channel?.send('goTo', {'target': href}),
                     ),
                   ),
-                )
-              else if (!_loaded)
-                const Positioned.fill(
-                  child: IgnorePointer(
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                ),
-              if (_chrome || _error != null)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: Material(
-                    color: skin.panel,
-                    elevation: 2,
-                    child: SafeArea(
-                      bottom: false,
-                      child: Row(
-                        children: [
-                          const BackButton(),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  widget.book.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                                Text(
-                                  widget.peek
-                                      ? l.peekHint
-                                      : [
-                                          ?_chapter,
-                                          '${_percent.round()} %',
-                                        ].join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: skin.muted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_toc.isNotEmpty && !_isComic)
-                            IconButton(
-                              tooltip: l.contents,
-                              icon: const Icon(Icons.toc),
-                              onPressed: _showToc,
-                            ),
-                          if (!_fixed) ...[
-                            IconButton(
-                              tooltip: l.textSmaller,
-                              icon: const Icon(Icons.text_decrease),
-                              onPressed: _loaded
-                                  ? () => _changeFont(-10)
-                                  : null,
-                            ),
-                            IconButton(
-                              tooltip: l.textLarger,
-                              icon: const Icon(Icons.text_increase),
-                              onPressed: _loaded ? () => _changeFont(10) : null,
-                            ),
-                          ],
-                        ],
-                      ),
+                if (!_fixed)
+                  IconButton(
+                    tooltip: l.searchInBook,
+                    icon: const Icon(Icons.search),
+                    onPressed: () => showSearchSheet(
+                      context,
+                      _search,
+                      onSearch: (q) {
+                        _search.start(q);
+                        _channel?.send('search', {'query': q});
+                      },
+                      onOpen: (cfi) => _channel?.send('goTo', {'target': cfi}),
                     ),
                   ),
+                if (_notes) ...[
+                  IconButton(
+                    tooltip: bookmark == null
+                        ? l.addBookmark
+                        : l.removeBookmark,
+                    icon: Icon(
+                      bookmark == null ? Icons.bookmark_border : Icons.bookmark,
+                      color: bookmark == null ? null : skin.accent,
+                    ),
+                    onPressed: _toggleBookmark,
+                  ),
+                  IconButton(
+                    tooltip: l.notesAndBookmarks,
+                    icon: const Icon(Icons.sticky_note_2_outlined),
+                    onPressed: () => showNotesSheet(
+                      context,
+                      _annotations,
+                      onOpen: (a) =>
+                          _channel?.send('goTo', {'target': a.locator}),
+                      onEdit: _editAnnotation,
+                    ),
+                  ),
+                ],
+                IconButton(
+                  tooltip: l.readerSettings,
+                  icon: const Icon(Icons.text_fields),
+                  onPressed: () => showReaderSettings(
+                    context,
+                    prefs: _prefs,
+                    fixedLayout: _fixed,
+                    onChanged: _setPrefs,
+                  ),
                 ),
+              ],
+              const SizedBox(width: 4),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bottomBar() {
+    final skin = context.skin;
+    final value = (_drag ?? _percent / 100).clamp(0.0, 1.0);
+    return Material(
+      color: skin.panel,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: skin.line)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Slider(
+                  value: value,
+                  onChanged: (v) => setState(() => _drag = v),
+                  onChangeEnd: (v) {
+                    _channel?.send('goToFraction', {'fraction': v});
+                    setState(() => _drag = null);
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 48,
+                child: Text(
+                  '${(value * 100).round()} %',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    color: skin.muted,
+                    fontSize: 12,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -368,12 +578,75 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 }
 
-Iterable<(_TocItem, int)> _flatten(List<_TocItem> items, int depth) sync* {
-  for (final i in items) {
-    yield (i, depth);
-    yield* _flatten(i.children, depth + 1);
+class _EdgeArrow extends StatelessWidget {
+  const _EdgeArrow({required this.left, required this.onTap});
+
+  final bool left;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    return Positioned(
+      top: 0,
+      bottom: 0,
+      left: left ? 4 : null,
+      right: left ? null : 4,
+      child: Center(
+        child: IconButton(
+          tooltip: left ? l.previousPage : l.nextPage,
+          iconSize: 32,
+          color: context.skin.muted,
+          icon: Icon(left ? Icons.chevron_left : Icons.chevron_right),
+          onPressed: onTap,
+        ),
+      ),
+    );
   }
 }
 
-String _hex(Color c) =>
-    '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({
+    required this.onHighlight,
+    required this.onNote,
+    required this.onClose,
+  });
+
+  final VoidCallback onHighlight;
+  final VoidCallback onNote;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final skin = context.skin;
+    return Material(
+      color: skin.panel,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(999),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextButton.icon(
+              icon: const Icon(Icons.border_color_outlined, size: 18),
+              label: Text(l.highlight),
+              onPressed: onHighlight,
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.edit_note, size: 20),
+              label: Text(l.addNote),
+              onPressed: onNote,
+            ),
+            IconButton(
+              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: onClose,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

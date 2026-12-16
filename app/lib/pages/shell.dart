@@ -1,17 +1,29 @@
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
+import '../core/repository.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'admin_page.dart';
+import 'catalog_page.dart';
 import 'home_page.dart';
 import 'library_page.dart';
 import 'profile_page.dart';
 import 'shelves_page.dart';
 
-enum Area { home, library, audiobooks, shelves, search, admin, profile }
+enum Area {
+  home,
+  library,
+  series,
+  authors,
+  audiobooks,
+  shelves,
+  search,
+  admin,
+  profile,
+}
 
 /// Rahmen der angemeldeten App: unten eine Leiste auf dem Handy, links die Seitenleiste
 /// auf breiten Bildschirmen (wie in den Entwürfen der Weboberfläche). Jeder Bereich hat
@@ -36,6 +48,53 @@ class ShellState extends State<Shell> {
   };
   final _visited = <Area>{Area.home};
 
+  /// In der Seitenleiste gewählte Bibliothek; `null` = alle
+  int? _libraryId;
+  List<Library> _libraries = const [];
+  bool _librariesOpen = false;
+
+  /// Ohne Hörbücher in den sichtbaren Bibliotheken gibt es den Bereich nicht
+  bool _hasAudiobooks = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOverview();
+  }
+
+  Future<void> _loadOverview() async {
+    final repo = context.repo;
+    try {
+      final (libraries, audio) = await (
+        repo.libraries(),
+        repo.books(const BookQuery(kind: BookKind.audiobook), limit: 1),
+      ).wait;
+      if (!mounted) return;
+      setState(() {
+        _libraries = libraries;
+        _hasAudiobooks = audio.items.isNotEmpty;
+      });
+    } catch (_) {
+      // Ohne Netz bleibt die Seitenleiste schlicht
+    }
+  }
+
+  bool _shown(Area tab) => switch (tab) {
+    Area.audiobooks =>
+      _hasAudiobooks &&
+          !context.app.settings.hiddenKinds.contains(BookKind.audiobook),
+    _ => true,
+  };
+
+  void selectLibrary(int? id) {
+    setState(() {
+      _libraryId = id;
+      // Neuer Inhalt: Verlauf des Bereichs beginnt von vorn
+      _navigators[Area.library] = GlobalKey<NavigatorState>();
+    });
+    select(Area.library);
+  }
+
   void select(Area tab) {
     if (tab == _tab) {
       // Erneutes Antippen führt zurück zur Übersicht des Bereichs
@@ -50,7 +109,12 @@ class ShellState extends State<Shell> {
 
   Widget _root(Area tab) => switch (tab) {
     Area.home => const HomePage(),
-    Area.library => const LibraryPage(key: ValueKey('library')),
+    Area.library => LibraryPage(
+      key: ValueKey('library$_libraryId'),
+      query: BookQuery(libraryId: _libraryId),
+    ),
+    Area.series => const CatalogPage(catalog: Catalog.series),
+    Area.authors => const CatalogPage(catalog: Catalog.authors),
     Area.audiobooks => const LibraryPage(
       key: ValueKey('audiobooks'),
       kind: BookKind.audiobook,
@@ -67,6 +131,13 @@ class ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= Shell.wideBreakpoint;
+    // Ausgeblendete Inhalte geändert: Listen neu aufbauen (Profil und Verwaltung bleiben)
+    final hidden =
+        (context.app.settings.hiddenKinds.map((k) => k.name).toList()..sort())
+            .join(',');
+    if (!_shown(_tab)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => select(Area.home));
+    }
     // Eigene Semantik-Grenze: Sonst blendet der innere Navigator die Seitenleiste für
     // Screenreader (und Tests) aus.
     final content = Semantics(
@@ -78,13 +149,20 @@ class ShellState extends State<Shell> {
           for (final tab in Area.values)
             // Bereiche werden erst beim ersten Öffnen aufgebaut
             _visited.contains(tab)
-                ? NavigatorPopHandler(
-                    onPopWithResult: (_) =>
-                        _navigators[tab]!.currentState?.maybePop(),
-                    child: Navigator(
-                      key: _navigators[tab],
-                      onGenerateRoute: (_) =>
-                          MaterialPageRoute(builder: (_) => _root(tab)),
+                ? KeyedSubtree(
+                    key: ValueKey(
+                      tab == Area.profile || tab == Area.admin
+                          ? '$tab'
+                          : '$tab|$hidden|${_navigators[tab].hashCode}',
+                    ),
+                    child: NavigatorPopHandler(
+                      onPopWithResult: (_) =>
+                          _navigators[tab]!.currentState?.maybePop(),
+                      child: Navigator(
+                        key: _navigators[tab],
+                        onGenerateRoute: (_) =>
+                            MaterialPageRoute(builder: (_) => _root(tab)),
+                      ),
                     ),
                   )
                 : const SizedBox.shrink(),
@@ -95,7 +173,17 @@ class ShellState extends State<Shell> {
       return Scaffold(
         body: Row(
           children: [
-            _Sidebar(current: _tab, onSelect: select),
+            _Sidebar(
+              current: _tab,
+              onSelect: select,
+              shown: _shown,
+              libraries: _libraries,
+              libraryId: _libraryId,
+              librariesOpen: _librariesOpen,
+              onLibrary: selectLibrary,
+              onToggleLibraries: () =>
+                  setState(() => _librariesOpen = !_librariesOpen),
+            ),
             Expanded(child: content),
           ],
         ),
@@ -108,7 +196,7 @@ class ShellState extends State<Shell> {
       Area.audiobooks,
       Area.shelves,
       Area.search,
-    ];
+    ].where(_shown).toList();
     final index = mobileTabs.indexOf(_tab);
     return Scaffold(
       body: content,
@@ -118,30 +206,33 @@ class ShellState extends State<Shell> {
               selectedIndex: index,
               onDestinationSelected: (i) => select(mobileTabs[i]),
               destinations: [
-                NavigationDestination(
-                  icon: const Icon(Icons.home_outlined),
-                  selectedIcon: const Icon(Icons.home),
-                  label: l.navHome,
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.auto_stories_outlined),
-                  selectedIcon: const Icon(Icons.auto_stories),
-                  label: l.navLibrary,
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.headphones_outlined),
-                  selectedIcon: const Icon(Icons.headphones),
-                  label: l.navAudiobooks,
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.collections_bookmark_outlined),
-                  selectedIcon: const Icon(Icons.collections_bookmark),
-                  label: l.navShelves,
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.search),
-                  label: l.navSearch,
-                ),
+                for (final tab in mobileTabs)
+                  switch (tab) {
+                    Area.home => NavigationDestination(
+                      icon: const Icon(Icons.home_outlined),
+                      selectedIcon: const Icon(Icons.home),
+                      label: l.navHome,
+                    ),
+                    Area.library => NavigationDestination(
+                      icon: const Icon(Icons.auto_stories_outlined),
+                      selectedIcon: const Icon(Icons.auto_stories),
+                      label: l.navLibrary,
+                    ),
+                    Area.audiobooks => NavigationDestination(
+                      icon: const Icon(Icons.headphones_outlined),
+                      selectedIcon: const Icon(Icons.headphones),
+                      label: l.navAudiobooks,
+                    ),
+                    Area.shelves => NavigationDestination(
+                      icon: const Icon(Icons.collections_bookmark_outlined),
+                      selectedIcon: const Icon(Icons.collections_bookmark),
+                      label: l.navShelves,
+                    ),
+                    _ => NavigationDestination(
+                      icon: const Icon(Icons.search),
+                      label: l.navSearch,
+                    ),
+                  },
               ],
             ),
     );
@@ -174,18 +265,38 @@ class AccountButton extends StatelessWidget {
 }
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.current, required this.onSelect});
+  const _Sidebar({
+    required this.current,
+    required this.onSelect,
+    required this.shown,
+    required this.libraries,
+    required this.libraryId,
+    required this.librariesOpen,
+    required this.onLibrary,
+    required this.onToggleLibraries,
+  });
 
   final Area current;
   final ValueChanged<Area> onSelect;
+  final bool Function(Area) shown;
+  final List<Library> libraries;
+  final int? libraryId;
+  final bool librariesOpen;
+  final ValueChanged<int?> onLibrary;
+  final VoidCallback onToggleLibraries;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l;
     final skin = context.skin;
     final user = context.app.session.user!;
-    Widget item(Area tab, IconData icon, String label) {
-      final active = tab == current;
+    Widget entry({
+      required bool active,
+      required VoidCallback onTap,
+      required Widget leading,
+      required String label,
+      Widget? trailing,
+    }) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Material(
@@ -193,7 +304,7 @@ class _Sidebar extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           child: InkWell(
             borderRadius: BorderRadius.circular(10),
-            onTap: () => onSelect(tab),
+            onTap: onTap,
             child: Semantics(
               selected: active,
               button: true,
@@ -202,20 +313,22 @@ class _Sidebar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
                   children: [
-                    Icon(
-                      icon,
-                      size: 20,
-                      color: active ? skin.accent : skin.muted,
-                    ),
+                    leading,
                     const SizedBox(width: 12),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                        color: active ? skin.text : skin.body,
+                    Expanded(
+                      child: Text(
+                        label,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: active ? skin.text : skin.body,
+                        ),
                       ),
                     ),
+                    ?trailing,
                   ],
                 ),
               ),
@@ -225,6 +338,21 @@ class _Sidebar extends StatelessWidget {
       );
     }
 
+    Widget item(Area tab, IconData icon, String label, {Widget? trailing}) {
+      final active =
+          tab == current &&
+          (tab != Area.library || libraryId == null || !librariesOpen);
+      return entry(
+        active: active,
+        onTap: () => tab == Area.library ? onLibrary(null) : onSelect(tab),
+        leading: Icon(icon, size: 20, color: active ? skin.accent : skin.muted),
+        label: label,
+        trailing: trailing,
+      );
+    }
+
+    // Ab zwei Bibliotheken lässt sich „Bibliothek“ aufklappen
+    final expandable = libraries.length > 1;
     return Semantics(
       label: l.mainNavigation,
       container: true,
@@ -243,8 +371,47 @@ class _Sidebar extends StatelessWidget {
               child: Align(alignment: Alignment.centerLeft, child: LogoQuer()),
             ),
             item(Area.home, Icons.home_outlined, l.navHome),
-            item(Area.library, Icons.auto_stories_outlined, l.navLibrary),
-            item(Area.audiobooks, Icons.headphones_outlined, l.navAudiobooks),
+            item(
+              Area.library,
+              Icons.auto_stories_outlined,
+              l.navLibrary,
+              trailing: expandable
+                  ? IconButton(
+                      tooltip: librariesOpen
+                          ? l.collapseLibraries
+                          : l.expandLibraries,
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 20,
+                      onPressed: onToggleLibraries,
+                      icon: AnimatedRotation(
+                        turns: librariesOpen ? 0.25 : 0,
+                        duration: const Duration(milliseconds: 150),
+                        child: Icon(Icons.chevron_right, color: skin.muted),
+                      ),
+                    )
+                  : null,
+            ),
+            if (expandable && librariesOpen)
+              for (final lib in libraries)
+                Padding(
+                  padding: const EdgeInsets.only(left: 20),
+                  child: entry(
+                    active: current == Area.library && libraryId == lib.id,
+                    onTap: () => onLibrary(lib.id),
+                    leading: Icon(
+                      Icons.folder_outlined,
+                      size: 18,
+                      color: current == Area.library && libraryId == lib.id
+                          ? skin.accent
+                          : skin.muted,
+                    ),
+                    label: lib.name,
+                  ),
+                ),
+            item(Area.series, Icons.layers_outlined, l.navSeries),
+            item(Area.authors, Icons.people_outline, l.navAuthors),
+            if (shown(Area.audiobooks))
+              item(Area.audiobooks, Icons.headphones_outlined, l.navAudiobooks),
             item(
               Area.shelves,
               Icons.collections_bookmark_outlined,

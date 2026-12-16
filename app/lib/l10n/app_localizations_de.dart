@@ -460,15 +460,6 @@ class LDe extends L {
   String get addLibrary => 'Bibliothek hinzufügen';
 
   @override
-  String get libraryName => 'Name';
-
-  @override
-  String get libraryPaths => 'Ordner im Server';
-
-  @override
-  String get libraryPathsHint => 'Ein Ordner pro Zeile, z. B. /books';
-
-  @override
   String get folder => 'Ordner';
 
   @override
@@ -685,12 +676,6 @@ class LDe extends L {
   String get contents => 'Inhalt';
 
   @override
-  String get textSmaller => 'Schrift kleiner';
-
-  @override
-  String get textLarger => 'Schrift größer';
-
-  @override
   String get readerNoFile => 'Für dieses Buch gibt es keine lesbare Datei.';
 
   @override
@@ -716,7 +701,7 @@ class LDe extends L {
   }
 
   @override
-  String get sleepEndOfTrack => 'Ende des Teils';
+  String get sleepEndOfTrack => 'Ende des Kapitels';
 
   @override
   String get sleepOff => 'Timer aus';
@@ -789,4 +774,352 @@ class LDe extends L {
   @override
   String get settingOfflineDays =>
       'Offline-Bücher löschen nach … Tagen ohne Serverkontakt (0 = nie)';
+
+  @override
+  String get syncAppearance => 'Darstellung auf allen Geräten synchronisieren';
+
+  @override
+  String get syncLanguage => 'Sprache auf allen Geräten synchronisieren';
+
+  @override
+  String get markHeard => 'Als gehört markieren';
+
+  @override
+  String get markUnheard => 'Als ungehört markieren';
+
+  @override
+  String get addListenSession => 'Hörsitzung nachtragen';
+
+  @override
+  String get sortAuthor => 'Autor';
+
+  @override
+  String get sortPublished => 'Erscheinungsdatum';
+
+  @override
+  String get sortRecent => 'Zuletzt gelesen';
+
+  @override
+  String get sortProgress => 'Lesefortschritt';
+
+  @override
+  String get sortRating => 'Bewertung';
+
+  @override
+  String get sortLength => 'Länge';
+
+  @override
+  String get reverseOrder => 'Reihenfolge umkehren';
+
+  @override
+  String get navSeries => 'Reihen';
+
+  @override
+  String get navAuthors => 'Autoren';
+
+  @override
+  String get searchCatalogHint => 'Namen suchen …';
+
+  @override
+  String get contentSection => 'Inhalte';
+
+  @override
+  String get showComics => 'Comics anzeigen';
+
+  @override
+  String get showAudiobooks => 'Hörbücher anzeigen';
+
+  @override
+  String get expandLibraries => 'Bibliotheken zeigen';
+
+  @override
+  String get collapseLibraries => 'Bibliotheken ausblenden';
+
+  @override
+  String get searchInBook => 'Im Buch suchen';
+
+  @override
+  String searchHits(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Treffer',
+      one: '1 Treffer',
+      zero: 'Keine Treffer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get addBookmark => 'Lesezeichen setzen';
+
+  @override
+  String get removeBookmark => 'Lesezeichen entfernen';
+
+  @override
+  String get notesAndBookmarks => 'Lesezeichen und Notizen';
+
+  @override
+  String get readerSettings => 'Darstellung';
+
+  @override
+  String get previousPage => 'Vorige Seite';
+
+  @override
+  String get nextPage => 'Nächste Seite';
+
+  @override
+  String get highlight => 'Markieren';
+
+  @override
+  String get addNote => 'Notiz';
+
+  @override
+  String get noNotesYet =>
+      'Noch keine Lesezeichen oder Markierungen. Text markieren, um eine Stelle hervorzuheben.';
+
+  @override
+  String get bookmarks => 'Lesezeichen';
+
+  @override
+  String get highlightsAndNotes => 'Markierungen und Notizen';
+
+  @override
+  String get note => 'Notiz';
+
+  @override
+  String get pageTurn => 'Umblättern';
+
+  @override
+  String get pageTurnBoth => 'Tippen und Wischen';
+
+  @override
+  String get pageTurnTap => 'Nur Tippen';
+
+  @override
+  String get pageTurnSwipe => 'Nur Wischen';
+
+  @override
+  String get readerTheme => 'Farben';
+
+  @override
+  String get themeApp => 'Wie App';
+
+  @override
+  String get themeSepia => 'Sepia';
+
+  @override
+  String get themeGray => 'Grau';
+
+  @override
+  String get themeBlack => 'Schwarz';
+
+  @override
+  String get layout => 'Anordnung';
+
+  @override
+  String get layoutPages => 'Seiten';
+
+  @override
+  String get layoutScroll => 'Fließtext';
+
+  @override
+  String get fontSizeLabel => 'Schriftgröße';
+
+  @override
+  String get fontLabel => 'Schrift';
+
+  @override
+  String get fontBook => 'Wie im Buch';
+
+  @override
+  String get fontSerif => 'Serifen';
+
+  @override
+  String get fontSans => 'Ohne Serifen';
+
+  @override
+  String get lineHeightLabel => 'Zeilenabstand';
+
+  @override
+  String get pageWidth => 'Textbreite';
+
+  @override
+  String get widthNarrow => 'Schmal';
+
+  @override
+  String get widthMedium => 'Mittel';
+
+  @override
+  String get widthWide => 'Breit';
+
+  @override
+  String get twoColumns => 'Zwei Spalten';
+
+  @override
+  String get twoColumnsHint =>
+      'Auf breiten Bildschirmen wie ein aufgeschlagenes Buch';
+
+  @override
+  String get justify => 'Blocksatz';
+
+  @override
+  String get hyphenate => 'Silbentrennung';
+
+  @override
+  String get chapters => 'Kapitel';
+
+  @override
+  String get bookmarkAdded => 'Lesezeichen gesetzt';
+
+  @override
+  String get noBookmarksYet => 'Noch keine Lesezeichen.';
+
+  @override
+  String get pickFoldersHint =>
+      'Ordner anhaken, die eine eigene Bibliothek werden sollen. Mit dem Pfeil geht es in Unterordner.';
+
+  @override
+  String get folderUp => 'Eine Ebene höher';
+
+  @override
+  String get openFolder => 'Ordner öffnen';
+
+  @override
+  String get noSubfolders => 'Keine Unterordner';
+
+  @override
+  String newLibraries(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count neue Bibliotheken – Namen:',
+      one: '1 neue Bibliothek – Name:',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get enterPath => 'Pfad eingeben';
+
+  @override
+  String get path => 'Pfad';
+
+  @override
+  String get err_books_root_missing =>
+      'Der Bücherordner des Servers wurde nicht gefunden. Pfad bitte von Hand eingeben.';
+
+  @override
+  String get err_path_outside_books =>
+      'Dieser Ordner liegt außerhalb des Bücherordners.';
+
+  @override
+  String get inbox => 'Eingang';
+
+  @override
+  String get inboxHint =>
+      'Neue Dateien hochladen, Metadaten suchen und übernehmen';
+
+  @override
+  String get uploadToInbox => 'Dateien hochladen';
+
+  @override
+  String get inboxEmpty => 'Der Eingang ist leer.';
+
+  @override
+  String get importInto => 'In welche Bibliothek?';
+
+  @override
+  String get importToLibrary => 'Übernehmen';
+
+  @override
+  String imported(String library) {
+    return 'In „$library“ übernommen';
+  }
+
+  @override
+  String importAs(String title) {
+    return 'Wird übernommen als: $title';
+  }
+
+  @override
+  String deleteInboxItem(String path) {
+    return '„$path“ endgültig aus dem Eingang löschen?';
+  }
+
+  @override
+  String uploaded(String name) {
+    return '„$name“ hochgeladen';
+  }
+
+  @override
+  String get err_inbox_not_configured =>
+      'Es ist kein Eingangsordner eingestellt (Server-Einstellungen).';
+
+  @override
+  String get err_inbox_item_not_found =>
+      'Dieser Eintrag ist nicht mehr im Eingang.';
+
+  @override
+  String get err_import_failed => 'Die Datei konnte nicht verschoben werden.';
+
+  @override
+  String get err_upload_failed => 'Das Hochladen ist fehlgeschlagen.';
+
+  @override
+  String get err_library_not_found => 'Die Bibliothek gibt es nicht mehr.';
+
+  @override
+  String get settingsGeneral => 'Allgemein';
+
+  @override
+  String get settingsGeneralHint =>
+      'Adresse des Servers und Regeln für offline gespeicherte Bücher.';
+
+  @override
+  String get settingsInboxNaming => 'Eingang und Benennung';
+
+  @override
+  String get settingsInboxHint =>
+      'Wohin neue Dateien kommen und wie sie abgelegt werden.';
+
+  @override
+  String get settingsEmail => 'E-Mail';
+
+  @override
+  String get settingsEmailHint =>
+      'Damit verschickt Cartarium Bücher an E-Reader.';
+
+  @override
+  String get settingsLogin => 'Anmeldedienst';
+
+  @override
+  String get settingsLoginHint =>
+      'Anmelden über OIDC, z. B. Authentik oder Authelia.';
+
+  @override
+  String get statusConfigured => 'eingerichtet';
+
+  @override
+  String get statusOff => 'aus';
+
+  @override
+  String get statusOpen => 'offen';
+
+  @override
+  String get unsavedTitle => 'Änderungen speichern?';
+
+  @override
+  String unsavedText(String section) {
+    return 'Die Änderungen unter „$section“ sind noch nicht gespeichert.';
+  }
+
+  @override
+  String get discard => 'Verwerfen';
+
+  @override
+  String get saveAndContinue => 'Speichern und weiter';
+
+  @override
+  String get unsavedChanges => 'Ungespeicherte Änderungen';
 }

@@ -14,12 +14,14 @@ pub fn read(files: &[PathBuf]) -> ReadResult {
             Err(e) => {
                 tracing::warn!("Hörbuch-Datei {} nicht lesbar: {e}", path.display());
                 meta.file_durations.push(None);
+                meta.file_chapters.push(Vec::new());
                 continue;
             }
         };
         let ms = tagged.properties().duration().as_millis() as i64;
         total += ms;
         meta.file_durations.push(Some(ms));
+        meta.file_chapters.push(super::chapters::read(path));
         if i == 0
             && let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag())
         {

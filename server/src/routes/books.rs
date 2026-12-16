@@ -61,6 +61,9 @@ pub struct ListQuery {
     pub q: Option<String>,
     #[serde(default)]
     pub sort: Sort,
+    /// Umgekehrte Reihenfolge der jeweiligen Sortierung
+    #[serde(default)]
+    pub reverse: bool,
     pub limit: Option<i64>,
     pub cursor: Option<String>,
     /// Für OPDS: Hörbücher (mehrere Dateien) passen nicht in einen Katalog für eReader
@@ -73,11 +76,54 @@ pub struct ListQuery {
 pub enum Sort {
     #[default]
     Title,
-    Added,
+    /// Erster Autor
+    Author,
     /// Nach Reihe und Band
     Series,
+    Added,
+    /// Erscheinungsdatum, neueste zuerst
+    Published,
     /// Zuletzt gelesen zuerst (für „Weiterlesen“)
     Recent,
+    /// Lesefortschritt, am weitesten zuerst
+    Progress,
+    /// Eigene Bewertung, beste zuerst
+    Rating,
+    /// Seiten bzw. Dauer, kürzeste zuerst
+    Length,
+}
+
+impl Sort {
+    /// Sortierschlüssel und ob er von Haus aus absteigend läuft.
+    /// Bücher ohne Wert (kein Autor, nie gelesen …) stehen immer am Ende.
+    fn key(self) -> (&'static str, bool) {
+        match self {
+            Sort::Title => ("b.sort_title", false),
+            Sort::Author => (
+                "(SELECT a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+                  WHERE ba.book_id = b.id AND ba.role = 'author' ORDER BY ba.position LIMIT 1) COLLATE NOCASE",
+                false,
+            ),
+            Sort::Series => ("s.name COLLATE NOCASE", false),
+            Sort::Added => ("b.added_at", true),
+            Sort::Published => ("b.published", true),
+            Sort::Recent => ("p.updated_at", true),
+            Sort::Progress => ("p.percent", true),
+            Sort::Rating => ("r.rating", true),
+            Sort::Length => ("COALESCE(b.page_count, b.duration_ms)", false),
+        }
+    }
+}
+
+/// Arten, die der Benutzer im Profil ausgeblendet hat (`hidden_kinds` in seinen
+/// Einstellungen, z. B. `["comic"]`), tauchen in Listen nicht auf. Direkt geöffnet
+/// werden können sie weiter.
+pub fn push_shown_kinds(qb: &mut QueryBuilder<'_, Sqlite>, user: &CurrentUser) {
+    qb.push(
+        " AND b.kind NOT IN (SELECT k.value FROM user_preferences up, json_each(up.data, '$.hidden_kinds') k WHERE up.user_id = ",
+    )
+    .push_bind(user.id)
+    .push(")");
 }
 
 /// Nur vorhandene Bücher aus Bibliotheken, die der Benutzer sehen darf.
@@ -138,8 +184,11 @@ pub async fn find(
         None => qb.push("LEFT JOIN book_series ps ON ps.book_id = b.id AND ps.position = 0"),
     };
     qb.push(" LEFT JOIN series s ON s.id = ps.series_id LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = ");
+    qb.push_bind(user.id);
+    qb.push(" LEFT JOIN ratings r ON r.book_id = b.id AND r.user_id = ");
     qb.push_bind(user.id).push(" WHERE");
     push_visible(&mut qb, user);
+    push_shown_kinds(&mut qb, user);
     if let Some(lib) = q.library_id {
         qb.push(" AND b.library_id = ").push_bind(lib);
     }
@@ -202,12 +251,18 @@ pub async fn find(
         }
         qb.push(")");
     }
-    qb.push(match q.sort {
-        Sort::Title => " ORDER BY b.sort_title, b.id",
-        Sort::Added => " ORDER BY b.added_at DESC, b.id DESC",
-        Sort::Series => " ORDER BY s.name COLLATE NOCASE, ps.number, b.sort_title, b.id",
-        Sort::Recent => " ORDER BY p.updated_at IS NULL, p.updated_at DESC, b.id DESC",
-    });
+    let (key, descending) = q.sort.key();
+    let dir = if descending != q.reverse { " DESC" } else { "" };
+    qb.push(" ORDER BY ")
+        .push(key)
+        .push(" IS NULL, ")
+        .push(key)
+        .push(dir);
+    // Innerhalb einer Reihe nach Band, sonst nach Titel; die ID macht die Seiten stabil
+    if matches!(q.sort, Sort::Series) {
+        qb.push(", ps.number").push(dir);
+    }
+    qb.push(", b.sort_title").push(dir).push(", b.id").push(dir);
     qb.push(" LIMIT ")
         .push_bind(limit + 1)
         .push(" OFFSET ")
@@ -279,6 +334,9 @@ pub struct BookFile {
     format: String,
     size: i64,
     duration_ms: Option<i64>,
+    /// Kapitel der Datei (M4B), vom Scan als JSON gespeichert
+    #[sqlx(json(nullable))]
+    chapters: Option<Vec<crate::media::chapters::Chapter>>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -329,7 +387,7 @@ pub async fn get_one(
     book.narrators = people(&state.db, id, "narrator").await?;
     book.series = names::series_of(&state.db, id).await?;
     book.tags = names::tags_of(&state.db, id).await?;
-    book.files = sqlx::query_as("SELECT position, format, size, duration_ms FROM book_files WHERE book_id = ? ORDER BY position")
+    book.files = sqlx::query_as("SELECT position, format, size, duration_ms, chapters FROM book_files WHERE book_id = ? ORDER BY position")
         .bind(id)
         .fetch_all(&state.db)
         .await?;

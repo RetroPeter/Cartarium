@@ -1,14 +1,17 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Page;
 
 import '../core/models.dart';
 import '../core/repository.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../widgets/book_tiles.dart';
 import '../widgets/common.dart';
+import '../widgets/pager.dart';
+import 'catalog_page.dart';
 import 'shell.dart';
 
 /// Bücherliste mit Suche, Filtern, Sortierung, Raster- oder Listenansicht und
@@ -36,77 +39,38 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   late BookQuery _query = widget.query.copyWith(kind: widget.kind);
-  final _books = <Book>[];
+  late final _pager = Pager<Book>(_fetch)..watch(_scroll);
   final _scroll = ScrollController();
   final _search = TextEditingController();
   Timer? _debounce;
-  String? _cursor;
-  bool _loading = false;
-  bool _done = false;
-  Object? _error;
   bool _grid = true;
 
-  /// Verhindert, dass eine ältere, langsame Antwort eine neuere überschreibt.
-  int _generation = 0;
+  Future<Page<Book>> _fetch(String? cursor) =>
+      context.repo.books(_query, cursor: cursor);
+
+  /// Die Suche lädt erst, wenn etwas eingegeben ist.
+  bool get _hasQuery =>
+      !widget.searchFirst || (_query.q?.trim().isNotEmpty ?? false);
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.position.extentAfter < 600) _more();
-    });
-    if (!widget.searchFirst) _more();
+    _pager.addListener(() => setState(() {}));
+    if (_hasQuery) _pager.more();
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _pager.dispose();
     _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
 
   void _reset(BookQuery q) {
-    setState(() {
-      _query = q;
-      _books.clear();
-      _cursor = null;
-      _done = false;
-      _error = null;
-      _loading = false;
-      _generation++;
-    });
-    if (!widget.searchFirst || (q.q?.trim().isNotEmpty ?? false)) _more();
-  }
-
-  Future<void> _more() async {
-    if (_loading || _done) return;
-    final generation = _generation;
-    setState(() => _loading = true);
-    try {
-      final page = await context.repo.books(_query, cursor: _cursor);
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _books.addAll(page.items);
-        _cursor = page.nextCursor;
-        _done = page.nextCursor == null;
-      });
-    } catch (e) {
-      if (mounted && generation == _generation) setState(() => _error = e);
-    } finally {
-      if (mounted && generation == _generation)
-        setState(() => _loading = false);
-    }
-    // Füllt die erste Seite den Bildschirm nicht, gleich weiterladen
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted &&
-          !_done &&
-          _error == null &&
-          _scroll.hasClients &&
-          _scroll.position.maxScrollExtent < 300) {
-        _more();
-      }
-    });
+    _query = q;
+    _pager.reset(_fetch, load: _hasQuery);
   }
 
   void _onSearch(String text) {
@@ -131,6 +95,7 @@ class _LibraryPageState extends State<LibraryPage> {
           _ => l.navLibrary,
         };
 
+    final hidden = context.app.settings.hiddenKinds;
     final controls = Padding(
       padding: EdgeInsets.fromLTRB(pad, wide ? 28 : 8, pad, 12),
       child: Column(
@@ -173,32 +138,25 @@ class _LibraryPageState extends State<LibraryPage> {
                   (BookKind.comic, l.kindComic),
                   (BookKind.audiobook, l.kindAudiobook),
                 ])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: _query.kind == kind,
-                    onSelected: (_) => _reset(
-                      kind == null
-                          ? _query.copyWith(clearKind: true)
-                          : _query.copyWith(kind: kind),
+                  if (!hidden.contains(kind))
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _query.kind == kind,
+                      onSelected: (_) => _reset(
+                        kind == null
+                            ? _query.copyWith(clearKind: true)
+                            : _query.copyWith(kind: kind),
+                      ),
                     ),
-                  ),
               PopupMenuButton<BookSort>(
                 tooltip: l.sortBy,
                 initialValue: _query.sort,
-                onSelected: (s) => _reset(_query.copyWith(sort: s)),
+                // Neue Sortierung beginnt immer in ihrer üblichen Richtung
+                onSelected: (s) =>
+                    _reset(_query.copyWith(sort: s, reverse: false)),
                 itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: BookSort.title,
-                    child: Text(l.sortTitle),
-                  ),
-                  PopupMenuItem(
-                    value: BookSort.added,
-                    child: Text(l.sortAdded),
-                  ),
-                  PopupMenuItem(
-                    value: BookSort.series,
-                    child: Text(l.sortSeries),
-                  ),
+                  for (final s in BookSort.values)
+                    PopupMenuItem(value: s, child: Text(sortLabel(l, s))),
                 ],
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -210,16 +168,40 @@ class _LibraryPageState extends State<LibraryPage> {
                     children: [
                       Icon(Icons.sort, size: 18, color: skin.muted),
                       const SizedBox(width: 6),
-                      Text(switch (_query.sort) {
-                        BookSort.title => l.sortTitle,
-                        BookSort.added => l.sortAdded,
-                        BookSort.series => l.sortSeries,
-                        BookSort.recent => l.continueReading,
-                      }, style: TextStyle(color: skin.body, fontSize: 13)),
+                      Text(
+                        sortLabel(l, _query.sort),
+                        style: TextStyle(color: skin.body, fontSize: 13),
+                      ),
                     ],
                   ),
                 ),
               ),
+              IconButton(
+                tooltip: l.reverseOrder,
+                isSelected: _query.reverse,
+                onPressed: () =>
+                    _reset(_query.copyWith(reverse: !_query.reverse)),
+                icon: Icon(Icons.swap_vert, color: skin.muted),
+                selectedIcon: Icon(Icons.swap_vert, color: skin.accent),
+              ),
+              // Auf dem Handy gibt es keine Seitenleiste: Reihen und Autoren von hier
+              if (!wide &&
+                  widget.title == null &&
+                  !widget.searchFirst &&
+                  widget.kind == null)
+                for (final (catalog, icon, label) in [
+                  (Catalog.series, Icons.layers_outlined, l.navSeries),
+                  (Catalog.authors, Icons.people_outline, l.navAuthors),
+                ])
+                  ActionChip(
+                    avatar: Icon(icon, size: 16, color: skin.accent),
+                    label: Text(label),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => CatalogPage(catalog: catalog),
+                      ),
+                    ),
+                  ),
               IconButton(
                 tooltip: _grid ? l.listView : l.gridView,
                 onPressed: () => setState(() => _grid = !_grid),
@@ -235,12 +217,12 @@ class _LibraryPageState extends State<LibraryPage> {
     );
 
     Widget body;
-    if (_error != null && _books.isEmpty) {
-      body = ErrorView(_error!, onRetry: () => _reset(_query));
-    } else if (_books.isEmpty && _loading) {
+    final books = _pager.items;
+    if (_pager.error != null && books.isEmpty) {
+      body = ErrorView(_pager.error!, onRetry: () => _reset(_query));
+    } else if (books.isEmpty && _pager.loading) {
       body = const Center(child: CircularProgressIndicator());
-    } else if (_books.isEmpty &&
-        (!widget.searchFirst || (_query.q?.isNotEmpty ?? false))) {
+    } else if (books.isEmpty && _hasQuery) {
       body = EmptyView(l.noResults);
     } else if (_grid) {
       body = LayoutBuilder(
@@ -261,9 +243,9 @@ class _LibraryPageState extends State<LibraryPage> {
               crossAxisSpacing: spacing,
               mainAxisExtent: tile * 1.5 + 64,
             ),
-            itemCount: _books.length,
+            itemCount: books.length,
             itemBuilder: (context, i) =>
-                BookTile(book: _books[i], onChanged: () => _reset(_query)),
+                BookTile(book: books[i], onChanged: () => _reset(_query)),
           );
         },
       );
@@ -271,9 +253,9 @@ class _LibraryPageState extends State<LibraryPage> {
       body = ListView.builder(
         controller: _scroll,
         padding: EdgeInsets.fromLTRB(pad, 4, pad, 32),
-        itemCount: _books.length,
+        itemCount: books.length,
         itemBuilder: (context, i) =>
-            BookRow(book: _books[i], onChanged: () => _reset(_query)),
+            BookRow(book: books[i], onChanged: () => _reset(_query)),
       );
     }
 
@@ -306,10 +288,22 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
           controls,
           Expanded(child: body),
-          if (_loading && _books.isNotEmpty)
+          if (_pager.loading && books.isNotEmpty)
             const LinearProgressIndicator(minHeight: 2),
         ],
       ),
     );
   }
 }
+
+String sortLabel(L l, BookSort sort) => switch (sort) {
+  BookSort.title => l.sortTitle,
+  BookSort.author => l.sortAuthor,
+  BookSort.series => l.sortSeries,
+  BookSort.added => l.sortAdded,
+  BookSort.published => l.sortPublished,
+  BookSort.recent => l.sortRecent,
+  BookSort.progress => l.sortProgress,
+  BookSort.rating => l.sortRating,
+  BookSort.length => l.sortLength,
+};
