@@ -31,7 +31,7 @@ impl FromRequestParts<AppState> for KoUser {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Response> {
         let header = |name: &str| parts.headers.get(name).and_then(|v| v.to_str().ok());
         if let (Some(user), Some(key)) = (header("x-auth-user"), header("x-auth-key"))
-            && let Some(u) = devices::verify(state, user, key).await
+            && let Some(u) = devices::verify(state, parts, user, key).await
         {
             return Ok(KoUser(u));
         }

@@ -91,7 +91,8 @@ async fn login_lockout_and_token_rotation() {
     let (s, _) = call(&ctx, "GET", "/api/v1/me", Some(access), None).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
 
-    for _ in 0..5 {
+    // 10 Fehlversuche vom selben Absender, dann ist er 15 Minuten gesperrt
+    for _ in 0..10 {
         let (s, _) = call(
             &ctx,
             "POST",

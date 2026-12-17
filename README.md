@@ -112,6 +112,17 @@ Bücherordner anpassen, dann `docker compose up -d`.
   Erweitert → Reverse-Proxy).
 - Der Container läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und ohne
   Sonderrechte.
+- **Anmeldeschutz:** Nach 10 Fehlversuchen in 15 Minuten ist der Absender (IP-Adresse,
+  bei IPv6 der ganze Anschluss) 15 Minuten gesperrt; gleichzeitige Versuche zählen mit.
+  Ein Konto selbst wird erst nach 50 Fehlversuchen in einer Stunde gesperrt, damit ein
+  Fremder es nicht für seinen Besitzer sperren kann. Das gilt auch für das Gerätepasswort
+  (OPDS, KOReader) und für „Passwort ändern“. Jeder Fehlversuch steht mit Benutzername und
+  Absender im Container-Log (`Fehlversuch`).
+- **Hinter dem Synology-Reverse-Proxy** in der `docker-compose.yml`
+  `CARTARIUM_TRUSTED_PROXIES=172.16.0.0/12` aktivieren. Sonst sieht der Server alle
+  Anfragen mit der Adresse des Proxys, und die Sperre würde alle gemeinsam treffen.
+- **Nur Heimnetz:** Mit `CARTARIUM_NETWORK=lan` bedient der Server nur Geräte aus
+  privaten Netzen (Heimnetz, VPN).
 - Der Ordner `data` enthält Datenbank und Cover und gehört in die Datensicherung.
   Für den Bücherordner empfiehlt sich auf der Synology „Snapshot Replication“.
 
@@ -169,7 +180,8 @@ CARTARIUM_WEB=../app/build/web cargo run --release
 
 Der Server läuft dann auf `http://localhost:6060`, die Daten liegen in `server/data`.
 Einstellbar über Umgebungsvariablen: `CARTARIUM_DATA` (Datenordner),
-`CARTARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:6060`), `CARTARIUM_WEB`
+`CARTARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:6060`), `CARTARIUM_TRUSTED_PROXIES`,
+`CARTARIUM_NETWORK` (siehe Sicherheit), `CARTARIUM_WEB`
 (Ordner der Weboberfläche, Standard `web`) und `CARTARIUM_BOOKS` (Bücherordner für die
 Ordnerauswahl, Standard `/books`).
 

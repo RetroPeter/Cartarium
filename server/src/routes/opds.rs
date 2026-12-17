@@ -35,7 +35,7 @@ impl FromRequestParts<AppState> for OpdsUser {
             .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
             .and_then(|b| String::from_utf8(b).ok());
         if let Some((user, password)) = creds.as_deref().and_then(|c| c.split_once(':'))
-            && let Some(u) = devices::verify(state, user, &devices::md5_hex(password)).await
+            && let Some(u) = devices::verify(state, parts, user, &devices::md5_hex(password)).await
         {
             return Ok(OpdsUser(u));
         }

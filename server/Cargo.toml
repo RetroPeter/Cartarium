@@ -25,6 +25,8 @@ walkdir = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 quick-xml = "0.37"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+# Große JPEG-Cover schon beim Entpacken verkleinern (spart bei Riesen-Covern Hunderte MB)
+jpeg-decoder = { version = "0.3", default-features = false }
 lofty = "0.22"
 tower = { version = "0.5", features = ["util"] }
 md-5 = "0.10"

@@ -41,42 +41,45 @@ impl DeviceAuth {
 }
 
 /// Prüft Benutzername und MD5 des Gerätepassworts. Fehlversuche werden wie beim Login gebremst.
-pub async fn verify(state: &AppState, username: &str, key_md5: &str) -> Option<CurrentUser> {
+/// `parts`: die Anfrage, für Absender und Bremse.
+pub async fn verify(
+    state: &AppState,
+    parts: &axum::http::request::Parts,
+    username: &str,
+    key_md5: &str,
+) -> Option<CurrentUser> {
     let name = username.trim().to_lowercase();
-    let throttle_key = format!("device:{name}");
     let t = now();
-    if state.login_throttle.is_locked(&throttle_key, t) {
-        return None;
-    }
     // Der Cache-Schlüssel enthält nur einen Hash, nie das Passwort selbst.
     let cache_key = format!("{name}:{}", md5_hex(&format!("{name}:{key_md5}")));
     let user_id = match state.device_auth.cached(&cache_key, t) {
         Some(id) => id,
         None => {
-            let row: Option<(i64, String)> = sqlx::query_as(
-                "SELECT u.id, d.password_hash FROM users u JOIN device_credentials d ON d.user_id = u.id WHERE u.username = ?",
-            )
-            .bind(&name)
-            .fetch_optional(&state.db)
+            let mut found = None;
+            auth::guarded(state, parts, "Gerätepasswort", &name, async {
+                let row: Option<(i64, String)> = sqlx::query_as(
+                    "SELECT u.id, d.password_hash FROM users u JOIN device_credentials d ON d.user_id = u.id WHERE u.username = ?",
+                )
+                .bind(&name)
+                .fetch_optional(&state.db)
+                .await
+                .ok()
+                .flatten();
+                found = match row {
+                    Some((id, hash)) => auth::verify_password(key_md5.to_owned(), hash)
+                        .await
+                        .then_some(id),
+                    None => {
+                        // Gleiche Rechenzeit für unbekannte Namen
+                        auth::verify_password(key_md5.to_owned(), auth::dummy_hash().await).await;
+                        None
+                    }
+                };
+                found.is_some()
+            })
             .await
             .ok()?;
-            let valid = match row {
-                Some((id, hash)) => auth::verify_password(key_md5.to_owned(), hash)
-                    .await
-                    .then_some(id),
-                None => {
-                    // Gleiche Rechenzeit für unbekannte Namen
-                    auth::verify_password(key_md5.to_owned(), auth::dummy_hash().await).await;
-                    None
-                }
-            };
-            let id = match valid {
-                Some(id) => id,
-                None => {
-                    state.login_throttle.record_failure(&throttle_key, t);
-                    return None;
-                }
-            };
+            let id = found?;
             state.device_auth.remember(cache_key, id, t);
             id
         }

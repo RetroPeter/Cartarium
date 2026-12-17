@@ -6,6 +6,7 @@ pub mod error;
 pub mod inbox;
 pub mod media;
 pub mod names;
+pub mod netguard;
 pub mod oidc;
 pub mod providers;
 pub mod routes;
@@ -212,11 +213,22 @@ pub fn app(state: state::AppState) -> Router {
 
     let web_dir = state.cfg.web_dir.clone();
     Router::new()
-        .nest("/api/v1", api)
+        // Antworten mit Tokens und persönlichen Daten nirgends zwischenspeichern
+        .nest(
+            "/api/v1",
+            api.layer(SetResponseHeaderLayer::if_not_present(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("no-store"),
+            )),
+        )
         .nest("/opds", opds)
         .nest("/koreader", koreader)
         .fallback_service(web::service(&web_dir))
         .layer(axum::middleware::map_response(error::normalize_response))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            netguard::middleware,
+        ))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),

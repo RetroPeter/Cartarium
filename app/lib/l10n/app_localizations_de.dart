@@ -1699,4 +1699,8 @@ class LDe extends L {
 
   @override
   String get statusRestorePending => 'Neustart nötig';
+
+  @override
+  String get err_network_not_allowed =>
+      'Der Server nimmt nur Anmeldungen aus dem Heimnetz oder per VPN an.';
 }

@@ -16,6 +16,11 @@ services:
       - /volume1/ebooks:/books
     environment:
       - TZ=Europe/Berlin
+      # Läuft der Zugriff über den Reverse-Proxy der Synology (HTTPS), diese Zeile aktivieren:
+      # Dann zählen Anmeldesperre und Protokoll die echte Adresse statt die des Proxys.
+      # - CARTARIUM_TRUSTED_PROXIES=172.16.0.0/12
+      # Nur Geräte aus dem Heimnetz oder per VPN zulassen:
+      # - CARTARIUM_NETWORK=lan
     # Härtung: Dateisystem nur lesbar, keine Sonderrechte.
     read_only: true
     cap_drop:

@@ -135,17 +135,28 @@ pub struct ChangePassword {
 pub async fn change_password(
     State(state): State<AppState>,
     user: CurrentUser,
-    headers: axum::http::HeaderMap,
+    parts: axum::http::request::Parts,
     Json(req): Json<ChangePassword>,
 ) -> ApiResult<StatusCode> {
     auth::check_password_rules(&req.new_password)?;
-    let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
-        .bind(user.id)
-        .fetch_one(&state.db)
-        .await?;
-    if !auth::verify_password(req.current_password, hash).await {
-        return Err(ApiError::new(StatusCode::FORBIDDEN, "wrong_password"));
-    }
+    let (name, hash): (String, String) =
+        sqlx::query_as("SELECT username, password_hash FROM users WHERE id = ?")
+            .bind(user.id)
+            .fetch_one(&state.db)
+            .await?;
+    let headers = &parts.headers;
+    auth::guarded(
+        &state,
+        &parts,
+        "Passwort ändern",
+        &name,
+        auth::verify_password(req.current_password, hash),
+    )
+    .await
+    .map_err(|e| match e.code {
+        "invalid_credentials" => ApiError::new(StatusCode::FORBIDDEN, "wrong_password"),
+        _ => e,
+    })?;
     let new_hash = auth::hash_password(req.new_password).await?;
     let mut tx = state.db.begin().await?;
     sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
@@ -155,7 +166,7 @@ pub async fn change_password(
         .await?;
     sqlx::query("DELETE FROM sessions WHERE user_id = ? AND access_hash != ?")
         .bind(user.id)
-        .bind(auth::access_digest(&headers))
+        .bind(auth::access_digest(headers))
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;

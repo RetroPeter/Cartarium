@@ -109,6 +109,17 @@ books folder, then run `docker compose up -d`.
   with HTTPS (Synology: Control Panel → Login Portal → Advanced → Reverse Proxy).
 - The container runs without root, with a read-only file system and without extra
   capabilities.
+- **Sign-in protection:** after 10 failed attempts within 15 minutes the sender (IP
+  address, for IPv6 the whole connection) is blocked for 15 minutes; parallel attempts
+  count too. An account itself is only locked after 50 failed attempts within an hour,
+  so a stranger cannot lock it for its owner. The same applies to the device password
+  (OPDS, KOReader) and to "change password". Every failed attempt is logged with
+  username and sender in the container log (`Fehlversuch`).
+- **Behind the Synology reverse proxy** enable `CARTARIUM_TRUSTED_PROXIES=172.16.0.0/12`
+  in `docker-compose.yml`. Otherwise the server sees every request with the proxy's
+  address, and the block would hit everyone at once.
+- **Home network only:** with `CARTARIUM_NETWORK=lan` the server only serves devices
+  from private networks (home network, VPN).
 - The `data` folder holds the database and covers and belongs in your backup. For the
   books folder, "Snapshot Replication" on the Synology is recommended.
 
@@ -165,7 +176,8 @@ CARTARIUM_WEB=../app/build/web cargo run --release
 
 The server then runs on `http://localhost:6060`, data lives in `server/data`.
 Configurable via environment variables: `CARTARIUM_DATA` (data folder),
-`CARTARIUM_BIND` (address and port, default `0.0.0.0:6060`), `CARTARIUM_WEB`
+`CARTARIUM_BIND` (address and port, default `0.0.0.0:6060`), `CARTARIUM_TRUSTED_PROXIES`,
+`CARTARIUM_NETWORK` (see security), `CARTARIUM_WEB`
 (folder of the web interface, default `web`) and `CARTARIUM_BOOKS` (books folder for the
 folder picker, default `/books`).
 

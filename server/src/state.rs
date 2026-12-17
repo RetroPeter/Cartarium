@@ -1,7 +1,8 @@
 use crate::config::Config;
 use crate::devices::DeviceAuth;
+use crate::netguard::{NetGuard, parse_list};
 use crate::oidc::OidcState;
-use crate::throttle::LoginThrottle;
+use crate::throttle::LoginLimits;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteSynchronous};
 use std::collections::HashSet;
@@ -14,13 +15,26 @@ pub struct AppState {
     pub cfg: Arc<Config>,
     /// Bibliotheken, die gerade eingelesen werden
     pub scanning: Arc<Mutex<HashSet<i64>>>,
-    pub login_throttle: Arc<LoginThrottle>,
+    pub limits: Arc<LoginLimits>,
+    pub guard: Arc<NetGuard>,
     pub device_auth: Arc<DeviceAuth>,
     pub oidc: Arc<OidcState>,
 }
 
 impl AppState {
     pub async fn open(cfg: Config) -> Result<Self, Box<dyn std::error::Error>> {
+        // Falsche Einstellungen sollen auffallen, nicht stillschweigend offen lassen
+        let guard = NetGuard {
+            trusted_proxies: parse_list(&cfg.trusted_proxies)
+                .map_err(|e| format!("CARTARIUM_TRUSTED_PROXIES: {e}"))?,
+            lan_only: match cfg.network.trim() {
+                "" | "all" => false,
+                "lan" => true,
+                other => {
+                    return Err(format!("CARTARIUM_NETWORK: „{other}“ (erlaubt: lan, all)").into());
+                }
+            },
+        };
         std::fs::create_dir_all(cfg.covers_dir())?;
         // Datenbank und Cover gehen nur den Server etwas an.
         #[cfg(unix)]
@@ -50,7 +64,8 @@ impl AppState {
             db,
             cfg: Arc::new(cfg),
             scanning: Arc::default(),
-            login_throttle: Arc::default(),
+            limits: Arc::default(),
+            guard: Arc::new(guard),
             device_auth: Arc::default(),
             oidc: Arc::default(),
         })

@@ -3117,6 +3117,12 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Neustart nötig'**
   String get statusRestorePending;
+
+  /// No description provided for @err_network_not_allowed.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server nimmt nur Anmeldungen aus dem Heimnetz oder per VPN an.'**
+  String get err_network_not_allowed;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

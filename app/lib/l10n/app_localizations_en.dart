@@ -1682,4 +1682,8 @@ class LEn extends L {
 
   @override
   String get statusRestorePending => 'Restart needed';
+
+  @override
+  String get err_network_not_allowed =>
+      'The server only accepts connections from the home network or via VPN.';
 }

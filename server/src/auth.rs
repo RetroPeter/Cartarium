@@ -6,7 +6,7 @@ use argon2::password_hash::{
     PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng,
 };
 use axum::Json;
-use axum::extract::{FromRequestParts, State};
+use axum::extract::{ConnectInfo, FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use base64::Engine;
@@ -222,6 +222,77 @@ impl FromRequestParts<AppState> for Admin {
     }
 }
 
+/// Absender fürs Protokoll; bei einer Anfrage über einen eigenen Proxy mit dessen Adresse
+pub fn client_label(state: &AppState, parts: &Parts) -> String {
+    let client = state
+        .guard
+        .client(parts)
+        .map_or_else(|| "?".to_owned(), |ip| ip.to_string());
+    let peer = parts
+        .extensions
+        .get::<ConnectInfo<std::net::SocketAddr>>()
+        .map(|c| c.0.ip().to_string());
+    match peer {
+        Some(peer) if peer != client => format!("{client} (über {peer})"),
+        _ => client,
+    }
+}
+
+/// Fehlversuche lassen sich im Container-Log finden, z. B. mit `docker logs cartarium | grep Fehlversuch`.
+pub fn log_failure(what: &str, username: &str, client: &str, locked: bool) {
+    let user: String = username
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(64)
+        .collect();
+    if locked {
+        tracing::warn!("Fehlversuch ({what}): Benutzer „{user}“ ist gesperrt, Absender {client}");
+    } else {
+        tracing::warn!("Fehlversuch ({what}): Benutzer „{user}“, Absender {client}");
+    }
+}
+
+/// Eine Passwortprüfung mit beiden Bremsen: je Absender (belegt einen Platz, bis die Prüfung
+/// fertig ist) und je Konto. `check` liefert, ob das Passwort stimmt; bei `false` zählt der
+/// Fehlversuch in beiden Stufen und landet im Protokoll.
+pub async fn guarded<F>(
+    state: &AppState,
+    parts: &Parts,
+    what: &str,
+    username: &str,
+    check: F,
+) -> ApiResult<()>
+where
+    F: std::future::IntoFuture<Output = bool>,
+{
+    let t = now();
+    let client = client_label(state, parts);
+    let client_key = crate::netguard::NetGuard::limit_key(state.guard.client(parts));
+    let account_key = format!("{what}:{}", username.trim().to_lowercase());
+    let _slot = match state.limits.client.begin(&client_key, t) {
+        Ok(slot) => slot,
+        Err(wait) => {
+            log_failure(what, username, &client, true);
+            return Err(ApiError::too_many_attempts(wait));
+        }
+    };
+    if let Err(wait) = state.limits.account.check(&account_key, t) {
+        log_failure(what, username, &client, true);
+        return Err(ApiError::too_many_attempts(wait));
+    }
+    if check.await {
+        return Ok(());
+    }
+    // Ein Erfolg setzt nichts zurück: das eigene Konto soll nicht beim Raten eines fremden helfen
+    state.limits.client.fail(&client_key, t);
+    state.limits.account.fail(&account_key, t);
+    log_failure(what, username, &client, false);
+    Err(ApiError::new(
+        StatusCode::UNAUTHORIZED,
+        "invalid_credentials",
+    ))
+}
+
 #[derive(Deserialize)]
 pub struct LoginRequest {
     pub username: String,
@@ -232,47 +303,37 @@ pub struct LoginRequest {
 
 pub async fn login(
     State(state): State<AppState>,
+    parts: Parts,
     Json(req): Json<LoginRequest>,
 ) -> ApiResult<Json<Tokens>> {
     let username = req.username.trim();
-    let key = username.to_lowercase();
-    let t = now();
-    if state.login_throttle.is_locked(&key, t) {
-        return Err(ApiError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            "too_many_attempts",
-        ));
-    }
-    if req.password.chars().count() > MAX_PASSWORD_LEN {
-        return Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
-            "invalid_credentials",
-        ));
-    }
-    let row: Option<(i64, String)> =
-        sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ?")
-            .bind(username)
-            .fetch_optional(&state.db)
-            .await?;
-    let (user_id, hash) = match row {
-        Some((id, hash)) => (Some(id), hash),
-        None => (None, dummy_hash().await),
-    };
-    // Immer genau einmal prüfen, auch bei unbekanntem Namen (gleiche Antwortzeit).
-    let valid = verify_password(req.password, hash).await;
-    match user_id {
-        Some(id) if valid => {
-            state.login_throttle.clear(&key);
-            Ok(Json(issue_session(&state.db, id, req.device.trim()).await?))
-        }
-        _ => {
-            state.login_throttle.record_failure(&key, t);
-            Err(ApiError::new(
-                StatusCode::UNAUTHORIZED,
-                "invalid_credentials",
-            ))
-        }
-    }
+    // Überlange Passwörter gar nicht erst hashen
+    let too_long = req.password.chars().count() > MAX_PASSWORD_LEN;
+    let mut user_id = None;
+    guarded(&state, &parts, "Anmeldung", username, async {
+        let row: Option<(i64, String)> =
+            sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ?")
+                .bind(username)
+                .fetch_optional(&state.db)
+                .await
+                .ok()
+                .flatten();
+        let (id, hash) = match row {
+            Some((id, hash)) => (Some(id), hash),
+            None => (None, dummy_hash().await),
+        };
+        // Immer genau einmal prüfen, auch bei unbekanntem Namen (gleiche Antwortzeit)
+        let valid = !too_long && verify_password(req.password, hash).await;
+        user_id = id.filter(|_| valid);
+        user_id.is_some()
+    })
+    .await?;
+    let id = user_id.ok_or(ApiError::INTERNAL)?;
+    tracing::info!(
+        "Angemeldet: Benutzer „{username}“, Absender {}",
+        client_label(&state, &parts)
+    );
+    Ok(Json(issue_session(&state.db, id, req.device.trim()).await?))
 }
 
 #[derive(Deserialize)]

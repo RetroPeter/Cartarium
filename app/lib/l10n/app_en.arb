@@ -503,5 +503,6 @@
   "orderNavigation": "Order navigation",
   "statusNew": "{count} new",
   "statusMissing": "{count} missing",
-  "statusRestorePending": "Restart needed"
+  "statusRestorePending": "Restart needed",
+  "err_network_not_allowed": "The server only accepts connections from the home network or via VPN."
 }

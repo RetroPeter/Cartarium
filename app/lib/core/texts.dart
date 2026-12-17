@@ -47,6 +47,7 @@ String errorText(BuildContext context, Object error) {
     'font_not_found' => l.err_font_not_found,
     'backup_not_found' => l.err_backup_not_found,
     'invalid_name' => l.err_invalid_name,
+    'network_not_allowed' => l.err_network_not_allowed,
     'invalid_email' => l.err_invalid_email,
     'provider_disabled' => l.err_provider_disabled,
     'provider_not_configured' => l.err_provider_not_configured,

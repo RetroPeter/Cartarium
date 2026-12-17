@@ -14,6 +14,10 @@ pub struct Config {
     /// Ordner, in dem die Ordnerauswahl beim Anlegen einer Bibliothek stöbern darf
     /// (im Container der eingebundene Bücherordner)
     pub books_root: PathBuf,
+    /// Eigene Reverse-Proxys, z. B. „private“ oder „172.16.0.0/12“ (siehe netguard)
+    pub trusted_proxies: String,
+    /// „lan“: nur Absender aus privaten Netzen; leer: alle
+    pub network: String,
 }
 
 impl Default for Config {
@@ -23,6 +27,8 @@ impl Default for Config {
             data_dir: PathBuf::from("data"),
             web_dir: PathBuf::from("web"),
             books_root: PathBuf::from("/books"),
+            trusted_proxies: String::new(),
+            network: String::new(),
         }
     }
 }
@@ -53,6 +59,12 @@ pub fn load() -> Config {
     }
     if let Some(root) = std::env::var_os("CARTARIUM_BOOKS") {
         cfg.books_root = PathBuf::from(root);
+    }
+    if let Ok(v) = std::env::var("CARTARIUM_TRUSTED_PROXIES") {
+        cfg.trusted_proxies = v;
+    }
+    if let Ok(v) = std::env::var("CARTARIUM_NETWORK") {
+        cfg.network = v;
     }
     cfg
 }

@@ -437,7 +437,48 @@ pub async fn store_cover(
 }
 
 /// Cover verkleinert als JPEG ablegen (höchstens 600 × 900 Pixel).
+/// Cover-Größe im Cache
+const COVER_W: u32 = 600;
+const COVER_H: u32 = 900;
+
+/// JPEG gleich verkleinert entpacken (1/2, 1/4 oder 1/8): ein 6000×9000-Cover braucht dann
+/// wenige MB statt über 200. Andere Formate und Sonderfälle (CMYK) gehen den normalen Weg.
+fn decode_jpeg_scaled(bytes: &[u8]) -> Option<image::DynamicImage> {
+    let mut decoder = jpeg_decoder::Decoder::new(bytes);
+    decoder.read_info().ok()?;
+    let info = decoder.info()?;
+    // Schutz vor manipulierten Bildern wie beim normalen Weg
+    if info.width > 12_000 || info.height > 12_000 {
+        return None;
+    }
+    decoder.scale(COVER_W as u16, COVER_H as u16).ok()?;
+    let pixels = decoder.decode().ok()?;
+    let info = decoder.info()?;
+    let (w, h) = (u32::from(info.width), u32::from(info.height));
+    match info.pixel_format {
+        jpeg_decoder::PixelFormat::RGB24 => {
+            image::RgbImage::from_raw(w, h, pixels).map(image::DynamicImage::ImageRgb8)
+        }
+        jpeg_decoder::PixelFormat::L8 => {
+            image::GrayImage::from_raw(w, h, pixels).map(image::DynamicImage::ImageLuma8)
+        }
+        _ => None,
+    }
+}
+
 pub fn write_cover(bytes: &[u8], target: &Path) -> Result<(), BoxError> {
+    let img = match decode_jpeg_scaled(bytes) {
+        Some(img) => img,
+        None => decode_limited(bytes)?,
+    };
+    let img = img.thumbnail(COVER_W, COVER_H).into_rgb8();
+    let tmp = target.with_extension("tmp");
+    img.save_with_format(&tmp, image::ImageFormat::Jpeg)?;
+    std::fs::rename(tmp, target)?;
+    Ok(())
+}
+
+fn decode_limited(bytes: &[u8]) -> Result<image::DynamicImage, BoxError> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
     // Schutz vor manipulierten Bildern, die beim Entpacken riesig werden
     let mut limits = image::Limits::default();
@@ -445,11 +486,7 @@ pub fn write_cover(bytes: &[u8], target: &Path) -> Result<(), BoxError> {
     limits.max_image_height = Some(12_000);
     limits.max_alloc = Some(256 * 1024 * 1024);
     reader.limits(limits);
-    let img = reader.decode()?.thumbnail(600, 900).into_rgb8();
-    let tmp = target.with_extension("tmp");
-    img.save_with_format(&tmp, image::ImageFormat::Jpeg)?;
-    std::fs::rename(tmp, target)?;
-    Ok(())
+    Ok(reader.decode()?)
 }
 
 pub fn remove_cover(state: &AppState, book_id: i64) {
@@ -525,5 +562,27 @@ mod tests {
     fn sort_title_drops_articles() {
         assert_eq!(super::sort_title("Der Schimmelreiter"), "schimmelreiter");
         assert_eq!(super::sort_title("Effi Briest"), "effi briest");
+    }
+
+    #[test]
+    fn big_jpeg_is_decoded_small() {
+        let img = image::RgbImage::from_pixel(4000, 6000, image::Rgb([200, 120, 40]));
+        let mut jpg = Vec::new();
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpg),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        // 1/4 ist die kleinste Stufe, die noch mindestens 600×900 liefert
+        let small = super::decode_jpeg_scaled(&jpg).unwrap();
+        assert_eq!((small.width(), small.height()), (1000, 1500));
+        let dir = std::env::temp_dir().join(format!("cover-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("1.jpg");
+        super::write_cover(&jpg, &target).unwrap();
+        let out = image::open(&target).unwrap();
+        assert_eq!((out.width(), out.height()), (600, 900));
+        std::fs::remove_dir_all(dir).ok();
     }
 }

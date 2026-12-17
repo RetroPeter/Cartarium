@@ -66,10 +66,14 @@ async fn main() {
         "Cartarium Server {} läuft auf {bind}",
         env!("CARGO_PKG_VERSION")
     );
-    axum::serve(listener, cartarium_server::app(state))
-        .with_graceful_shutdown(async {
-            tokio::signal::ctrl_c().await.ok();
-        })
-        .await
-        .ok();
+    // Mit Verbindungsdaten, damit das Protokoll den Absender von Fehlversuchen nennt
+    axum::serve(
+        listener,
+        cartarium_server::app(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        tokio::signal::ctrl_c().await.ok();
+    })
+    .await
+    .ok();
 }

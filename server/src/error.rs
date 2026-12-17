@@ -7,13 +7,27 @@ use axum::response::{IntoResponse, Response};
 pub struct ApiError {
     pub status: StatusCode,
     pub code: &'static str,
+    /// Sekunden bis zum nächsten Versuch (Kopfzeile `Retry-After`)
+    pub retry_after: Option<i64>,
 }
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
 impl ApiError {
     pub const fn new(status: StatusCode, code: &'static str) -> Self {
-        Self { status, code }
+        Self {
+            status,
+            code,
+            retry_after: None,
+        }
+    }
+    /// Zu viele Fehlversuche: erst nach `secs` Sekunden wieder
+    pub const fn too_many_attempts(secs: i64) -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            code: "too_many_attempts",
+            retry_after: Some(secs),
+        }
     }
     pub const fn bad_request(code: &'static str) -> Self {
         Self::new(StatusCode::BAD_REQUEST, code)
@@ -28,7 +42,12 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(serde_json::json!({ "code": self.code }))).into_response()
+        let mut res = (self.status, Json(serde_json::json!({ "code": self.code }))).into_response();
+        if let Some(secs) = self.retry_after {
+            res.headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(secs));
+        }
+        res
     }
 }
 
