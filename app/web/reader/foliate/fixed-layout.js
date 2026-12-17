@@ -54,6 +54,9 @@ export class FixedLayout extends HTMLElement {
             display: flex;
             justify-content: center;
             align-items: center;
+            /* Cartarium: vergrößerte Seiten bleiben bis zum linken und oberen Rand erreichbar */
+            justify-content: safe center;
+            align-items: safe center;
             overflow: auto;
         }`)
 
@@ -62,7 +65,7 @@ export class FixedLayout extends HTMLElement {
     attributeChangedCallback(name, _, value) {
         switch (name) {
             case 'zoom':
-                this.#zoom = value !== 'fit-width' && value !== 'fit-page'
+                this.#zoom = value !== 'fit-width' && value !== 'fit-page' && value !== 'fit-height'
                     ? parseFloat(value) : value
                 this.#render()
                 break
@@ -117,6 +120,12 @@ export class FixedLayout extends HTMLElement {
 
         const scale = typeof this.#zoom === 'number' && !isNaN(this.#zoom)
             ? this.#zoom
+            : this.#zoom === 'fit-height'
+                ? (portrait || this.#center
+                    ? height / (target.height ?? blankHeight)
+                    : height / Math.max(
+                        left.height ?? blankHeight,
+                        right.height ?? blankHeight))
             : (this.#zoom === 'fit-width'
                 ? (portrait || this.#center
                     ? width / (target.width ?? blankWidth)
@@ -131,6 +140,8 @@ export class FixedLayout extends HTMLElement {
                             left.height ?? blankHeight,
                             right.height ?? blankHeight)))
             ) || 1
+        // Cartarium: die Gesten rechnen vom tatsächlichen Maßstab aus weiter
+        this.renderScale = scale
 
         const transform = frame => {
             let { element, iframe, width, height, blank, onZoom } = frame

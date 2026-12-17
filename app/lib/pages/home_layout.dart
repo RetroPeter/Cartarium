@@ -167,6 +167,7 @@ class _EditorState extends State<_Editor> {
     final l = context.l;
     final skin = context.skin;
     return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
       padding: const EdgeInsets.all(16),
       header: Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -181,23 +182,33 @@ class _EditorState extends State<_Editor> {
       },
       itemBuilder: (context, i) {
         final s = _sections[i];
-        return SwitchListTile(
+        void toggle(bool on) => _save([
+          for (final x in _sections)
+            x.id == s.id ? HomeSection(x.id, on: on) : x,
+        ]);
+        return ReorderableDelayedDragStartListener(
           key: ValueKey(s.id),
-          contentPadding: const EdgeInsets.only(right: 40),
-          secondary: Icon(
-            s.libraryId != null
-                ? Icons.local_library_outlined
-                : s.shelfId != null
-                ? Icons.collections_bookmark_outlined
-                : Icons.dashboard_outlined,
-            color: skin.accent,
+          index: i,
+          child: ListTile(
+            contentPadding: const EdgeInsets.only(left: 16),
+            onTap: () => toggle(!s.on),
+            leading: Icon(
+              s.libraryId != null
+                  ? Icons.local_library_outlined
+                  : s.shelfId != null
+                  ? Icons.collections_bookmark_outlined
+                  : Icons.dashboard_outlined,
+              color: skin.accent,
+            ),
+            title: Text(_label(l, s)),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(value: s.on, onChanged: toggle),
+                DragHandle(i),
+              ],
+            ),
           ),
-          title: Text(_label(l, s)),
-          value: s.on,
-          onChanged: (on) => _save([
-            for (final x in _sections)
-              x.id == s.id ? HomeSection(x.id, on: on) : x,
-          ]),
         );
       },
     );

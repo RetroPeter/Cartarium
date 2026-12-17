@@ -14,6 +14,8 @@ const debounce = (f, wait, immediate) => {
     }
 }
 
+const TOUCH_SLOP = 12
+
 const lerp = (min, max, x) => x * (max - min) + min
 const easeOutQuad = x => 1 - (1 - x) * (1 - x)
 const animate = (a, b, duration, ease, render) => new Promise(resolve => {
@@ -802,15 +804,19 @@ export class Paginator extends HTMLElement {
             element[scrollProp] + delta))
     }
     snap(vx, vy) {
+        // Turn the page when the finger moved it a little (15 % of a page) or flicked it;
+        // a flick against the drag direction returns to the current page.
         const velocity = this.#vertical ? vy : vx
         const [offset, a, b] = this.#scrollBounds
-        const { start, end, pages, size } = this
-        const min = Math.abs(offset) - a
-        const max = Math.abs(offset) + b
-        const d = velocity * (this.#rtl ? -size : size)
-        const page = Math.floor(
-            Math.max(min, Math.min(max, (start + end) / 2
-                + (isNaN(d) ? 0 : d))) / size)
+        const { start, pages, size } = this
+        const rest = Math.abs(offset)
+        const shift = start - rest
+        const flick = (Number.isFinite(velocity) ? velocity : 0) * (this.#rtl ? -1 : 1)
+        let dir = 0
+        if (Math.abs(flick) > 0.3) dir = Math.sign(shift) === -Math.sign(flick) ? 0 : Math.sign(flick)
+        else if (Math.abs(shift) > size * 0.15) dir = Math.sign(shift)
+        const target = Math.max(rest - a, Math.min(rest + b, rest + dir * size))
+        const page = Math.round(target / size)
 
         this.#scrollToPage(page, 'snap').then(() => {
             const dir = page <= 0 ? -1 : page >= pages - 1 ? 1 : null
@@ -825,7 +831,9 @@ export class Paginator extends HTMLElement {
         this.#touchState = {
             x: touch?.screenX, y: touch?.screenY,
             t: e.timeStamp,
-            vx: 0, xy: 0,
+            vx: 0, vy: 0,
+            moving: false,
+            samples: [],
         }
     }
     #onTouchMove(e) {
@@ -840,13 +848,26 @@ export class Paginator extends HTMLElement {
         e.preventDefault()
         const touch = e.changedTouches[0]
         const x = touch.screenX, y = touch.screenY
+        // A tapping finger jitters a few pixels; follow it only beyond that,
+        // starting from where it is then so the page does not jump.
+        if (!state.moving) {
+            if (Math.hypot(state.x - x, state.y - y) <= TOUCH_SLOP) return
+            state.moving = true
+            Object.assign(state, { x, y, t: e.timeStamp })
+            return
+        }
         const dx = state.x - x, dy = state.y - y
-        const dt = e.timeStamp - state.t
         state.x = x
         state.y = y
         state.t = e.timeStamp
-        state.vx = dx / dt
-        state.vy = dy / dt
+        // Speed over the last 100 ms, so slowing down before lifting the finger
+        // does not count as a stop or a turn back.
+        state.samples.push({ x, y, t: e.timeStamp })
+        while (state.samples.length > 2 && e.timeStamp - state.samples[0].t > 100) state.samples.shift()
+        const first = state.samples[0]
+        const dt = e.timeStamp - first.t
+        state.vx = dt > 0 ? (first.x - x) / dt : 0
+        state.vy = dt > 0 ? (first.y - y) / dt : 0
         this.#touchScrolled = true
         this.scrollBy(dx, dy)
     }

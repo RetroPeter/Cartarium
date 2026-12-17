@@ -187,3 +187,24 @@ Future<bool> confirm(
       ),
     ) ??
     false;
+
+/// Griff zum Verschieben in sortierbaren Listen; greift sofort, ohne langes Drücken.
+class DragHandle extends StatelessWidget {
+  const DragHandle(this.index, {super.key});
+
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return ReorderableDragStartListener(
+      index: index,
+      child: Tooltip(
+        message: context.l.dragToReorder,
+        child: const Padding(
+          padding: EdgeInsets.all(12),
+          child: Icon(Icons.drag_handle),
+        ),
+      ),
+    );
+  }
+}

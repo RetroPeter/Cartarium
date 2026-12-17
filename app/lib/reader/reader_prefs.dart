@@ -39,10 +39,21 @@ enum ReaderWidth {
   final int px;
 }
 
+/// Abstand zwischen den Spalten
+enum ColumnGap {
+  narrow('3%'),
+  medium('6%'),
+  wide('10%');
+
+  const ColumnGap(this.css);
+  final String css;
+}
+
 /// Zoom für PDF und Comics
 enum FixedZoom {
   fitPage('fit-page'),
   fitWidth('fit-width'),
+  fitHeight('fit-height'),
   z50('0.5'),
   z75('0.75'),
   z100('1'),
@@ -66,12 +77,19 @@ class ReaderPrefs {
     this.theme = ReaderTheme.app,
     this.font = ReaderFont.book,
     this.width = ReaderWidth.medium,
-    this.twoColumns = true,
+    this.columns = 2,
+    this.gap = ColumnGap.medium,
     this.zoom = FixedZoom.fitPage,
     this.spread = true,
+    this.spreadCover = true,
     this.strip = false,
+    this.rtl = false,
+    this.slideshowSeconds = 5,
     this.customFont,
   });
+
+  /// Auswahl für die Diashow
+  static const slideshowChoices = [3, 5, 10, 15, 30];
 
   factory ReaderPrefs.fromJson(Map<String, Object?> j) {
     T pick<T extends Enum>(List<T> values, Object? name, T fallback) =>
@@ -88,10 +106,19 @@ class ReaderPrefs {
       theme: pick(ReaderTheme.values, j['theme'], d.theme),
       font: pick(ReaderFont.values, j['font'], d.font),
       width: pick(ReaderWidth.values, j['width'], d.width),
-      twoColumns: j['twoColumns'] as bool? ?? d.twoColumns,
+      // Früher nur ein Schalter „zwei Spalten“
+      columns:
+          (j['columns'] as num?)?.toInt().clamp(1, 3) ??
+          (j['twoColumns'] == false ? 1 : d.columns),
+      gap: pick(ColumnGap.values, j['gap'], d.gap),
       zoom: pick(FixedZoom.values, j['zoom'], d.zoom),
       spread: j['spread'] as bool? ?? d.spread,
+      spreadCover: j['spreadCover'] as bool? ?? d.spreadCover,
       strip: j['strip'] as bool? ?? d.strip,
+      rtl: j['rtl'] as bool? ?? d.rtl,
+      slideshowSeconds: slideshowChoices.contains(j['slideshowSeconds'])
+          ? j['slideshowSeconds']! as int
+          : d.slideshowSeconds,
       customFont: j['customFont'] as int?,
     );
   }
@@ -105,14 +132,26 @@ class ReaderPrefs {
   final ReaderTheme theme;
   final ReaderFont font;
   final ReaderWidth width;
-  final bool twoColumns;
+
+  /// Höchstzahl der Spalten nebeneinander (breiter Bildschirm) und ihr Abstand
+  final int columns;
+  final ColumnGap gap;
 
   /// PDF und Comics
   final FixedZoom zoom;
   final bool spread;
 
+  /// Bei Doppelseiten steht die Titelseite allein (wie im gedruckten Buch)
+  final bool spreadCover;
+
   /// Comics untereinander statt seitenweise
   final bool strip;
+
+  /// Comics von rechts nach links (Manga)
+  final bool rtl;
+
+  /// Sekunden je Seite in der Diashow (Comics)
+  final int slideshowSeconds;
 
   /// Eigene, hochgeladene Schrift; geht vor [font]
   final int? customFont;
@@ -127,10 +166,14 @@ class ReaderPrefs {
     'theme': theme.name,
     'font': font.name,
     'width': width.name,
-    'twoColumns': twoColumns,
+    'columns': columns,
+    'gap': gap.name,
     'zoom': zoom.name,
     'spread': spread,
+    'spreadCover': spreadCover,
     'strip': strip,
+    'rtl': rtl,
+    'slideshowSeconds': slideshowSeconds,
     'customFont': customFont,
   };
 
@@ -144,10 +187,14 @@ class ReaderPrefs {
     ReaderTheme? theme,
     ReaderFont? font,
     ReaderWidth? width,
-    bool? twoColumns,
+    int? columns,
+    ColumnGap? gap,
     FixedZoom? zoom,
     bool? spread,
+    bool? spreadCover,
     bool? strip,
+    bool? rtl,
+    int? slideshowSeconds,
     // Eigene Schrift abwählen geht über [font]: dann ist customFont wieder leer
     int? customFont,
   }) => ReaderPrefs(
@@ -160,10 +207,14 @@ class ReaderPrefs {
     theme: theme ?? this.theme,
     font: font ?? this.font,
     width: width ?? this.width,
-    twoColumns: twoColumns ?? this.twoColumns,
+    columns: columns ?? this.columns,
+    gap: gap ?? this.gap,
     zoom: zoom ?? this.zoom,
     spread: spread ?? this.spread,
+    spreadCover: spreadCover ?? this.spreadCover,
     strip: strip ?? this.strip,
+    rtl: rtl ?? this.rtl,
+    slideshowSeconds: slideshowSeconds ?? this.slideshowSeconds,
     customFont: font != null ? customFont : customFont ?? this.customFont,
   );
 
@@ -183,11 +234,14 @@ class ReaderPrefs {
     'hyphenate': hyphenate,
     'flow': scrolled ? 'scrolled' : 'paginated',
     'maxInlineSize': width.px,
-    'maxColumnCount': twoColumns ? 2 : 1,
+    'maxColumnCount': columns,
+    'gap': gap.css,
     'pageTurn': pageTurn.name,
     'zoom': zoom.css,
     'spread': spread,
+    'spreadCover': spreadCover,
     'strip': strip,
+    'rtl': rtl,
   };
 }
 

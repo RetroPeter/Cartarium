@@ -106,6 +106,264 @@ abstract class L {
   /// **'OK'**
   String get ok;
 
+  /// No description provided for @aboutCoffee.
+  ///
+  /// In de, this message translates to:
+  /// **'Wenn du das Projekt unterstützen willst, freue ich mich über einen Kaffee. Cartarium bleibt kostenlos und freie Software.'**
+  String get aboutCoffee;
+
+  /// No description provided for @aboutLicence.
+  ///
+  /// In de, this message translates to:
+  /// **'Freie Software unter der GNU Affero General Public License, Version 3 oder neuer.'**
+  String get aboutLicence;
+
+  /// No description provided for @aboutSource.
+  ///
+  /// In de, this message translates to:
+  /// **'Quellcode'**
+  String get aboutSource;
+
+  /// No description provided for @aboutReport.
+  ///
+  /// In de, this message translates to:
+  /// **'Problem melden'**
+  String get aboutReport;
+
+  /// No description provided for @aboutNotesTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Zweckbestimmung und Hinweise'**
+  String get aboutNotesTitle;
+
+  /// No description provided for @aboutNote1Title.
+  ///
+  /// In de, this message translates to:
+  /// **'1. Wofür Cartarium gedacht ist.'**
+  String get aboutNote1Title;
+
+  /// No description provided for @aboutNote1Text.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine eigene Bibliothek mit E-Books, Comics und Hörbüchern auf deinem eigenen Server – zum Lesen und Hören in der App und im Browser.'**
+  String get aboutNote1Text;
+
+  /// No description provided for @aboutNote2Title.
+  ///
+  /// In de, this message translates to:
+  /// **'2. Was Cartarium nicht macht.'**
+  String get aboutNote2Title;
+
+  /// No description provided for @aboutNote2Text.
+  ///
+  /// In de, this message translates to:
+  /// **'Es beschafft keine Bücher, entfernt keinen Kopierschutz und schickt keine Daten an den Entwickler.'**
+  String get aboutNote2Text;
+
+  /// No description provided for @aboutNote3Title.
+  ///
+  /// In de, this message translates to:
+  /// **'3. Deine Dateien.'**
+  String get aboutNote3Title;
+
+  /// No description provided for @aboutNote3Text.
+  ///
+  /// In de, this message translates to:
+  /// **'Metadaten schreibt der Server nur auf Wunsch in die Buchdateien, und zwar über eine geprüfte Kopie. Cartarium ersetzt keine Datensicherung.'**
+  String get aboutNote3Text;
+
+  /// No description provided for @aboutNote4Title.
+  ///
+  /// In de, this message translates to:
+  /// **'4. Betrieb.'**
+  String get aboutNote4Title;
+
+  /// No description provided for @aboutNote4Text.
+  ///
+  /// In de, this message translates to:
+  /// **'Gedacht für das Heimnetz oder den Zugriff per VPN. Wer den Server direkt aus dem Internet erreichbar macht, ist selbst für Absicherung und Updates verantwortlich.'**
+  String get aboutNote4Text;
+
+  /// No description provided for @aboutNote5Title.
+  ///
+  /// In de, this message translates to:
+  /// **'5. Daten sichern.'**
+  String get aboutNote5Title;
+
+  /// No description provided for @aboutNote5Text.
+  ///
+  /// In de, this message translates to:
+  /// **'Den Datenordner des Servers mit der nächtlichen Sicherung und deine Bücher regelmäßig zusätzlich auf einem anderen Datenträger sichern.'**
+  String get aboutNote5Text;
+
+  /// No description provided for @aboutNote6Title.
+  ///
+  /// In de, this message translates to:
+  /// **'6. Open Source.'**
+  String get aboutNote6Title;
+
+  /// No description provided for @aboutNote6Text.
+  ///
+  /// In de, this message translates to:
+  /// **'Kostenlos und außerhalb einer Geschäftstätigkeit bereitgestellt; der Quellcode ist öffentlich.'**
+  String get aboutNote6Text;
+
+  /// No description provided for @aboutNote7Title.
+  ///
+  /// In de, this message translates to:
+  /// **'7. Updates.'**
+  String get aboutNote7Title;
+
+  /// No description provided for @aboutNote7Text.
+  ///
+  /// In de, this message translates to:
+  /// **'Fehlerbehebungen und Sicherheits-Updates nach Möglichkeit. Bitte immer die aktuelle Version nutzen.'**
+  String get aboutNote7Text;
+
+  /// No description provided for @aboutNote8Title.
+  ///
+  /// In de, this message translates to:
+  /// **'8. Kontakt.'**
+  String get aboutNote8Title;
+
+  /// No description provided for @aboutNote8Text.
+  ///
+  /// In de, this message translates to:
+  /// **'Fehler und Sicherheitslücken bitte über „Problem melden“ auf GitHub melden.'**
+  String get aboutNote8Text;
+
+  /// No description provided for @privacyTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Datenschutz'**
+  String get privacyTitle;
+
+  /// No description provided for @privacy1.
+  ///
+  /// In de, this message translates to:
+  /// **'Die App spricht nur mit deinem eigenen Server. Sie enthält keine Werbung, keine Nutzungsanalyse und keine Absturzberichte.'**
+  String get privacy1;
+
+  /// No description provided for @privacy2.
+  ///
+  /// In de, this message translates to:
+  /// **'Auf dem Gerät speichert sie deine Anmeldung, deine Einstellungen, zwischengespeicherte und offline gespeicherte Bücher.'**
+  String get privacy2;
+
+  /// No description provided for @privacy3.
+  ///
+  /// In de, this message translates to:
+  /// **'Der Server sendet nur auf deine ausdrückliche Aktion etwas nach außen: Die Metadatensuche schickt den Suchbegriff an Open Library, Google Books, Hardcover oder Comic Vine (die beiden letzten nur mit eigenem Schlüssel) und lädt Cover von dort und von archive.org. Der E-Mail-Versand nutzt den eingestellten Mailserver, die Anmeldung per OIDC den eingestellten Anbieter.'**
+  String get privacy3;
+
+  /// No description provided for @privacy4.
+  ///
+  /// In de, this message translates to:
+  /// **'Bei jeder Anmeldung und jedem Fehlversuch schreibt der Server Benutzername und IP-Adresse in sein Protokoll. Die Einträge bleiben so lange, wie Docker das Container-Protokoll aufbewahrt.'**
+  String get privacy4;
+
+  /// No description provided for @zoomFitHeight.
+  ///
+  /// In de, this message translates to:
+  /// **'Seitenhöhe'**
+  String get zoomFitHeight;
+
+  /// No description provided for @spreadCover.
+  ///
+  /// In de, this message translates to:
+  /// **'Titelseite einzeln'**
+  String get spreadCover;
+
+  /// No description provided for @spreadCoverHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wie im gedruckten Buch; aus: Seite 1 und 2 nebeneinander'**
+  String get spreadCoverHint;
+
+  /// No description provided for @rtlLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Von rechts nach links'**
+  String get rtlLabel;
+
+  /// No description provided for @rtlHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Leserichtung für Manga'**
+  String get rtlHint;
+
+  /// No description provided for @slideshowInterval.
+  ///
+  /// In de, this message translates to:
+  /// **'Diashow: Sekunden je Seite'**
+  String get slideshowInterval;
+
+  /// No description provided for @slideshowStart.
+  ///
+  /// In de, this message translates to:
+  /// **'Diashow starten'**
+  String get slideshowStart;
+
+  /// No description provided for @slideshowStop.
+  ///
+  /// In de, this message translates to:
+  /// **'Diashow beenden'**
+  String get slideshowStop;
+
+  /// No description provided for @columnsLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Spalten auf breiten Bildschirmen'**
+  String get columnsLabel;
+
+  /// No description provided for @columnGap.
+  ///
+  /// In de, this message translates to:
+  /// **'Abstand zwischen den Spalten'**
+  String get columnGap;
+
+  /// No description provided for @gapNarrow.
+  ///
+  /// In de, this message translates to:
+  /// **'Schmal'**
+  String get gapNarrow;
+
+  /// No description provided for @gapMedium.
+  ///
+  /// In de, this message translates to:
+  /// **'Mittel'**
+  String get gapMedium;
+
+  /// No description provided for @gapWide.
+  ///
+  /// In de, this message translates to:
+  /// **'Breit'**
+  String get gapWide;
+
+  /// No description provided for @copyText.
+  ///
+  /// In de, this message translates to:
+  /// **'Kopieren'**
+  String get copyText;
+
+  /// No description provided for @copied.
+  ///
+  /// In de, this message translates to:
+  /// **'Kopiert'**
+  String get copied;
+
+  /// No description provided for @bookInfo.
+  ///
+  /// In de, this message translates to:
+  /// **'Über dieses Buch'**
+  String get bookInfo;
+
+  /// No description provided for @dragToReorder.
+  ///
+  /// In de, this message translates to:
+  /// **'Ziehen zum Verschieben'**
+  String get dragToReorder;
+
   /// No description provided for @cancel.
   ///
   /// In de, this message translates to:
@@ -1779,18 +2037,6 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Breit'**
   String get widthWide;
-
-  /// No description provided for @twoColumns.
-  ///
-  /// In de, this message translates to:
-  /// **'Zwei Spalten'**
-  String get twoColumns;
-
-  /// No description provided for @twoColumnsHint.
-  ///
-  /// In de, this message translates to:
-  /// **'Auf breiten Bildschirmen wie ein aufgeschlagenes Buch'**
-  String get twoColumnsHint;
 
   /// No description provided for @justify.
   ///

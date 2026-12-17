@@ -3,10 +3,13 @@
 import './foliate/view.js'
 import { Overlayer } from './foliate/overlayer.js'
 import { makeComicBook } from './foliate/comic-book.js'
+import { fixedGestures, stripZoom } from './fixed-gestures.js'
 
 const status = document.getElementById('status')
 let view
 let relocateTimer
+/** Gesten bei festen Seiten (PDF, Comics) */
+let gestures = null
 
 /** Ereignis an die App bzw. die Weboberfläche */
 const send = (type, data = {}) => {
@@ -21,11 +24,12 @@ const send = (type, data = {}) => {
 let style = {
   background: '#1A130E', foreground: '#F4EEE4', link: '#E2B567',
   fontSize: 100, fontFamily: '', lineHeight: 1.5, justify: true, hyphenate: true,
-  flow: 'paginated', maxInlineSize: 720, maxColumnCount: 2, margin: 48,
+  flow: 'paginated', maxInlineSize: 720, maxColumnCount: 2, gap: '6%', margin: 48,
   // Umblättern: 'both' | 'tap' | 'swipe'
   pageTurn: 'both',
-  // PDF und Comics: 'fit-page' | 'fit-width' | Faktor; Doppelseiten; Comics untereinander
-  zoom: 'fit-page', spread: true, strip: false,
+  // PDF und Comics: 'fit-page' | 'fit-width' | 'fit-height' | Faktor; Doppelseiten (Titelseite
+  // einzeln oder mit Seite 2); Comics untereinander und von rechts nach links (Manga)
+  zoom: 'fit-page', spread: true, spreadCover: true, strip: false, rtl: false,
 }
 
 const isDark = hex => {
@@ -73,7 +77,8 @@ const applyStyle = () => {
   if (!r) return
   if (view.isFixedLayout) return applyFixed(r)
   r.setAttribute('flow', style.flow)
-  r.setAttribute('gap', '6%')
+  r.toggleAttribute('animated', !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  r.setAttribute('gap', style.gap)
   r.setAttribute('margin', `${style.margin}px`)
   r.setAttribute('max-inline-size', `${style.maxInlineSize}px`)
   r.setAttribute('max-column-count', String(style.maxColumnCount))
@@ -84,19 +89,33 @@ const applyStyle = () => {
 let fixedBusy = Promise.resolve()
 const applyFixed = r => {
   fixedBusy = fixedBusy.then(async () => {
+    gestures?.reset()
     r.setAttribute('zoom', String(style.zoom))
-    const spread = style.spread ? undefined : 'none'
-    const rendition = (view.book.rendition ??= {})
-    if (rendition.spread !== spread) {
-      const index = r.index
-      rendition.spread = spread
-      r.open(view.book)
-      if (index >= 0) await r.goTo({ index })
-    }
+    const index = r.index
+    if (applyLayout(r) && index >= 0) await r.goTo({ index })
     const wantStrip = style.strip && isComic
     if (wantStrip && !strip) showStrip()
     else if (!wantStrip && strip) hideStrip()
   }).catch(() => {})
+}
+
+/** Doppelseiten, Titelseite und Leserichtung setzen; liefert, ob neu aufgeteilt wurde.
+ *  Läuft synchron, damit es vor dem ersten Anzeigen nicht mit dem Laden der Seiten kollidiert. */
+const applyLayout = r => {
+  const book = view.book
+  const rendition = (book.rendition ??= {})
+  const spread = style.spread ? undefined : 'none'
+  const dir = isComic ? (style.rtl ? 'rtl' : 'ltr') : book.dir
+  // Titelseite einzeln (wie gedruckt) oder gleich mit Seite 2 zusammen
+  const first = book.sections[0]
+  if (first && !('cartariumSpread' in first)) first.cartariumSpread = first.pageSpread
+  const pageSpread = style.spreadCover ? first?.cartariumSpread : dir === 'rtl' ? 'right' : 'left'
+  if (rendition.spread === spread && book.dir === dir && first?.pageSpread === pageSpread) return false
+  rendition.spread = spread
+  book.dir = dir
+  if (first) first.pageSpread = pageSpread
+  r.open(book)
+  return true
 }
 
 // ---- Comics als Long-Strip: alle Seiten untereinander, Bilder erst kurz vor dem Sichtbarwerden ----
@@ -132,6 +151,7 @@ function showStrip() {
     }, 150)
   })
   strip.addEventListener('click', onTap)
+  stripZoom(strip)
   strip.loader = loader
   document.body.append(strip)
   view.style.visibility = 'hidden'
@@ -181,29 +201,24 @@ const onTap = event => {
   // Gemessen an der Leseansicht selbst: window.innerWidth stimmt in eingebetteten Rahmen
   // auf Mobilgeräten oft nicht (z. B. 980 statt 400), dann landet jeder Tipp links oder rechts.
   const page = (strip ?? view).getBoundingClientRect()
-  const x = (frame ? frame.getBoundingClientRect().left : 0) + event.clientX - page.left
+  // Comic-Seiten sind skalierte Rahmen: deren Koordinaten erst auf die Anzeige umrechnen
+  const rect = frame?.getBoundingClientRect()
+  const ratio = frame ? rect.width / (frame.offsetWidth || rect.width || 1) : 1
+  const x = (frame ? rect.left : 0) + event.clientX * ratio - page.left
   const zones = style.pageTurn !== 'swipe'
-  if (zones && x < page.width * 0.25) strip ? stripScroll(-1) : view.goLeft()
-  else if (zones && x > page.width * 0.75) strip ? stripScroll(1) : view.goRight()
+  if (zones && x < page.width * 0.25) go(-1)
+  else if (zones && x > page.width * 0.75) go(1)
   else send('tap')
 }
 
-// Ein Finger zittert beim Tippen immer ein paar Pixel. Der Paginator rechnet daraus eine
-// Wischgeschwindigkeit und blättert; deshalb sieht er Bewegungen erst ab dieser Strecke.
-const SWIPE_SLOP = 12
-let touchStart = null
-const onTouchStart = event => {
-  const t = event.touches[0]
-  touchStart = t ? { x: t.screenX, y: t.screenY, swiping: false } : null
-}
+/** Blättern nach links (-1) oder rechts (1); feste Seiten gleiten dabei */
+const go = side => strip ? stripScroll(side)
+  : gestures ? gestures.slide(side)
+  : side < 0 ? view?.goLeft() : view?.goRight()
 
-/** Wischgesten des Paginators abfangen, bevor er sie sieht: kleine immer, bei „Nur Tippen“ alle */
+/** Bei „Nur Tippen“ sieht der Paginator keine Wischgesten */
 const onTouchMove = event => {
-  if (style.flow !== 'paginated' || event.touches.length !== 1) return
-  const t = event.touches[0]
-  if (touchStart && !touchStart.swiping)
-    touchStart.swiping = Math.hypot(t.screenX - touchStart.x, t.screenY - touchStart.y) > SWIPE_SLOP
-  if (style.pageTurn === 'tap' || !touchStart?.swiping) event.stopImmediatePropagation()
+  if (style.flow === 'paginated' && style.pageTurn === 'tap') event.stopImmediatePropagation()
 }
 
 const onKey = event => {
@@ -320,8 +335,8 @@ async function open({ url, token, name, pages, locator, style: s, annotations: l
       markImagePage(doc)
       doc.addEventListener('click', onTap)
       doc.addEventListener('keydown', onKey)
-      doc.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
-      doc.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })
+      if (gestures) gestures.attach(doc)
+      else doc.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })
       doc.addEventListener('mouseup', onSelectionEnd(doc, index))
       doc.addEventListener('touchend', onSelectionEnd(doc, index))
     })
@@ -338,6 +353,17 @@ async function open({ url, token, name, pages, locator, style: s, annotations: l
       if (a) send('annotation', { id: a.id })
     })
     await view.open(file)
+    if (view.isFixedLayout) applyLayout(view.renderer)
+    if (view.isFixedLayout) gestures = fixedGestures({
+      host: view.renderer,
+      fitZoom: () => String(style.zoom),
+      canSwipe: () => style.pageTurn !== 'tap',
+      turn: async side => {
+        const before = view.renderer.index
+        await (side < 0 ? view.goLeft() : view.goRight())
+        return view.renderer.index !== before
+      },
+    })
     if (appleWebKit) view.book.transformTarget?.addEventListener('data', xhtmlAsHtml)
     applyStyle()
     status.textContent = ''
@@ -387,10 +413,20 @@ async function search({ query }) {
 
 const commands = {
   open,
-  next: () => strip ? stripScroll(1) : view?.goRight(),
-  prev: () => strip ? stripScroll(-1) : view?.goLeft(),
-  goTo: ({ target }) => view?.goTo(target),
-  goToFraction: ({ fraction }) => strip ? stripGoTo(fraction) : view?.goToFraction(fraction),
+  next: () => go(1),
+  prev: () => go(-1),
+  // Diashow: in Leserichtung weiter; am Ende meldet der Leser „end“
+  forward: async () => {
+    if (strip) {
+      if (strip.scrollTop + strip.clientHeight >= strip.scrollHeight - 2) return send('end')
+      return stripScroll(1)
+    }
+    const before = view?.renderer?.index
+    await go(view?.book?.dir === 'rtl' ? -1 : 1)
+    if (view?.renderer?.index === before) send('end')
+  },
+  goTo: ({ target }) => { gestures?.reset(); return view?.goTo(target) },
+  goToFraction: ({ fraction }) => { gestures?.reset(); return strip ? stripGoTo(fraction) : view?.goToFraction(fraction) },
   style: s => { style = { ...style, ...s }; applyStyle() },
   annotations: setAnnotations,
   font: addFont,

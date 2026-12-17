@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../core/repository.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../audio/audiobook_page.dart';
 import '../offline/offline_page.dart';
@@ -351,6 +352,51 @@ class BookActions extends StatelessWidget {
 String safeFileName(String name) =>
     name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ').trim();
 
+/// Eckdaten eines Buchs als Zeilen „Bezeichnung – Wert“ (Buchseite und Info im Leser)
+List<(String, String)> bookFacts(L l, BookDetail book) => [
+  if (book.format != null) (l.format, book.format!),
+  if (book.language != null) (l.language, book.language!),
+  if (book.published != null) (l.published, book.published!),
+  if (book.pageCount != null) (l.pages, '${book.pageCount}'),
+  if (book.durationMs != null)
+    (l.duration, formatDuration(Duration(milliseconds: book.durationMs!))),
+  if (book.narrators.isNotEmpty) (l.narrators, book.narrators.join(', ')),
+  if (book.isbn != null) (l.isbn, book.isbn!),
+];
+
+/// Eine Zeile der Eckdaten, unten durch eine Linie getrennt
+class FactRow extends StatelessWidget {
+  const FactRow(this.label, this.value, {super.key});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = context.skin;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: skin.line)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 140,
+            child: Text(
+              label,
+              style: TextStyle(color: skin.muted, fontSize: 14),
+            ),
+          ),
+          Expanded(
+            child: SelectableText(value, style: const TextStyle(fontSize: 14)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Overview extends StatelessWidget {
   const _Overview({required this.book});
 
@@ -360,16 +406,7 @@ class _Overview extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l;
     final skin = context.skin;
-    final rows = <(String, String)>[
-      if (book.format != null) (l.format, book.format!),
-      if (book.language != null) (l.language, book.language!),
-      if (book.published != null) (l.published, book.published!),
-      if (book.pageCount != null) (l.pages, '${book.pageCount}'),
-      if (book.durationMs != null)
-        (l.duration, formatDuration(Duration(milliseconds: book.durationMs!))),
-      if (book.narrators.isNotEmpty) (l.narrators, book.narrators.join(', ')),
-      if (book.isbn != null) (l.isbn, book.isbn!),
-    ];
+    final rows = bookFacts(l, book);
     final repo = context.repo;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -417,30 +454,7 @@ class _Overview extends StatelessWidget {
           ),
           const SizedBox(height: 20),
         ],
-        for (final (label, value) in rows)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: skin.line)),
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 140,
-                  child: Text(
-                    label,
-                    style: TextStyle(color: skin.muted, fontSize: 14),
-                  ),
-                ),
-                Expanded(
-                  child: SelectableText(
-                    value,
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        for (final (label, value) in rows) FactRow(label, value),
         if (book.seriesIds.isNotEmpty)
           BookStrip(
             title: l.moreFromSeries(book.series.first.name),

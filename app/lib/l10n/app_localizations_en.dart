@@ -15,6 +15,149 @@ class LEn extends L {
   String get ok => 'OK';
 
   @override
+  String get aboutCoffee =>
+      'If you want to support the project, I\'d be glad of a coffee. Cartarium stays free of charge and free software.';
+
+  @override
+  String get aboutLicence =>
+      'Free software under the GNU Affero General Public License, version 3 or later.';
+
+  @override
+  String get aboutSource => 'Source code';
+
+  @override
+  String get aboutReport => 'Report a problem';
+
+  @override
+  String get aboutNotesTitle => 'Intended use and notes';
+
+  @override
+  String get aboutNote1Title => '1. What Cartarium is for.';
+
+  @override
+  String get aboutNote1Text =>
+      'Your own library of e-books, comics and audiobooks on your own server – for reading and listening in the app and in the browser.';
+
+  @override
+  String get aboutNote2Title => '2. What Cartarium does not do.';
+
+  @override
+  String get aboutNote2Text =>
+      'It does not get books for you, does not remove copy protection and sends no data to the developer.';
+
+  @override
+  String get aboutNote3Title => '3. Your files.';
+
+  @override
+  String get aboutNote3Text =>
+      'The server writes metadata into book files only on request, through a checked copy. Cartarium is not a replacement for a backup.';
+
+  @override
+  String get aboutNote4Title => '4. Operation.';
+
+  @override
+  String get aboutNote4Text =>
+      'Meant for the home network or access via VPN. Whoever makes the server reachable directly from the internet is responsible for securing and updating it.';
+
+  @override
+  String get aboutNote5Title => '5. Back up your data.';
+
+  @override
+  String get aboutNote5Text =>
+      'Back up the server\'s data folder with the nightly backup and your books regularly on another drive as well.';
+
+  @override
+  String get aboutNote6Title => '6. Open source.';
+
+  @override
+  String get aboutNote6Text =>
+      'Provided free of charge and outside any business activity; the source code is public.';
+
+  @override
+  String get aboutNote7Title => '7. Updates.';
+
+  @override
+  String get aboutNote7Text =>
+      'Bug fixes and security updates where possible. Please always use the latest version.';
+
+  @override
+  String get aboutNote8Title => '8. Contact.';
+
+  @override
+  String get aboutNote8Text =>
+      'Please report bugs and security issues via “Report a problem” on GitHub.';
+
+  @override
+  String get privacyTitle => 'Privacy';
+
+  @override
+  String get privacy1 =>
+      'The app only talks to your own server. It contains no ads, no usage analytics and no crash reports.';
+
+  @override
+  String get privacy2 =>
+      'On the device it stores your sign-in, your settings, and cached and offline books.';
+
+  @override
+  String get privacy3 =>
+      'The server only sends something outside when you explicitly ask for it: the metadata search sends the search term to Open Library, Google Books, Hardcover or Comic Vine (the last two only with your own key) and loads covers from there and from archive.org. Sending e-mail uses the configured mail server, OIDC sign-in the configured provider.';
+
+  @override
+  String get privacy4 =>
+      'For every sign-in and every failed attempt the server writes the user name and IP address to its log. The entries stay as long as Docker keeps the container log.';
+
+  @override
+  String get zoomFitHeight => 'Page height';
+
+  @override
+  String get spreadCover => 'Cover on its own';
+
+  @override
+  String get spreadCoverHint => 'As in print; off: pages 1 and 2 side by side';
+
+  @override
+  String get rtlLabel => 'Right to left';
+
+  @override
+  String get rtlHint => 'Reading direction for manga';
+
+  @override
+  String get slideshowInterval => 'Slideshow: seconds per page';
+
+  @override
+  String get slideshowStart => 'Start slideshow';
+
+  @override
+  String get slideshowStop => 'Stop slideshow';
+
+  @override
+  String get columnsLabel => 'Columns on wide screens';
+
+  @override
+  String get columnGap => 'Space between columns';
+
+  @override
+  String get gapNarrow => 'Narrow';
+
+  @override
+  String get gapMedium => 'Medium';
+
+  @override
+  String get gapWide => 'Wide';
+
+  @override
+  String get copyText => 'Copy';
+
+  @override
+  String get copied => 'Copied';
+
+  @override
+  String get bookInfo => 'About this book';
+
+  @override
+  String get dragToReorder => 'Drag to reorder';
+
+  @override
   String get cancel => 'Cancel';
 
   @override
@@ -934,12 +1077,6 @@ class LEn extends L {
 
   @override
   String get widthWide => 'Wide';
-
-  @override
-  String get twoColumns => 'Two columns';
-
-  @override
-  String get twoColumnsHint => 'On wide screens like an open book';
 
   @override
   String get justify => 'Justified text';

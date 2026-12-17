@@ -248,7 +248,7 @@ pub async fn find(
             .push_bind(other)
             .push(") AND ");
         push_similarity(&mut qb, other);
-        qb.push(" > 0");
+        qb.push(" >= ").push_bind(SIMILAR_MIN);
     }
     let tags: Vec<i64> = q
         .tags
@@ -380,13 +380,24 @@ pub async fn find(
     Ok(Page { items, next_cursor })
 }
 
-/// Ähnlichkeit zu einem anderen Buch: gemeinsame Autoren zählen doppelt, Schlagwörter einfach
+/// Ab diesem Wert gilt ein Buch als ähnlich: ein gemeinsamer Autor genügt, ein seltenes
+/// Schlagwort auch, ein häufiges nur zusammen mit weiteren oder in derselben Bibliothek.
+const SIMILAR_MIN: f64 = 0.8;
+
+/// 1 minus der Anteil der Bücher, an denen das Schlagwort `x.tag_id` hängt
+const RARITY: &str = "(1.0 - (SELECT COUNT(*) FROM book_tags z WHERE z.tag_id = x.tag_id) * 1.0 / (SELECT COUNT(*) FROM books))";
+
+/// Ähnlichkeit zu einem anderen Buch: gemeinsame Autoren zählen 2, gemeinsame Schlagwörter
+/// je nach Seltenheit fast 1 (hängt an wenigen Büchern) bis 0 (hängt an allen).
+/// Dieselbe Bibliothek verstärkt die Übereinstimmung um die Hälfte, schafft aber keine.
 fn push_similarity(qb: &mut QueryBuilder<'_, Sqlite>, other: i64) {
-    qb.push("(2 * (SELECT COUNT(*) FROM book_authors x JOIN book_authors y ON y.author_id = x.author_id AND y.role = 'author' WHERE x.book_id = b.id AND x.role = 'author' AND y.book_id = ")
+    qb.push("((2 * (SELECT COUNT(*) FROM book_authors x JOIN book_authors y ON y.author_id = x.author_id AND y.role = 'author' WHERE x.book_id = b.id AND x.role = 'author' AND y.book_id = ")
         .push_bind(other)
-        .push(") + (SELECT COUNT(*) FROM book_tags x JOIN book_tags y ON y.tag_id = x.tag_id WHERE x.book_id = b.id AND y.book_id = ")
+        .push(") + COALESCE((SELECT SUM(") .push(RARITY).push(" * ").push(RARITY).push(") FROM book_tags x JOIN book_tags y ON y.tag_id = x.tag_id WHERE x.book_id = b.id AND y.book_id = ")
         .push_bind(other)
-        .push("))");
+        .push("), 0)) * CASE WHEN b.library_id = (SELECT library_id FROM books WHERE id = ")
+        .push_bind(other)
+        .push(") THEN 1.5 ELSE 1.0 END)");
 }
 
 /// Buch samt Dateien löschen (nur Administratoren). Die Pfade kommen aus der Datenbank;

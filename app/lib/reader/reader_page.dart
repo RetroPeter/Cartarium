@@ -103,6 +103,9 @@ class _ReaderPageState extends State<ReaderPage> {
   ({String cfi, String text})? _selection;
   final _search = ReaderSearch();
 
+  /// Diashow (Comics): blättert nach den eingestellten Sekunden weiter
+  Timer? _slideshow;
+
   // Das Inhaltsverzeichnis eines Comics besteht nur aus Bilddateinamen
   bool get _isComic => widget.file.format == 'cbz';
   // Lesezeichen und Markierungen gehören zum Konto; beim Reinschauen bleibt nichts zurück
@@ -112,6 +115,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void initState() {
     super.initState();
     unawaited(WakelockPlus.enable().catchError((_) {}));
+    _systemBars(show: false);
     if (!kIsWeb) unawaited(_startLocal());
     unawaited(
       _repo.fonts().then((f) {
@@ -169,6 +173,8 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void dispose() {
     unawaited(WakelockPlus.disable().catchError((_) {}));
+    _slideshow?.cancel();
+    _systemBars(show: true);
     _local
       ?..source = null
       ..pageSource = null;
@@ -215,6 +221,7 @@ class _ReaderPageState extends State<ReaderPage> {
           _loaded = true;
           _fixed = m['fixedLayout'] == true;
           _chrome = _wide;
+          _systemBars(show: _chrome);
           _toc = [
             for (final t in m['toc'] as List? ?? const [])
               TocItem((t as Map).cast()),
@@ -231,11 +238,16 @@ class _ReaderPageState extends State<ReaderPage> {
           _save = Timer(const Duration(seconds: 2), _saveNow);
         }
       case 'tap':
-        if (!_wide) setState(() => _chrome = !_chrome);
+        if (!_wide) {
+          setState(() => _chrome = !_chrome);
+          _systemBars(show: _chrome);
+        }
+      case 'end':
+        _stopSlideshow();
       case 'selection':
         final cfi = m['cfi'] as String?;
         setState(
-          () => _selection = cfi == null || !_notes
+          () => _selection = cfi == null
               ? null
               : (cfi: cfi, text: m['text'] as String? ?? ''),
         );
@@ -332,6 +344,65 @@ class _ReaderPageState extends State<ReaderPage> {
       _sentFonts.remove(id);
     }
   }
+
+  /// Statusleiste und Navigationsleiste des Systems nur mit den eigenen Leisten zeigen
+  void _systemBars({required bool show}) {
+    if (kIsWeb) return;
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        show ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
+      ).catchError((_) {}),
+    );
+  }
+
+  void _toggleSlideshow() =>
+      _slideshow == null ? _nextSlide() : _stopSlideshow();
+
+  /// Jede Seite neu stellen: eine geänderte Dauer gilt ab der nächsten Seite
+  void _nextSlide() {
+    setState(
+      () => _slideshow = Timer(Duration(seconds: _prefs.slideshowSeconds), () {
+        _channel?.send('forward');
+        if (mounted && _slideshow != null) _nextSlide();
+      }),
+    );
+  }
+
+  void _stopSlideshow() {
+    _slideshow?.cancel();
+    if (mounted) setState(() => _slideshow = null);
+  }
+
+  void _copySelection() {
+    final text = _selection?.text ?? '';
+    unawaited(Clipboard.setData(ClipboardData(text: text)));
+    _clearSelection();
+    showMessage(context, context.l.copied);
+  }
+
+  void _searchSelection() {
+    final query = _selection?.text.trim() ?? '';
+    _clearSelection();
+    if (query.isEmpty) return;
+    _search.start(query);
+    _channel?.send('search', {'query': query});
+    _openSearch();
+  }
+
+  void _clearSelection() {
+    _channel?.send('deselect');
+    setState(() => _selection = null);
+  }
+
+  Future<void> _openSearch() => showSearchSheet(
+    context,
+    _search,
+    onSearch: (q) {
+      _search.start(q);
+      _channel?.send('search', {'query': q});
+    },
+    onOpen: (cfi) => _channel?.send('goTo', {'target': cfi}),
+  );
 
   void _setPrefs(ReaderPrefs prefs) {
     unawaited(_sendFont(prefs.customFont));
@@ -500,12 +571,11 @@ class _ReaderPageState extends State<ReaderPage> {
             bottom: _wide || _chrome ? 12 : 24,
             child: Center(
               child: _SelectionBar(
-                onHighlight: _highlight,
-                onNote: () => _highlight(withNote: true),
-                onClose: () {
-                  _channel?.send('deselect');
-                  setState(() => _selection = null);
-                },
+                onHighlight: _notes ? _highlight : null,
+                onNote: _notes ? () => _highlight(withNote: true) : null,
+                onCopy: _copySelection,
+                onSearch: _fixed ? null : _searchSelection,
+                onClose: _clearSelection,
               ),
             ),
           ),
@@ -606,15 +676,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   IconButton(
                     tooltip: l.searchInBook,
                     icon: const Icon(Icons.search),
-                    onPressed: () => showSearchSheet(
-                      context,
-                      _search,
-                      onSearch: (q) {
-                        _search.start(q);
-                        _channel?.send('search', {'query': q});
-                      },
-                      onOpen: (cfi) => _channel?.send('goTo', {'target': cfi}),
-                    ),
+                    onPressed: _openSearch,
                   ),
                 if (_notes) ...[
                   IconButton(
@@ -639,6 +701,24 @@ class _ReaderPageState extends State<ReaderPage> {
                     ),
                   ),
                 ],
+                if (_isComic)
+                  IconButton(
+                    tooltip: _slideshow == null
+                        ? l.slideshowStart
+                        : l.slideshowStop,
+                    icon: Icon(
+                      _slideshow == null
+                          ? Icons.play_circle_outline
+                          : Icons.pause_circle,
+                      color: _slideshow == null ? null : skin.accent,
+                    ),
+                    onPressed: _toggleSlideshow,
+                  ),
+                IconButton(
+                  tooltip: l.bookInfo,
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => showBookInfoSheet(context, widget.book),
+                ),
                 IconButton(
                   tooltip: l.readerSettings,
                   icon: const Icon(Icons.text_fields),
@@ -765,11 +845,18 @@ class _SelectionBar extends StatelessWidget {
   const _SelectionBar({
     required this.onHighlight,
     required this.onNote,
+    required this.onCopy,
+    required this.onSearch,
     required this.onClose,
   });
 
-  final VoidCallback onHighlight;
-  final VoidCallback onNote;
+  /// Ohne Konto (Reinschauen) gibt es keine Markierungen
+  final VoidCallback? onHighlight;
+  final VoidCallback? onNote;
+  final VoidCallback onCopy;
+
+  /// Nur bei Büchern mit Textsuche
+  final VoidCallback? onSearch;
   final VoidCallback onClose;
 
   @override
@@ -785,16 +872,29 @@ class _SelectionBar extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextButton.icon(
-              icon: const Icon(Icons.border_color_outlined, size: 18),
-              label: Text(l.highlight),
-              onPressed: onHighlight,
+            if (onHighlight != null)
+              IconButton(
+                tooltip: l.highlight,
+                icon: const Icon(Icons.border_color_outlined, size: 20),
+                onPressed: onHighlight,
+              ),
+            if (onNote != null)
+              IconButton(
+                tooltip: l.addNote,
+                icon: const Icon(Icons.edit_note),
+                onPressed: onNote,
+              ),
+            IconButton(
+              tooltip: l.copyText,
+              icon: const Icon(Icons.copy, size: 20),
+              onPressed: onCopy,
             ),
-            TextButton.icon(
-              icon: const Icon(Icons.edit_note, size: 20),
-              label: Text(l.addNote),
-              onPressed: onNote,
-            ),
+            if (onSearch != null)
+              IconButton(
+                tooltip: l.searchInBook,
+                icon: const Icon(Icons.search),
+                onPressed: onSearch,
+              ),
             IconButton(
               tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
               icon: const Icon(Icons.close, size: 18),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/models.dart';
 import '../core/texts.dart';
 import '../l10n/app_localizations.dart';
+import '../pages/book_page.dart' show FactRow, bookFacts;
 import '../theme/skin.dart';
 import 'reader_prefs.dart';
 
@@ -11,6 +12,45 @@ const highlightColors = ['#FACC15', '#4ADE80', '#38BDF8', '#F472B6', '#FB923C'];
 
 Color _color(String hex) =>
     Color(int.parse('FF${hex.replaceAll('#', '')}', radix: 16));
+
+// ---- Über dieses Buch ----
+
+/// Eckdaten und Beschreibung, ohne den Leser zu verlassen
+Future<void> showBookInfoSheet(BuildContext context, BookDetail book) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) {
+        final l = sheet.l;
+        final skin = sheet.skin;
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          builder: (_, scroll) => ListView(
+            controller: scroll,
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            children: [
+              Text(book.title, style: Theme.of(sheet).textTheme.titleLarge),
+              if (book.authors.isNotEmpty)
+                Text(book.authorLine, style: TextStyle(color: skin.muted)),
+              if (book.series.isNotEmpty)
+                Text(
+                  book.series.map((s) => s.label).join(' · '),
+                  style: TextStyle(color: skin.muted),
+                ),
+              const SizedBox(height: 12),
+              for (final (label, value) in bookFacts(l, book))
+                FactRow(label, value),
+              if (book.tags.isNotEmpty) FactRow(l.tags, book.tags.join(', ')),
+              if (book.description != null) ...[
+                const SizedBox(height: 16),
+                SelectableText(book.description!),
+              ],
+            ],
+          ),
+        );
+      },
+    );
 
 // ---- Inhaltsverzeichnis ----
 
@@ -554,6 +594,7 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
               [
                 (FixedZoom.fitPage, l.zoomFitPage),
                 (FixedZoom.fitWidth, l.zoomFitWidth),
+                (FixedZoom.fitHeight, l.zoomFitHeight),
                 (FixedZoom.z50, '50 %'),
                 (FixedZoom.z75, '75 %'),
                 (FixedZoom.z100, '100 %'),
@@ -571,8 +612,16 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
             value: p.spread,
             onChanged: (v) => set(p.copyWith(spread: v)),
           ),
+          if (p.spread)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l.spreadCover),
+              subtitle: Text(l.spreadCoverHint),
+              value: p.spreadCover,
+              onChanged: (v) => set(p.copyWith(spreadCover: v)),
+            ),
         ],
-        if (kinds.contains(ReaderKind.comic))
+        if (kinds.contains(ReaderKind.comic)) ...[
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(l.stripLabel),
@@ -580,6 +629,22 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
             value: p.strip,
             onChanged: (v) => set(p.copyWith(strip: v)),
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.rtlLabel),
+            subtitle: Text(l.rtlHint),
+            value: p.rtl,
+            onChanged: (v) => set(p.copyWith(rtl: v)),
+          ),
+          row(
+            l.slideshowInterval,
+            choice(
+              [for (final s in ReaderPrefs.slideshowChoices) (s, '$s s')],
+              p.slideshowSeconds,
+              (v) => set(p.copyWith(slideshowSeconds: v)),
+            ),
+          ),
+        ],
         if (text) ...[
           row(
             l.readerTheme,
@@ -656,13 +721,29 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
               (v) => set(p.copyWith(width: v)),
             ),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l.twoColumns),
-            subtitle: Text(l.twoColumnsHint),
-            value: p.twoColumns,
-            onChanged: (v) => set(p.copyWith(twoColumns: v)),
+          row(
+            l.columnsLabel,
+            choice(
+              [
+                for (final n in const [1, 2, 3]) (n, '$n'),
+              ],
+              p.columns,
+              (v) => set(p.copyWith(columns: v)),
+            ),
           ),
+          if (p.columns > 1)
+            row(
+              l.columnGap,
+              choice(
+                [
+                  (ColumnGap.narrow, l.gapNarrow),
+                  (ColumnGap.medium, l.gapMedium),
+                  (ColumnGap.wide, l.gapWide),
+                ],
+                p.gap,
+                (v) => set(p.copyWith(gap: v)),
+              ),
+            ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(l.justify),

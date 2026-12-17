@@ -1054,3 +1054,70 @@ async fn blocked_tags_hide_books_and_profile_email() {
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
+
+/// Ein gemeinsames, häufiges Schlagwort über Bibliotheken hinweg macht nicht ähnlich;
+/// ein seltenes in derselben Bibliothek schon.
+#[tokio::test]
+async fn similar_books_weigh_rare_tags_and_library() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let comics = library(&ctx, &token).await;
+    let db = &ctx.state.db;
+    let travel: i64 = sqlx::query_scalar(
+        "INSERT INTO libraries (name, created_at) VALUES ('Reiseführer', 0) RETURNING id",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let book = |library: i64, title: &'static str, tags: &'static [&'static str]| async move {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO books (library_id, kind, title, sort_title, added_at, updated_at)
+             VALUES (?, 'comic', ?, ?, 0, 0) RETURNING id",
+        )
+        .bind(library)
+        .bind(title)
+        .bind(title)
+        .fetch_one(db)
+        .await
+        .unwrap();
+        for tag in tags {
+            sqlx::query("INSERT OR IGNORE INTO tags (name) VALUES (?)")
+                .bind(tag)
+                .execute(db)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO book_tags (book_id, tag_id) SELECT ?, id FROM tags WHERE name = ?",
+            )
+            .bind(id)
+            .bind(tag)
+            .execute(db)
+            .await
+            .unwrap();
+        }
+        id
+    };
+    let asterix = book(comics, "Asterix der Gallier", &["Abenteuer", "Gallier"]).await;
+    let costa_rica = book(travel, "Costa Rica", &["Abenteuer"]).await;
+    let other_gauls = book(comics, "Die Gallier kommen", &["Gallier"]).await;
+    for title in ["Thailand", "Vietnam", "Peru", "Island"] {
+        book(travel, title, &["Abenteuer"]).await;
+    }
+
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books?similar_to={asterix}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    let ids: Vec<i64> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_i64().unwrap())
+        .collect();
+    assert!(ids.contains(&other_gauls), "{v}");
+    assert!(!ids.contains(&costa_rica), "{v}");
+}

@@ -15,6 +15,150 @@ class LDe extends L {
   String get ok => 'OK';
 
   @override
+  String get aboutCoffee =>
+      'Wenn du das Projekt unterstützen willst, freue ich mich über einen Kaffee. Cartarium bleibt kostenlos und freie Software.';
+
+  @override
+  String get aboutLicence =>
+      'Freie Software unter der GNU Affero General Public License, Version 3 oder neuer.';
+
+  @override
+  String get aboutSource => 'Quellcode';
+
+  @override
+  String get aboutReport => 'Problem melden';
+
+  @override
+  String get aboutNotesTitle => 'Zweckbestimmung und Hinweise';
+
+  @override
+  String get aboutNote1Title => '1. Wofür Cartarium gedacht ist.';
+
+  @override
+  String get aboutNote1Text =>
+      'Deine eigene Bibliothek mit E-Books, Comics und Hörbüchern auf deinem eigenen Server – zum Lesen und Hören in der App und im Browser.';
+
+  @override
+  String get aboutNote2Title => '2. Was Cartarium nicht macht.';
+
+  @override
+  String get aboutNote2Text =>
+      'Es beschafft keine Bücher, entfernt keinen Kopierschutz und schickt keine Daten an den Entwickler.';
+
+  @override
+  String get aboutNote3Title => '3. Deine Dateien.';
+
+  @override
+  String get aboutNote3Text =>
+      'Metadaten schreibt der Server nur auf Wunsch in die Buchdateien, und zwar über eine geprüfte Kopie. Cartarium ersetzt keine Datensicherung.';
+
+  @override
+  String get aboutNote4Title => '4. Betrieb.';
+
+  @override
+  String get aboutNote4Text =>
+      'Gedacht für das Heimnetz oder den Zugriff per VPN. Wer den Server direkt aus dem Internet erreichbar macht, ist selbst für Absicherung und Updates verantwortlich.';
+
+  @override
+  String get aboutNote5Title => '5. Daten sichern.';
+
+  @override
+  String get aboutNote5Text =>
+      'Den Datenordner des Servers mit der nächtlichen Sicherung und deine Bücher regelmäßig zusätzlich auf einem anderen Datenträger sichern.';
+
+  @override
+  String get aboutNote6Title => '6. Open Source.';
+
+  @override
+  String get aboutNote6Text =>
+      'Kostenlos und außerhalb einer Geschäftstätigkeit bereitgestellt; der Quellcode ist öffentlich.';
+
+  @override
+  String get aboutNote7Title => '7. Updates.';
+
+  @override
+  String get aboutNote7Text =>
+      'Fehlerbehebungen und Sicherheits-Updates nach Möglichkeit. Bitte immer die aktuelle Version nutzen.';
+
+  @override
+  String get aboutNote8Title => '8. Kontakt.';
+
+  @override
+  String get aboutNote8Text =>
+      'Fehler und Sicherheitslücken bitte über „Problem melden“ auf GitHub melden.';
+
+  @override
+  String get privacyTitle => 'Datenschutz';
+
+  @override
+  String get privacy1 =>
+      'Die App spricht nur mit deinem eigenen Server. Sie enthält keine Werbung, keine Nutzungsanalyse und keine Absturzberichte.';
+
+  @override
+  String get privacy2 =>
+      'Auf dem Gerät speichert sie deine Anmeldung, deine Einstellungen, zwischengespeicherte und offline gespeicherte Bücher.';
+
+  @override
+  String get privacy3 =>
+      'Der Server sendet nur auf deine ausdrückliche Aktion etwas nach außen: Die Metadatensuche schickt den Suchbegriff an Open Library, Google Books, Hardcover oder Comic Vine (die beiden letzten nur mit eigenem Schlüssel) und lädt Cover von dort und von archive.org. Der E-Mail-Versand nutzt den eingestellten Mailserver, die Anmeldung per OIDC den eingestellten Anbieter.';
+
+  @override
+  String get privacy4 =>
+      'Bei jeder Anmeldung und jedem Fehlversuch schreibt der Server Benutzername und IP-Adresse in sein Protokoll. Die Einträge bleiben so lange, wie Docker das Container-Protokoll aufbewahrt.';
+
+  @override
+  String get zoomFitHeight => 'Seitenhöhe';
+
+  @override
+  String get spreadCover => 'Titelseite einzeln';
+
+  @override
+  String get spreadCoverHint =>
+      'Wie im gedruckten Buch; aus: Seite 1 und 2 nebeneinander';
+
+  @override
+  String get rtlLabel => 'Von rechts nach links';
+
+  @override
+  String get rtlHint => 'Leserichtung für Manga';
+
+  @override
+  String get slideshowInterval => 'Diashow: Sekunden je Seite';
+
+  @override
+  String get slideshowStart => 'Diashow starten';
+
+  @override
+  String get slideshowStop => 'Diashow beenden';
+
+  @override
+  String get columnsLabel => 'Spalten auf breiten Bildschirmen';
+
+  @override
+  String get columnGap => 'Abstand zwischen den Spalten';
+
+  @override
+  String get gapNarrow => 'Schmal';
+
+  @override
+  String get gapMedium => 'Mittel';
+
+  @override
+  String get gapWide => 'Breit';
+
+  @override
+  String get copyText => 'Kopieren';
+
+  @override
+  String get copied => 'Kopiert';
+
+  @override
+  String get bookInfo => 'Über dieses Buch';
+
+  @override
+  String get dragToReorder => 'Ziehen zum Verschieben';
+
+  @override
   String get cancel => 'Abbrechen';
 
   @override
@@ -937,13 +1081,6 @@ class LDe extends L {
 
   @override
   String get widthWide => 'Breit';
-
-  @override
-  String get twoColumns => 'Zwei Spalten';
-
-  @override
-  String get twoColumnsHint =>
-      'Auf breiten Bildschirmen wie ein aufgeschlagenes Buch';
 
   @override
   String get justify => 'Blocksatz';

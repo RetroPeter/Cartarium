@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_info.dart';
 import '../../core/app_settings.dart';
 import '../../core/models.dart';
 import '../../core/scope.dart';
@@ -294,44 +293,6 @@ class DevicePage extends StatelessWidget {
             style: TextStyle(color: context.skin.muted),
           ),
         ),
-    ]);
-  }
-}
-
-/// Über: Versionen und Lizenzen
-class AboutPage extends StatelessWidget {
-  const AboutPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l;
-    final skin = context.skin;
-    final session = context.app.session;
-    return _Page(l.sectionAbout, [
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(Icons.info_outline, color: skin.accent),
-        title: const Text('Cartarium'),
-        subtitle: Text(
-          [
-            l.appVersion(appVersion),
-            if (session.system != null)
-              l.serverVersion(session.system!.version),
-          ].join(' · '),
-          style: TextStyle(color: skin.muted),
-        ),
-      ),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.gavel_outlined),
-        title: Text(l.licenses),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => showLicensePage(
-          context: context,
-          applicationName: 'Cartarium',
-          applicationVersion: appVersion,
-        ),
-      ),
     ]);
   }
 }
@@ -662,6 +623,7 @@ class _NavigationOrder extends StatelessWidget {
           builder: (context, _) {
             final areas = orderedAreas(settings.sidebarOrder);
             return ReorderableListView(
+              buildDefaultDragHandles: false,
               onReorder: (from, to) {
                 final next = [...areas];
                 final a = next.removeAt(from);
@@ -669,11 +631,15 @@ class _NavigationOrder extends StatelessWidget {
                 settings.setSidebarOrder([for (final x in next) x.name]);
               },
               children: [
-                for (final a in areas)
-                  ListTile(
+                for (final (i, a) in areas.indexed)
+                  ReorderableDelayedDragStartListener(
                     key: ValueKey(a),
-                    leading: Icon(areaIcon(a)),
-                    title: Text(areaLabel(l, a)),
+                    index: i,
+                    child: ListTile(
+                      leading: Icon(areaIcon(a)),
+                      title: Text(areaLabel(l, a)),
+                      trailing: DragHandle(i),
+                    ),
                   ),
               ],
             );

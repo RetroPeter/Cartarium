@@ -153,10 +153,22 @@ bis ein Administrator sie freigibt.
 
 ## Datenschutz
 
-Der Server sammelt keine Daten und sendet nichts nach außen. Ausnahmen gibt es nur auf
-ausdrückliche Aktion: Die Metadatensuche schickt den Suchbegriff an Open Library
-bzw. Google Books, der E-Mail-Versand nutzt den eingestellten Mailserver, die
-Anmeldung per OIDC den eingestellten Identity-Provider.
+**Die App** spricht nur mit deinem eigenen Server. Sie enthält keine Werbung, keine
+Nutzungsanalyse und keine Absturzberichte. Auf dem Gerät speichert sie die Anmeldung,
+die Einstellungen sowie zwischengespeicherte und offline gespeicherte Bücher.
+
+**Der Server** sammelt keine Daten für Dritte und sendet nur auf ausdrückliche Aktion
+etwas nach außen:
+
+- Die Metadatensuche schickt den Suchbegriff an Open Library, Google Books, Hardcover
+  oder Comic Vine (die beiden letzten nur mit eigenem Schlüssel) und lädt Cover von
+  dort und von archive.org.
+- Der E-Mail-Versand nutzt den eingestellten Mailserver, die Anmeldung per OIDC den
+  eingestellten Identity-Provider.
+
+Bei jeder Anmeldung und jedem Fehlversuch schreibt der Server Benutzername und
+IP-Adresse in sein Protokoll. Die Einträge bleiben so lange, wie Docker das
+Container-Protokoll aufbewahrt.
 
 ## Build (GitHub Actions)
 

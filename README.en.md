@@ -150,10 +150,21 @@ administrator grants them.
 
 ## Privacy
 
-The server collects no data and sends nothing out. The only exceptions happen on an
-explicit action: the metadata search sends the search term to Open Library or Google
-Books, sending by email uses the configured mail server, and OIDC sign-in uses the
-configured identity provider.
+**The app** only talks to your own server. It contains no ads, no usage analytics and
+no crash reports. On the device it stores the sign-in, the settings, and cached and
+offline books.
+
+**The server** collects no data for third parties and only sends something outside on
+an explicit action:
+
+- The metadata search sends the search term to Open Library, Google Books, Hardcover
+  or Comic Vine (the last two only with your own key) and loads covers from there and
+  from archive.org.
+- Sending by email uses the configured mail server, OIDC sign-in the configured
+  identity provider.
+
+For every sign-in and every failed attempt the server writes the user name and IP
+address to its log. The entries stay as long as Docker keeps the container log.
 
 ## Build (GitHub Actions)
 

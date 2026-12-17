@@ -10,6 +10,7 @@ import '../inbox_page.dart';
 import '../notebook_page.dart';
 import '../stats_page.dart';
 import '../shell.dart';
+import 'about_page.dart';
 import 'backups_page.dart';
 import 'library_admin.dart';
 import 'names_page.dart';
