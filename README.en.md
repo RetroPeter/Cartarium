@@ -19,7 +19,7 @@
   app runs as the **web interface** in the browser; the server serves it at its own
   address.
 
-> The app is still being tested. A guide for trying it out (in German) is in
+> More at **[www.cartarium.de](https://www.cartarium.de/en/)**. The app is still being tested. A guide for trying it out (in German) is in
 > [docs/testen.md](docs/testen.md).
 
 ## Features
@@ -47,10 +47,17 @@
 - **Reading and listening:** file download and streaming with seeking, single comic
   pages, reading progress and status per user. On large screens the audiobook player
   shows the chapters alongside and keeps playing while you browse (playback bar)
+- **Reader:** turn pages by tapping, swiping or with the arrow keys; a tap in the
+  middle hides the bars (full screen, also on tablet and PC). E-books with up to three
+  columns, copying text and searching the book from a selection. Comics and PDFs with
+  pinch zoom, "fit height", right-to-left reading and a slideshow. While a book
+  opens, a loading screen shows the cover and the download progress
 - **Notes:** bookmarks, highlights and notes, a notebook across all books with
   Markdown export, personal rating and review
 - **Shelves:** filled by hand or as a **smart shelf** with rules
-  (e.g. "author contains Fontane and unread")
+  (e.g. "author contains Fontane and unread"). On the book page a checkmark puts the
+  book on a shelf or takes it off; inside a shelf this also works with a long press
+  or right-click
 - **Statistics:** reading and listening time per day, finished books, library size
 - **Metadata editing:** single books or many at once, cover upload, data from
   **Open Library**, **Google Books**, **Hardcover** or **Comic Vine** with cover

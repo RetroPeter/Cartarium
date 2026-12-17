@@ -128,7 +128,6 @@
   "continueAt": "Continue · {percent} %",
   "download": "Download",
   "sendToReader": "Send to e-reader",
-  "addToShelf": "Add to shelf",
   "removeFromShelf": "Remove from shelf",
   "tabOverview": "Overview",
   "tabMetadata": "Metadata",
@@ -545,5 +544,7 @@
   "statusNew": "{count} new",
   "statusMissing": "{count} missing",
   "statusRestorePending": "Restart needed",
-  "err_network_not_allowed": "The server only accepts connections from the home network or via VPN."
+  "err_network_not_allowed": "The server only accepts connections from the home network or via VPN.",
+  "readerLoading": "Loading book",
+  "readerLoaded": "{received} of {total}"
 }

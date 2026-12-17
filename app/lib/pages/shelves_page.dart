@@ -112,6 +112,7 @@ class ShelvesPage extends StatelessWidget {
                   builder: (_) => LibraryPage(
                     title: s.name,
                     query: BookQuery(shelfId: s.id),
+                    manualShelf: !s.smart,
                   ),
                 ),
               ),

@@ -58,6 +58,53 @@ async fn shelves_manual_and_smart() {
     )
     .await;
     assert_eq!(titles(&v), ["Effi Briest"]);
+    let in_shelf = |v: &serde_json::Value| v[0]["has_book"].as_bool();
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/shelves?book_id={effi}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(in_shelf(&v), Some(true));
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/shelves?book_id={comic}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(in_shelf(&v), Some(false));
+    let (_, v) = call(&ctx, "GET", "/api/v1/shelves", Some(&token), None).await;
+    assert_eq!(in_shelf(&v), None, "ohne book_id kein Feld");
+    let (s, _) = call(
+        &ctx,
+        "DELETE",
+        &format!("/api/v1/shelves/{id}/books/{effi}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books?shelf_id={id}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert!(titles(&v).is_empty());
+    call(
+        &ctx,
+        "PUT",
+        &format!("/api/v1/shelves/{id}/books/{effi}"),
+        Some(&token),
+        None,
+    )
+    .await;
 
     let rules = json!({"conditions": [{"field": "author", "op": "contains", "value": "fontane"}]});
     let (_, smart) = call(

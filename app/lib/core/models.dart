@@ -327,12 +327,16 @@ class Shelf {
     : id = j['id'] as int,
       name = j['name'] as String,
       smart = j['rules'] != null,
-      bookCount = j['book_count'] as int?;
+      bookCount = j['book_count'] as int?,
+      hasBook = j['has_book'] == true;
 
   final int id;
   final String name;
   final bool smart;
   final int? bookCount;
+
+  /// Nur bei `shelves(bookId:)`: das Buch liegt in diesem Regal
+  final bool hasBook;
 }
 
 class MissingBook {

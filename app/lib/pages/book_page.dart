@@ -251,9 +251,9 @@ class BookActions extends StatelessWidget {
           label: Text(book.onWishlist ? l.onWishlist : l.addToWishlist),
         ),
         OutlinedButton.icon(
-          onPressed: () => addToShelfSheet(context, book.id),
-          icon: const Icon(Icons.bookmark_add_outlined),
-          label: Text(l.addToShelf),
+          onPressed: () => shelvesSheet(context, book.id),
+          icon: const Icon(Icons.collections_bookmark_outlined),
+          label: Text(l.shelves),
         ),
         PopupMenuButton<String>(
           tooltip: MaterialLocalizations.of(context).moreButtonTooltip,

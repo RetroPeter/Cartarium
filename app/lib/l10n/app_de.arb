@@ -156,7 +156,6 @@
   },
   "download": "Herunterladen",
   "sendToReader": "An E-Reader senden",
-  "addToShelf": "Zum Regal",
   "removeFromShelf": "Aus Regal entfernen",
   "tabOverview": "Übersicht",
   "tabMetadata": "Metadaten",
@@ -844,5 +843,17 @@
     }
   },
   "statusRestorePending": "Neustart nötig",
-  "err_network_not_allowed": "Der Server nimmt nur Anmeldungen aus dem Heimnetz oder per VPN an."
+  "err_network_not_allowed": "Der Server nimmt nur Anmeldungen aus dem Heimnetz oder per VPN an.",
+  "readerLoading": "Buch wird geladen",
+  "readerLoaded": "{received} von {total}",
+  "@readerLoaded": {
+    "placeholders": {
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  }
 }

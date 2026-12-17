@@ -29,7 +29,7 @@ class LanguageToggle extends StatelessWidget {
   }
 }
 
-/// Umschalter Hell / Dunkel / OLED (System wählt man im Profil).
+/// Umschalter System / Hell / Dunkel / OLED (Reihenfolge wie im Profil).
 class AppearanceToggle extends StatelessWidget {
   const AppearanceToggle({super.key});
 
@@ -42,6 +42,7 @@ class AppearanceToggle extends StatelessWidget {
       label: l.appearance,
       options: [
         for (final (a, text) in [
+          (Appearance.system, l.themeSystem),
           (Appearance.light, l.themeLight),
           (Appearance.dark, l.themeDark),
           (Appearance.oled, l.themeOled),

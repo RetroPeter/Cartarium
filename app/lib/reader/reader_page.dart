@@ -10,12 +10,12 @@ import '../core/models.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
 import '../offline/offline_store.dart';
-import '../pages/book_page.dart' show formatBytes;
 import '../pages/shell.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'local_reader.dart';
 import 'reader_frame.dart';
+import 'reader_loading.dart';
 import 'reader_prefs.dart';
 import 'reader_sheets.dart';
 
@@ -238,10 +238,8 @@ class _ReaderPageState extends State<ReaderPage> {
           _save = Timer(const Duration(seconds: 2), _saveNow);
         }
       case 'tap':
-        if (!_wide) {
-          setState(() => _chrome = !_chrome);
-          _systemBars(show: _chrome);
-        }
+        setState(() => _chrome = !_chrome);
+        _systemBars(show: _chrome);
       case 'end':
         _stopSlideshow();
       case 'selection':
@@ -545,22 +543,15 @@ class _ReaderPageState extends State<ReaderPage> {
               ),
             ),
           )
-        else if (!_loaded) ...[
-          const Positioned.fill(
-            child: IgnorePointer(
-              child: Center(child: CircularProgressIndicator()),
+        else if (!_loaded)
+          Positioned.fill(
+            child: ColoredBox(
+              color: background,
+              child: ReaderLoading(book: widget.book, download: _download),
             ),
           ),
-          if (_download case final d?)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 48,
-              child: _DownloadBar(received: d.received, total: d.total),
-            ),
-        ],
-        // Am großen Bildschirm sichtbare Pfeile zum Blättern
-        if (_wide && _loaded) ...[
+        // Am großen Bildschirm Pfeile zum Blättern, solange die Leisten zu sehen sind
+        if (_wide && _loaded && _chrome) ...[
           _EdgeArrow(left: true, onTap: () => _channel?.send('prev')),
           _EdgeArrow(left: false, onTap: () => _channel?.send('next')),
         ],
@@ -568,7 +559,7 @@ class _ReaderPageState extends State<ReaderPage> {
           Positioned(
             left: 0,
             right: 0,
-            bottom: _wide || _chrome ? 12 : 24,
+            bottom: _chrome ? 12 : 24,
             child: Center(
               child: _SelectionBar(
                 onHighlight: _notes ? _highlight : null,
@@ -581,7 +572,7 @@ class _ReaderPageState extends State<ReaderPage> {
           ),
       ],
     );
-    final showChrome = _chrome || _error != null || _wide;
+    final showChrome = _chrome || _error != null;
 
     return CallbackShortcuts(
       bindings: {
@@ -594,31 +585,18 @@ class _ReaderPageState extends State<ReaderPage> {
         autofocus: true,
         child: Scaffold(
           backgroundColor: background,
-          body: _wide
-              // Großer Bildschirm: Leisten fest über und unter der Seite
-              ? Column(
-                  children: [
-                    _topBar(),
-                    Expanded(child: page),
-                    if (_loaded) _bottomBar(),
-                  ],
-                )
-              // Handy: Seite ganz, Leisten auf Tippen in die Mitte
-              : Stack(
-                  children: [
-                    Positioned.fill(child: SafeArea(child: page)),
-                    if (showChrome) ...[
-                      Positioned(top: 0, left: 0, right: 0, child: _topBar()),
-                      if (_loaded)
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: _bottomBar(),
-                        ),
-                    ],
-                  ],
-                ),
+          // Seite ganz; die Leisten liegen darüber und kommen und gehen mit
+          // einem Tipp in die Mitte, ohne dass der Text neu umbricht
+          body: Stack(
+            children: [
+              Positioned.fill(child: SafeArea(child: page)),
+              if (showChrome) ...[
+                Positioned(top: 0, left: 0, right: 0, child: _topBar()),
+                if (_loaded)
+                  Positioned(left: 0, right: 0, bottom: 0, child: _bottomBar()),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -630,7 +608,7 @@ class _ReaderPageState extends State<ReaderPage> {
     final bookmark = _bookmarkHere;
     return Material(
       color: skin.panel,
-      elevation: _wide ? 0 : 2,
+      elevation: 2,
       child: SafeArea(
         bottom: false,
         child: Container(
@@ -810,35 +788,6 @@ class _EdgeArrow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Kleine Ladeleiste unten, wie beim ersten Öffnen eines großen Buches
-class _DownloadBar extends StatelessWidget {
-  const _DownloadBar({required this.received, required this.total});
-
-  final int received;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: Column(
-      children: [
-        SizedBox(
-          width: 200,
-          child: LinearProgressIndicator(
-            value: total > 0 ? received / total : null,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          total > 0
-              ? '${formatBytes(received)} / ${formatBytes(total)}'
-              : formatBytes(received),
-          style: TextStyle(color: context.skin.muted, fontSize: 12),
-        ),
-      ],
-    ),
-  );
 }
 
 class _SelectionBar extends StatelessWidget {

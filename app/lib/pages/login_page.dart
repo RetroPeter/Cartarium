@@ -302,13 +302,10 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 16,
-                    runSpacing: 12,
-                    children: [LanguageToggle(), AppearanceToggle()],
-                  ),
+                  // Darstellung und darunter die Sprache, beide mittig
+                  const Center(child: AppearanceToggle()),
+                  const SizedBox(height: 12),
+                  const Center(child: LanguageToggle()),
                   const SizedBox(height: 14),
                   Text(
                     [

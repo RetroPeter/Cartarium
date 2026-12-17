@@ -427,9 +427,6 @@ class LDe extends L {
   String get sendToReader => 'An E-Reader senden';
 
   @override
-  String get addToShelf => 'Zum Regal';
-
-  @override
   String get removeFromShelf => 'Aus Regal entfernen';
 
   @override
@@ -1840,4 +1837,12 @@ class LDe extends L {
   @override
   String get err_network_not_allowed =>
       'Der Server nimmt nur Anmeldungen aus dem Heimnetz oder per VPN an.';
+
+  @override
+  String get readerLoading => 'Buch wird geladen';
+
+  @override
+  String readerLoaded(String received, String total) {
+    return '$received von $total';
+  }
 }

@@ -423,9 +423,6 @@ class LEn extends L {
   String get sendToReader => 'Send to e-reader';
 
   @override
-  String get addToShelf => 'Add to shelf';
-
-  @override
   String get removeFromShelf => 'Remove from shelf';
 
   @override
@@ -1823,4 +1820,12 @@ class LEn extends L {
   @override
   String get err_network_not_allowed =>
       'The server only accepts connections from the home network or via VPN.';
+
+  @override
+  String get readerLoading => 'Loading book';
+
+  @override
+  String readerLoaded(String received, String total) {
+    return '$received of $total';
+  }
 }

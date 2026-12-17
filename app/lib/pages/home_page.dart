@@ -155,16 +155,24 @@ class _HomePageState extends State<HomePage> {
               children: [
                 SectionHeading(title),
                 const SizedBox(height: 14),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 16,
-                  children: [
-                    for (final b in books.take(6))
-                      SizedBox(
-                        width: wide ? 360 : double.infinity,
-                        child: ContinueCard(book: b, onChanged: reload),
-                      ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, box) {
+                    const gap = 16.0;
+                    // Karten ab 320 breit: Handy eine, iPad hochkant zwei
+                    final n = ((box.maxWidth + gap) ~/ (320 + gap)).clamp(1, 6);
+                    final w = (box.maxWidth - gap * (n - 1)) / n;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final b in books.take(6))
+                          SizedBox(
+                            width: w,
+                            child: ContinueCard(book: b, onChanged: reload),
+                          ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 28),
               ],
@@ -211,7 +219,8 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 14),
             SizedBox(
-              height: wide ? 270 : 200,
+              // Cover 2:3 plus zwei Zeilen Titel und eine Zeile Autor
+              height: (wide ? 140 : 96) * 1.5 + 66,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: data.recent.length,
@@ -287,6 +296,7 @@ class _HomePageState extends State<HomePage> {
                 builder: (_) => LibraryPage(
                   title: s.name,
                   query: BookQuery(shelfId: s.id),
+                  manualShelf: !s.smart,
                 ),
               ),
             ),

@@ -25,6 +25,7 @@ class LibraryPage extends StatefulWidget {
     this.searchFirst = false,
     this.title,
     this.query = const BookQuery(),
+    this.manualShelf = false,
   });
 
   /// Fester Filter (z. B. nur Hörbücher); dann gibt es keine Auswahl nach Art.
@@ -34,6 +35,9 @@ class LibraryPage extends StatefulWidget {
   /// Unterseite mit eigenem Titel und Zurück-Pfeil (Regal, Reihe, Genre)
   final String? title;
   final BookQuery query;
+
+  /// Das Regal aus [query] füllt der Benutzer selbst: Bücher lassen sich herausnehmen
+  final bool manualShelf;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
@@ -113,6 +117,18 @@ class _LibraryPageState extends State<LibraryPage> {
     _search.dispose();
     super.dispose();
   }
+
+  /// Nur im selbst gefüllten Regal: Buch herausnehmen und Liste neu laden
+  VoidCallback? _remover(Book b) => widget.manualShelf
+      ? () async {
+          if (await run(
+            context,
+            () => context.repo.removeFromShelf(widget.query.shelfId!, b.id),
+          )) {
+            _reset(_query);
+          }
+        }
+      : null;
 
   void _reset(BookQuery q) {
     _query = q;
@@ -333,7 +349,7 @@ class _LibraryPageState extends State<LibraryPage> {
     } else if (_grid) {
       body = LayoutBuilder(
         builder: (context, box) {
-          // Spalten aus der Breite; Zeilenhöhe = Cover (2:3) plus zwei Zeilen Titel und eine Zeile Autor
+          // Spalten aus der Breite
           final spacing = wide ? 22.0 : 14.0;
           final inner = box.maxWidth - 2 * pad;
           final target = switch (_layout.cardSize) {
@@ -346,18 +362,35 @@ class _LibraryPageState extends State<LibraryPage> {
             12,
           );
           final tile = (inner - spacing * (columns - 1)) / columns;
-          return GridView.builder(
+          // Reihe für Reihe: jede so hoch wie ihr höchstes Cover und ihr längster Titel
+          final rows = (books.length + columns - 1) ~/ columns;
+          return ListView.builder(
             controller: _scroll,
             padding: EdgeInsets.fromLTRB(pad, 4, pad, 32),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              mainAxisSpacing: 22,
-              crossAxisSpacing: spacing,
-              mainAxisExtent: tile * 1.5 + 64,
-            ),
-            itemCount: books.length,
-            itemBuilder: (context, i) =>
-                BookTile(book: books[i], onChanged: () => _reset(_query)),
+            itemCount: rows,
+            itemBuilder: (context, r) {
+              final row = books.skip(r * columns).take(columns).toList();
+              final square = row.every((b) => b.kind == BookKind.audiobook);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 22),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: spacing,
+                  children: [
+                    for (final b in row)
+                      SizedBox(
+                        width: tile,
+                        child: BookTile(
+                          book: b,
+                          frame: square ? 1 : 2 / 3,
+                          onChanged: () => _reset(_query),
+                          onRemove: _remover(b),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
           );
         },
       );
@@ -366,8 +399,11 @@ class _LibraryPageState extends State<LibraryPage> {
         controller: _scroll,
         padding: EdgeInsets.fromLTRB(pad, 4, pad, 32),
         itemCount: books.length,
-        itemBuilder: (context, i) =>
-            BookRow(book: books[i], onChanged: () => _reset(_query)),
+        itemBuilder: (context, i) => BookRow(
+          book: books[i],
+          onChanged: () => _reset(_query),
+          onRemove: _remover(books[i]),
+        ),
       );
     }
 

@@ -3,7 +3,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::now;
 use crate::state::AppState;
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
@@ -150,6 +150,14 @@ pub struct Shelf {
     name: String,
     rules: Option<Rules>,
     book_count: Option<i64>,
+    /// Nur mit `?book_id=`: liegt das Buch in diesem Regal?
+    #[serde(skip_serializing_if = "Option::is_none")]
+    has_book: Option<bool>,
+}
+
+#[derive(Deserialize)]
+pub struct ListQuery {
+    book_id: Option<i64>,
 }
 
 /// Regal des Benutzers laden; fremde Regale sehen aus wie nicht vorhandene.
@@ -168,17 +176,23 @@ pub async fn owned(
     Ok((name, rules.and_then(|r| serde_json::from_str(&r).ok())))
 }
 
-pub async fn list(State(state): State<AppState>, user: CurrentUser) -> ApiResult<Json<Vec<Shelf>>> {
-    let rows: Vec<(i64, String, Option<String>, i64)> = sqlx::query_as(
-        "SELECT id, name, rules, (SELECT COUNT(*) FROM shelf_books WHERE shelf_id = shelves.id)
+pub async fn list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(q): Query<ListQuery>,
+) -> ApiResult<Json<Vec<Shelf>>> {
+    let rows: Vec<(i64, String, Option<String>, i64, bool)> = sqlx::query_as(
+        "SELECT id, name, rules, (SELECT COUNT(*) FROM shelf_books WHERE shelf_id = shelves.id),
+                EXISTS (SELECT 1 FROM shelf_books WHERE shelf_id = shelves.id AND book_id = ?)
          FROM shelves WHERE user_id = ? ORDER BY name COLLATE NOCASE",
     )
+    .bind(q.book_id)
     .bind(user.id)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(id, name, rules, count)| {
+            .map(|(id, name, rules, count, has)| {
                 let rules: Option<Rules> = rules.and_then(|r| serde_json::from_str(&r).ok());
                 // Intelligente Regale zählt die App über die Bücherliste.
                 let book_count = rules.is_none().then_some(count);
@@ -187,6 +201,7 @@ pub async fn list(State(state): State<AppState>, user: CurrentUser) -> ApiResult
                     name,
                     rules,
                     book_count,
+                    has_book: q.book_id.map(|_| has),
                 }
             })
             .collect(),
@@ -248,6 +263,7 @@ pub async fn create(
             name: name.to_owned(),
             rules,
             book_count,
+            has_book: None,
         }),
     ))
 }

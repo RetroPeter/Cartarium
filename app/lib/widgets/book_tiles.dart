@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../core/models.dart';
 import '../core/texts.dart';
@@ -32,10 +33,23 @@ BookCover coverOf(Book b, {double? width}) => BookCover(
 
 /// Cover mit Titel und Autor für Raster und Leisten.
 class BookTile extends StatelessWidget {
-  const BookTile({super.key, required this.book, this.onChanged});
+  const BookTile({
+    super.key,
+    required this.book,
+    this.onChanged,
+    this.onRemove,
+    this.frame = 2 / 3,
+  });
 
   final Book book;
   final VoidCallback? onChanged;
+
+  /// Aus dem geöffneten Regal nehmen (langer Druck oder Rechtsklick)
+  final VoidCallback? onRemove;
+
+  /// Seitenverhältnis des Platzes fürs Cover; das Cover steht darin unten,
+  /// damit Cover einer Reihe auf einer Kante stehen und die Titel bündig sind.
+  final double frame;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +57,8 @@ class BookTile extends StatelessWidget {
     final volumes = book.seriesCount ?? 0;
     return _BookButton(
       book: book,
+      // Eine zusammengefasste Reihe steht für mehrere Bücher
+      onRemove: volumes > 1 ? null : onRemove,
       // Zusammengefasste Reihe: der Tipp öffnet die ganze Reihe
       onTap: volumes > 1 && book.series != null
           ? () => openSeriesNamed(context, book.series!)
@@ -51,58 +67,69 @@ class BookTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Stack(
-            children: [
-              coverOf(book),
-              if ((book.percent ?? 0) > 0 && book.status != ReadStatus.read)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _ProgressBar(book.percent! / 100, height: 3),
-                ),
-              if (volumes > 1)
-                Positioned(
-                  left: 6,
-                  top: 6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
+          AspectRatio(
+            aspectRatio: frame,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Stack(
+                children: [
+                  coverOf(book),
+                  if ((book.percent ?? 0) > 0 && book.status != ReadStatus.read)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: _ProgressBar(book.percent! / 100, height: 3),
                     ),
-                    decoration: BoxDecoration(
-                      color: skin.accent,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      context.l.seriesVolumes(volumes),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: skin.onAccent,
+                  if (volumes > 1)
+                    Positioned(
+                      left: 6,
+                      top: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: skin.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          context.l.seriesVolumes(volumes),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: skin.onAccent,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              if (book.status == ReadStatus.read)
-                Positioned(
-                  right: 6,
-                  top: 6,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: skin.accent,
-                      shape: BoxShape.circle,
+                  if (book.status == ReadStatus.read)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      // Groß und mit dunklem Rand, damit er auch auf hellen Covern auffällt
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: skin.accent,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: skin.background, width: 2),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0x80000000), blurRadius: 4),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.check,
+                          size: 16,
+                          color: skin.onAccent,
+                        ),
+                      ),
                     ),
-                    child: Icon(
-                      Icons.check,
-                      size: 12,
-                      color: skin.onAccent,
-                      semanticLabel: context.l.markRead,
-                    ),
-                  ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
@@ -126,10 +153,13 @@ class BookTile extends StatelessWidget {
 
 /// Zeile für die Listenansicht.
 class BookRow extends StatelessWidget {
-  const BookRow({super.key, required this.book, this.onChanged});
+  const BookRow({super.key, required this.book, this.onChanged, this.onRemove});
 
   final Book book;
   final VoidCallback? onChanged;
+
+  /// Aus dem geöffneten Regal nehmen (langer Druck oder Rechtsklick)
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -141,6 +171,7 @@ class BookRow extends StatelessWidget {
         : '${book.series} ${formatNumber(book.seriesIndex!)}';
     return _BookButton(
       book: book,
+      onRemove: onRemove,
       onTap: () => openBook(context, book.id, onChanged: onChanged),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -264,21 +295,56 @@ class _BookButton extends StatelessWidget {
     required this.book,
     required this.onTap,
     required this.child,
+    this.onRemove,
     this.borderRadius,
   });
 
   final Book book;
   final VoidCallback onTap;
+  final VoidCallback? onRemove;
   final Widget child;
   final BorderRadius? borderRadius;
 
+  Future<void> _menu(BuildContext context, Offset at) async {
+    final remove = await showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+      items: [
+        PopupMenuItem(
+          value: true,
+          child: ListTile(
+            leading: const Icon(Icons.bookmark_remove_outlined),
+            title: Text(context.l.removeFromShelf),
+          ),
+        ),
+      ],
+    );
+    if (remove == true) onRemove!();
+  }
+
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: [book.title, book.authorLine].where((s) => s.isNotEmpty).join(', '),
-    excludeSemantics: true,
-    child: InkWell(onTap: onTap, borderRadius: borderRadius, child: child),
-  );
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final button = Semantics(
+      button: true,
+      label: [
+        book.title,
+        book.authorLine,
+        if (book.status == ReadStatus.read) l.statusRead,
+      ].where((s) => s.isNotEmpty).join(', '),
+      excludeSemantics: true,
+      customSemanticsActions: onRemove == null
+          ? null
+          : {CustomSemanticsAction(label: l.removeFromShelf): onRemove!},
+      child: InkWell(onTap: onTap, borderRadius: borderRadius, child: child),
+    );
+    if (onRemove == null) return button;
+    return GestureDetector(
+      onLongPressStart: (d) => _menu(context, d.globalPosition),
+      onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
+      child: button,
+    );
+  }
 }
 
 /// Überschrift mit einer waagrechten Reihe Cover, z. B. „Mehr aus der Reihe“.
@@ -325,7 +391,8 @@ class _BookStripState extends State<BookStrip> {
               SectionHeading(widget.title),
               const SizedBox(height: 14),
               SizedBox(
-                height: wide ? 250 : 200,
+                // Cover 2:3 plus zwei Zeilen Titel und eine Zeile Autor
+                height: (wide ? 130 : 96) * 1.5 + 66,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: books.length,

@@ -504,8 +504,11 @@ class Repository {
 
   // ---- Regale ----
 
-  Future<List<Shelf>> shelves() async => [
-    for (final s in await _api.get<List<dynamic>>('/shelves'))
+  /// Mit [bookId] sagt jedes Regal, ob das Buch darin liegt.
+  Future<List<Shelf>> shelves({int? bookId}) async => [
+    for (final s in await _api.get<List<dynamic>>('/shelves', {
+      'book_id': ?bookId,
+    }))
       Shelf.fromJson(s as Json),
   ];
 

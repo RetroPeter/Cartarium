@@ -862,12 +862,6 @@ abstract class L {
   /// **'An E-Reader senden'**
   String get sendToReader;
 
-  /// No description provided for @addToShelf.
-  ///
-  /// In de, this message translates to:
-  /// **'Zum Regal'**
-  String get addToShelf;
-
   /// No description provided for @removeFromShelf.
   ///
   /// In de, this message translates to:
@@ -3369,6 +3363,18 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Der Server nimmt nur Anmeldungen aus dem Heimnetz oder per VPN an.'**
   String get err_network_not_allowed;
+
+  /// No description provided for @readerLoading.
+  ///
+  /// In de, this message translates to:
+  /// **'Buch wird geladen'**
+  String get readerLoading;
+
+  /// No description provided for @readerLoaded.
+  ///
+  /// In de, this message translates to:
+  /// **'{received} von {total}'**
+  String readerLoaded(String received, String total);
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

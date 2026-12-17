@@ -19,7 +19,7 @@
   App läuft als **Weboberfläche** im Browser; der Server liefert sie unter seiner
   Adresse mit aus.
 
-> Die App ist noch in der Testphase. Eine Anleitung zum Ausprobieren steht in
+> Mehr auf **[www.cartarium.de](https://www.cartarium.de)**. Die App ist noch in der Testphase. Eine Anleitung zum Ausprobieren steht in
 > [docs/testen.md](docs/testen.md).
 
 ## Funktionen
@@ -47,10 +47,17 @@
 - **Lesen und Hören:** Datei-Download und Streaming mit Spulen, Comic-Seiten einzeln,
   Lesefortschritt und Lesestatus je Benutzer. Der Hörbuch-Player zeigt auf großen
   Bildschirmen die Kapitel daneben und spielt beim Stöbern weiter (Wiedergabeleiste)
+- **Reader:** Blättern per Tippen, Wischen oder Pfeiltasten; ein Tipp in die Mitte
+  blendet die Leisten aus (Vollbild, auch auf Tablet und PC). E-Books mit bis zu drei
+  Spalten, Text kopieren und Suche im Buch aus der Auswahl. Comics und PDFs mit
+  Zwei-Finger-Zoom, „an Höhe anpassen“, Leserichtung rechts nach links und Diashow.
+  Beim Öffnen zeigt ein Ladebildschirm Cover und Fortschritt des Downloads
 - **Notizen:** Lesezeichen, Markierungen und Notizen, Notizbuch über alle Bücher mit
   Export als Markdown, eigene Bewertung und Rezension
 - **Regale:** von Hand gefüllt oder als **intelligentes Regal** mit Regeln
-  (z. B. „Autor enthält Fontane und ungelesen“)
+  (z. B. „Autor enthält Fontane und ungelesen“). Auf der Buchseite legt ein Häkchen
+  das Buch in ein Regal oder nimmt es heraus; im Regal geht das auch per langem
+  Druck oder Rechtsklick
 - **Statistiken:** Lese- und Hörzeit je Tag, gelesene Bücher, Umfang der Bibliothek
 - **Metadaten bearbeiten:** einzeln oder für viele Bücher auf einmal, Cover hochladen,
   Angaben von **Open Library**, **Google Books**, **Hardcover** oder **Comic Vine**

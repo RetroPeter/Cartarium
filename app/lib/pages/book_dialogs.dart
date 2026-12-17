@@ -1,53 +1,101 @@
 import 'package:flutter/material.dart';
 
+import '../core/models.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
 import '../widgets/common.dart';
 
-/// Regal wählen oder neu anlegen; intelligente Regale füllen sich selbst und fehlen hier.
-Future<void> addToShelfSheet(BuildContext context, int bookId) async {
-  final l = context.l;
+/// Regale des Buchs: ein Tipp legt es hinein oder nimmt es heraus; neue Regale
+/// lassen sich anlegen. Intelligente Regale füllen sich selbst und fehlen hier.
+Future<void> shelvesSheet(BuildContext context, int bookId) async {
   final repo = context.repo;
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     builder: (sheet) => SafeArea(
       child: Loader(
-        load: repo.shelves,
-        builder: (context, shelves, reload) => ListView(
-          shrinkWrap: true,
-          children: [
-            for (final s in shelves.where((s) => !s.smart))
-              ListTile(
-                leading: const Icon(Icons.collections_bookmark_outlined),
-                title: Text(s.name),
-                onTap: () async {
-                  Navigator.pop(sheet);
-                  await run(
-                    context,
-                    () => repo.addToShelf(s.id, bookId),
-                    success: l.saved,
-                  );
-                },
-              ),
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: Text(l.newShelf),
-              onTap: () async {
-                final name = await promptText(context, l.newShelf, l.shelfName);
-                if (name == null || !context.mounted) return;
-                Navigator.pop(sheet);
-                await run(context, () async {
-                  final shelf = await repo.createShelf(name);
-                  await repo.addToShelf(shelf.id, bookId);
-                }, success: l.saved);
-              },
-            ),
-          ],
-        ),
+        load: () => repo.shelves(bookId: bookId),
+        builder: (context, shelves, reload) =>
+            _ShelfChecks(shelves: shelves, bookId: bookId, reload: reload),
       ),
     ),
   );
+}
+
+class _ShelfChecks extends StatefulWidget {
+  const _ShelfChecks({
+    required this.shelves,
+    required this.bookId,
+    required this.reload,
+  });
+
+  final List<Shelf> shelves;
+  final int bookId;
+  final VoidCallback reload;
+
+  @override
+  State<_ShelfChecks> createState() => _ShelfChecksState();
+}
+
+class _ShelfChecksState extends State<_ShelfChecks> {
+  /// Regale mit dem Buch; ein Tipp ändert sofort das Häkchen, misslingt es, kommt es zurück
+  late Set<int> _inside = _seed();
+
+  Set<int> _seed() => {
+    for (final s in widget.shelves)
+      if (s.hasBook) s.id,
+  };
+
+  @override
+  void didUpdateWidget(_ShelfChecks old) {
+    super.didUpdateWidget(old);
+    if (old.shelves != widget.shelves) _inside = _seed();
+  }
+
+  Future<void> _toggle(Shelf s, bool on) async {
+    final repo = context.repo;
+    setState(() => on ? _inside.add(s.id) : _inside.remove(s.id));
+    final ok = await run(
+      context,
+      () => on
+          ? repo.addToShelf(s.id, widget.bookId)
+          : repo.removeFromShelf(s.id, widget.bookId),
+    );
+    if (!ok && mounted) {
+      setState(() => on ? _inside.remove(s.id) : _inside.add(s.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final repo = context.repo;
+    return ListView(
+      shrinkWrap: true,
+      children: [
+        for (final s in widget.shelves.where((s) => !s.smart))
+          CheckboxListTile(
+            value: _inside.contains(s.id),
+            secondary: const Icon(Icons.collections_bookmark_outlined),
+            title: Text(s.name),
+            onChanged: (on) => _toggle(s, on!),
+          ),
+        ListTile(
+          leading: const Icon(Icons.add),
+          title: Text(l.newShelf),
+          onTap: () async {
+            final name = await promptText(context, l.newShelf, l.shelfName);
+            if (name == null || !context.mounted) return;
+            final ok = await run(context, () async {
+              final shelf = await repo.createShelf(name);
+              await repo.addToShelf(shelf.id, widget.bookId);
+            });
+            if (ok) widget.reload();
+          },
+        ),
+      ],
+    );
+  }
 }
 
 /// Einfache Texteingabe; `null` bei Abbruch oder leerem Text.
