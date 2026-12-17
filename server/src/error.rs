@@ -44,6 +44,13 @@ impl From<sqlx::Error> for ApiError {
     }
 }
 
+impl From<std::io::Error> for ApiError {
+    fn from(e: std::io::Error) -> Self {
+        tracing::error!("Dateifehler: {e}");
+        Self::INTERNAL
+    }
+}
+
 /// Vereinheitlicht alle Antworten: Ablehnungen von axum (kaputtes JSON, falsche Parameter)
 /// bekommen die Fehlerform der App, und JSON trägt ausdrücklich UTF-8.
 pub async fn normalize_response(res: Response) -> Response {

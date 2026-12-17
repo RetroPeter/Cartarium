@@ -9,7 +9,8 @@ BookFile _file(int pos, int ms, [List<(int, String)> chapters = const []]) =>
       'size': 1,
       'duration_ms': ms,
       'chapters': [
-        for (final (start, title) in chapters) {'start_ms': start, 'title': title},
+        for (final (start, title) in chapters)
+          {'start_ms': start, 'title': title},
       ],
     });
 

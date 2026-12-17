@@ -100,12 +100,8 @@ pub async fn send(
             }
         })
         .collect();
-    let content_type = ContentType::parse(match format.as_str() {
-        "epub" => "application/epub+zip",
-        "pdf" => "application/pdf",
-        _ => "application/octet-stream",
-    })
-    .map_err(|_| ApiError::INTERNAL)?;
+    let content_type =
+        ContentType::parse(crate::media::mime(&format)).map_err(|_| ApiError::INTERNAL)?;
 
     let message = Message::builder()
         .from(smtp.from)

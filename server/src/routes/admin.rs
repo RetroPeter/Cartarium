@@ -1,6 +1,7 @@
 //! Server-Einstellungen, Protokoll der Verwaltungsaktionen und laufende Aufgaben.
 
 use crate::auth::Admin;
+use crate::backup;
 use crate::error::{ApiError, ApiResult};
 use crate::now;
 use crate::routes::books::{Page, offset_from};
@@ -27,6 +28,13 @@ const SETTINGS: &[(&str, bool)] = &[
     ("oidc_button_label", false),
     ("public_url", false),
     ("offline_max_days", false),
+    ("google_api_key", true),
+    ("hardcover_token", true),
+    ("comicvine_api_key", true),
+    // Kommagetrennt: abgeschaltete Metadatenquellen, z. B. „google,comic_vine“
+    ("providers_disabled", false),
+    // Größte Datei beim Hochladen in MB (Standard 2048)
+    ("max_upload_mb", false),
 ];
 const MAX_SETTING_LEN: usize = 2048;
 pub const DEFAULT_NAMING_PATTERN: &str = "{author}/{title}";
@@ -82,6 +90,9 @@ fn validate(key: &str, value: &str) -> ApiResult<()> {
         "naming_pattern" => crate::inbox::check_pattern(value),
         "smtp_port" => value.parse::<u16>().is_ok(),
         "offline_max_days" => value.parse::<u16>().is_ok_and(|d| d <= 3650),
+        "max_upload_mb" => value
+            .parse::<u32>()
+            .is_ok_and(|mb| (1..=20_480).contains(&mb)),
         "oidc_issuer" | "public_url" => {
             value.starts_with("https://") || value.starts_with("http://")
         }
@@ -265,5 +276,52 @@ pub async fn delete_missing_book(
         id.to_string(),
     )
     .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+pub struct Backups {
+    items: Vec<backup::Backup>,
+    /// Eine Sicherung ist vorgemerkt und wird beim nächsten Neustart eingespielt.
+    restore_pending: bool,
+}
+
+pub async fn backups(State(state): State<AppState>, _: Admin) -> ApiResult<Json<Backups>> {
+    Ok(Json(Backups {
+        items: backup::list(&backup::dir(&state.cfg))?,
+        restore_pending: backup::pending_restore(&state.cfg).exists(),
+    }))
+}
+
+pub async fn create_backup(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+) -> ApiResult<(StatusCode, Json<backup::Backup>)> {
+    let made = backup::create(&state.db, &state.cfg, "manual").await?;
+    audit(&state.db, user.id, "backup_created", &made.name).await;
+    Ok((StatusCode::CREATED, Json(made)))
+}
+
+pub async fn restore_backup(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Path(name): Path<String>,
+) -> ApiResult<StatusCode> {
+    if !backup::stage_restore(&state.cfg, &name).await? {
+        return Err(ApiError::not_found("backup_not_found"));
+    }
+    audit(&state.db, user.id, "backup_restore_staged", &name).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn cancel_restore(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+) -> ApiResult<StatusCode> {
+    match std::fs::remove_file(backup::pending_restore(&state.cfg)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+        _ => {}
+    }
+    audit(&state.db, user.id, "backup_restore_cancelled", "").await;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -563,3 +563,494 @@ async fn hidden_kinds_leave_lists_but_stay_openable() {
     .await;
     assert_eq!(s, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn similar_books_sessions_and_delete() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let (first, second) = book_ids(&ctx, &token).await;
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{second}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    let effi = if v["title"] == "Effi Briest" {
+        second
+    } else {
+        first
+    };
+    let other = if effi == first { second } else { first };
+
+    // Noch nichts gemeinsam: keine ähnlichen Bücher
+    let similar = format!("/api/v1/books?similar_to={effi}");
+    let (_, v) = call(&ctx, "GET", &similar, Some(&token), None).await;
+    assert!(v["items"].as_array().unwrap().is_empty(), "{v}");
+    // Gleicher Autor macht ähnlich
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/books/{other}"),
+        Some(&token),
+        Some(json!({"authors": ["Theodor Fontane"], "series": []})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = call(&ctx, "GET", &similar, Some(&token), None).await;
+    assert_eq!(v["items"][0]["id"], other);
+
+    // Lesesitzungen abrufen, neueste zuerst
+    for started in [1_700_000_000, 1_700_100_000] {
+        let (s, _) = call(
+            &ctx,
+            "POST",
+            &format!("/api/v1/books/{effi}/sessions"),
+            Some(&token),
+            Some(json!({"started_at": started, "seconds": 600})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED);
+    }
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{effi}/sessions"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(v[0]["started_at"], 1_700_100_000);
+    assert_eq!(v.as_array().unwrap().len(), 2);
+
+    // Lesezeichen stehen jetzt auch im Notizbuch
+    call(
+        &ctx,
+        "POST",
+        &format!("/api/v1/books/{effi}/annotations"),
+        Some(&token),
+        Some(json!({"kind": "bookmark", "locator": "epubcfi(/6/4)"})),
+    )
+    .await;
+    let (_, v) = call(&ctx, "GET", "/api/v1/notebook", Some(&token), None).await;
+    assert_eq!(v[0]["annotations"][0]["kind"], "bookmark");
+
+    // Löschen: nur Admins, Datei weg, Buch weg
+    let (_, file) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{effi}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    let path = file["files"][0]["path"].as_str().map(str::to_owned);
+    let (s, _) = call(
+        &ctx,
+        "DELETE",
+        &format!("/api/v1/books/{effi}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{effi}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    if let Some(path) = path {
+        assert!(!std::path::Path::new(&path).exists());
+    }
+}
+
+#[tokio::test]
+async fn tags_are_translated_and_renames_are_remembered() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let (first, second) = book_ids(&ctx, &token).await;
+    let tags_of = |id: i64| {
+        let ctx = &ctx;
+        let token = &token;
+        async move {
+            let (_, v) = call(
+                ctx,
+                "GET",
+                &format!("/api/v1/books/{id}"),
+                Some(token),
+                None,
+            )
+            .await;
+            v["tags"].clone()
+        }
+    };
+    // Englische Standardbegriffe werden deutsch, doppelte Ziele nur einmal
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/books/{first}"),
+        Some(&token),
+        Some(json!({"tags": ["Travel", "travel guides", "Guidebook", "Eigenes"]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(
+        tags_of(first).await,
+        json!(["Eigenes", "Reiseführer", "Reisen"])
+    );
+
+    // Umbenennen in einen vorhandenen Namen führt zusammen …
+    let (_, v) = call(&ctx, "GET", "/api/v1/tags?q=Eigenes", Some(&token), None).await;
+    let own = v["items"][0]["id"].as_i64().unwrap();
+    let (s, v) = call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/tags/{own}"),
+        Some(&token),
+        Some(json!({"name": "Reisen"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(tags_of(first).await, json!(["Reiseführer", "Reisen"]));
+    // … und gilt künftig auch für andere Bücher
+    call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/books/{second}"),
+        Some(&token),
+        Some(json!({"tags": ["Eigenes"]})),
+    )
+    .await;
+    assert_eq!(tags_of(second).await, json!(["Reisen"]));
+
+    // Zurückbenennen erzeugt keine Schleife
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/tags/{}", v["id"]),
+        Some(&token),
+        Some(json!({"name": "Travel"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(tags_of(second).await, json!(["Travel"]));
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        "/api/v1/tags/99999",
+        Some(&token),
+        Some(json!({"name": "x"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn authors_and_series_can_be_merged() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let (first, second) = book_ids(&ctx, &token).await;
+    for (id, author) in [(first, "Fontane, Theodor"), (second, "Theodor Fontane")] {
+        call(
+            &ctx,
+            "PATCH",
+            &format!("/api/v1/books/{id}"),
+            Some(&token),
+            Some(json!({"authors": [author]})),
+        )
+        .await;
+    }
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/authors?q=Fontane,",
+        Some(&token),
+        None,
+    )
+    .await;
+    let wrong = v["items"][0]["id"].as_i64().unwrap();
+    let (s, v) = call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/authors/{wrong}"),
+        Some(&token),
+        Some(json!({"name": "Theodor Fontane"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (_, v) = call(&ctx, "GET", "/api/v1/authors?q=Fontane", Some(&token), None).await;
+    assert_eq!(v["items"].as_array().unwrap().len(), 1, "{v}");
+    assert_eq!(v["items"][0]["book_count"], 2);
+    // Nur Admins
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        "/api/v1/series/1",
+        None,
+        Some(json!({"name": "x"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn list_filters_collapse_and_random() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let (first, second) = book_ids(&ctx, &token).await;
+    for (id, tags, lang, year, series) in [
+        (
+            first,
+            json!(["Krimi", "Reisen"]),
+            "de-DE",
+            "1999-01-01",
+            json!([{"name": "Reihe X", "number": 2.0}]),
+        ),
+        (
+            second,
+            json!(["Krimi"]),
+            "en",
+            "2010",
+            json!([{"name": "Reihe X", "number": 1.0}]),
+        ),
+    ] {
+        let (s, v) = call(
+            &ctx,
+            "PATCH",
+            &format!("/api/v1/books/{id}"),
+            Some(&token),
+            Some(json!({"tags": tags, "language": lang, "published": year, "series": series})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+    }
+    let tag = |name: &str| {
+        let ctx = &ctx;
+        let token = &token;
+        let name = name.to_owned();
+        async move {
+            let (_, v) = call(
+                ctx,
+                "GET",
+                &format!("/api/v1/tags?q={name}"),
+                Some(token),
+                None,
+            )
+            .await;
+            v["items"][0]["id"].as_i64().unwrap()
+        }
+    };
+    let (krimi, reisen) = (tag("Krimi").await, tag("Reisen").await);
+    let ids = |v: &serde_json::Value| {
+        let mut ids: Vec<i64> = v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["id"].as_i64().unwrap())
+            .collect();
+        ids.sort_unstable();
+        ids
+    };
+    let get = |uri: String| {
+        let ctx = &ctx;
+        let token = &token;
+        async move { call(ctx, "GET", &uri, Some(token), None).await.1 }
+    };
+    assert_eq!(
+        ids(&get(format!("/api/v1/books?tags={krimi},{reisen}")).await),
+        vec![first]
+    );
+    let mut both = vec![first, second];
+    both.sort_unstable();
+    assert_eq!(
+        ids(&get(format!("/api/v1/books?tags={krimi},{reisen}&tags_any=true")).await),
+        both
+    );
+    assert_eq!(
+        ids(&get("/api/v1/books?language=de".into()).await),
+        vec![first]
+    );
+    assert_eq!(
+        ids(&get("/api/v1/books?year_from=2000&year_to=2020".into()).await),
+        vec![second]
+    );
+    // Zusammengefasst: Band 1 steht für die Reihe
+    let v = get("/api/v1/books?collapse_series=true".into()).await;
+    assert_eq!(ids(&v), vec![second], "{v}");
+    assert_eq!(v["items"][0]["series_count"], 2);
+    let v = get("/api/v1/books?sort=random&limit=1".into()).await;
+    assert_eq!(v["items"].as_array().unwrap().len(), 1);
+    let v = get("/api/v1/languages".into()).await;
+    assert_eq!(v.as_array().unwrap().len(), 2, "{v}");
+}
+
+#[tokio::test]
+async fn wishlist() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let (first, _) = book_ids(&ctx, &token).await;
+    let uri = format!("/api/v1/books/{first}/wishlist");
+    let (s, _) = call(&ctx, "PUT", &uri, Some(&token), None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{first}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(v["on_wishlist"], true);
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/books?wishlist=true",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(v["items"].as_array().unwrap().len(), 1);
+    assert_eq!(v["items"][0]["id"], first);
+    let (s, _) = call(&ctx, "DELETE", &uri, Some(&token), None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/books?wishlist=true",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert!(v["items"].as_array().unwrap().is_empty());
+    let (s, _) = call(
+        &ctx,
+        "PUT",
+        "/api/v1/books/99999/wishlist",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn locked_fields_survive_refresh() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    let (first, _) = book_ids(&ctx, &token).await;
+    let uri = format!("/api/v1/books/{first}");
+    let (_, before) = call(&ctx, "GET", &uri, Some(&token), None).await;
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        &uri,
+        Some(&token),
+        Some(json!({"title": "Mein Titel", "description": "Meine Beschreibung", "locked_fields": ["title"]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = call(&ctx, "GET", &uri, Some(&token), None).await;
+    assert_eq!(v["locked_fields"], json!(["title"]));
+    // Abgleich aus der Datei: der gesperrte Titel bleibt, die Beschreibung kommt aus der Datei
+    let (s, _) = call(&ctx, "POST", &format!("{uri}/refresh"), Some(&token), None).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    while ctx.state.scanning.lock().unwrap().contains(&lib) {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    cartarium_server::scan::scan_library(ctx.state.clone(), lib).await;
+    let (_, v) = call(&ctx, "GET", &uri, Some(&token), None).await;
+    assert_eq!(v["title"], "Mein Titel");
+    assert_eq!(v["description"], before["description"]);
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        &uri,
+        Some(&token),
+        Some(json!({"locked_fields": ["passwort"]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn blocked_tags_hide_books_and_profile_email() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    let (first, second) = book_ids(&ctx, &token).await;
+    call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/books/{first}"),
+        Some(&token),
+        Some(json!({"tags": ["Horror"]})),
+    )
+    .await;
+    let (s, v) = call(
+        &ctx,
+        "POST",
+        "/api/v1/users",
+        Some(&token),
+        Some(json!({"username": "kind", "password": "lesen1234", "library_ids": [lib], "blocked_tags": ["Horror"]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["blocked_tags"], json!(["Horror"]));
+    let (_, v) = call(
+        &ctx,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        Some(json!({"username": "kind", "password": "lesen1234"})),
+    )
+    .await;
+    let kid = v["access_token"].as_str().unwrap().to_owned();
+    let (_, v) = call(&ctx, "GET", "/api/v1/books", Some(&kid), None).await;
+    let ids: Vec<i64> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![second]);
+    let (s, _) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{first}"),
+        Some(&kid),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let (s, v) = call(
+        &ctx,
+        "PATCH",
+        "/api/v1/me",
+        Some(&kid),
+        Some(json!({"email": "kind@example.org"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["email"], "kind@example.org");
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        "/api/v1/me",
+        Some(&kid),
+        Some(json!({"email": "kein at"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}

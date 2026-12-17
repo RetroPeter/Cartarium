@@ -436,12 +436,6 @@ abstract class L {
   /// **'Suche'**
   String get navSearch;
 
-  /// No description provided for @navAdmin.
-  ///
-  /// In de, this message translates to:
-  /// **'Verwaltung'**
-  String get navAdmin;
-
   /// No description provided for @navSettings.
   ///
   /// In de, this message translates to:
@@ -1180,18 +1174,6 @@ abstract class L {
   /// **'Konten, Rechte, sichtbare Bibliotheken'**
   String get usersHint;
 
-  /// No description provided for @duplicates.
-  ///
-  /// In de, this message translates to:
-  /// **'Doppelte Bücher'**
-  String get duplicates;
-
-  /// No description provided for @duplicatesHint.
-  ///
-  /// In de, this message translates to:
-  /// **'Gleiche ISBN oder gleicher Titel und Autor'**
-  String get duplicatesHint;
-
   /// No description provided for @noDuplicates.
   ///
   /// In de, this message translates to:
@@ -1209,18 +1191,6 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Gleicher Titel und Autor'**
   String get duplicateTitle;
-
-  /// No description provided for @serverSettings.
-  ///
-  /// In de, this message translates to:
-  /// **'Server-Einstellungen'**
-  String get serverSettings;
-
-  /// No description provided for @serverSettingsHint.
-  ///
-  /// In de, this message translates to:
-  /// **'Eingang, Benennung, E-Mail, Anmeldedienst'**
-  String get serverSettingsHint;
 
   /// No description provided for @settingPublicUrl.
   ///
@@ -1627,7 +1597,7 @@ abstract class L {
   /// No description provided for @readerSettings.
   ///
   /// In de, this message translates to:
-  /// **'Darstellung'**
+  /// **'Lese-Einstellungen'**
   String get readerSettings;
 
   /// No description provided for @previousPage.
@@ -2091,6 +2061,1062 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Ungespeicherte Änderungen'**
   String get unsavedChanges;
+
+  /// No description provided for @readingSection.
+  ///
+  /// In de, this message translates to:
+  /// **'Lesen'**
+  String get readingSection;
+
+  /// No description provided for @readerSettingsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Schrift, Größe, Farben, Blättern – gilt für alle Bücher'**
+  String get readerSettingsHint;
+
+  /// No description provided for @bookCache.
+  ///
+  /// In de, this message translates to:
+  /// **'Zwischenspeicher'**
+  String get bookCache;
+
+  /// No description provided for @bookCacheUsed.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuletzt gelesene Bücher, belegt: {size}'**
+  String bookCacheUsed(String size);
+
+  /// No description provided for @cacheOff.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus'**
+  String get cacheOff;
+
+  /// No description provided for @clearCache.
+  ///
+  /// In de, this message translates to:
+  /// **'Zwischenspeicher leeren'**
+  String get clearCache;
+
+  /// No description provided for @readerPerBook.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur für dieses Buch'**
+  String get readerPerBook;
+
+  /// No description provided for @readerPerBookOn.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Buch hat eigene Einstellungen'**
+  String get readerPerBookOn;
+
+  /// No description provided for @readerPerBookOff.
+  ///
+  /// In de, this message translates to:
+  /// **'Es gelten die Einstellungen für alle Bücher'**
+  String get readerPerBookOff;
+
+  /// No description provided for @zoomLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Zoom (PDF und Comics)'**
+  String get zoomLabel;
+
+  /// No description provided for @zoomFitPage.
+  ///
+  /// In de, this message translates to:
+  /// **'Ganze Seite'**
+  String get zoomFitPage;
+
+  /// No description provided for @zoomFitWidth.
+  ///
+  /// In de, this message translates to:
+  /// **'Seitenbreite'**
+  String get zoomFitWidth;
+
+  /// No description provided for @spreadLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Doppelseiten'**
+  String get spreadLabel;
+
+  /// No description provided for @spreadHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Im Querformat zwei Seiten nebeneinander'**
+  String get spreadHint;
+
+  /// No description provided for @stripLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'Comics als Long-Strip'**
+  String get stripLabel;
+
+  /// No description provided for @stripHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Seiten untereinander, zum Scrollen (Webtoon)'**
+  String get stripHint;
+
+  /// No description provided for @ownFonts.
+  ///
+  /// In de, this message translates to:
+  /// **'Eigene Schriften'**
+  String get ownFonts;
+
+  /// No description provided for @uploadFont.
+  ///
+  /// In de, this message translates to:
+  /// **'Schrift hochladen'**
+  String get uploadFont;
+
+  /// No description provided for @noFonts.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine eigenen Schriften. Lade TTF-, OTF- oder WOFF-Dateien hoch.'**
+  String get noFonts;
+
+  /// No description provided for @deleteFontConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Schrift „{name}“ löschen?'**
+  String deleteFontConfirm(String name);
+
+  /// No description provided for @err_unsupported_font.
+  ///
+  /// In de, this message translates to:
+  /// **'Das ist keine unterstützte Schriftdatei (TTF, OTF, WOFF, WOFF2).'**
+  String get err_unsupported_font;
+
+  /// No description provided for @err_font_not_found.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Schrift gibt es nicht mehr.'**
+  String get err_font_not_found;
+
+  /// No description provided for @groupPersonal.
+  ///
+  /// In de, this message translates to:
+  /// **'Persönlich'**
+  String get groupPersonal;
+
+  /// No description provided for @groupLibrary.
+  ///
+  /// In de, this message translates to:
+  /// **'Bibliothek'**
+  String get groupLibrary;
+
+  /// No description provided for @groupServer.
+  ///
+  /// In de, this message translates to:
+  /// **'Server'**
+  String get groupServer;
+
+  /// No description provided for @sectionAccount.
+  ///
+  /// In de, this message translates to:
+  /// **'Konto'**
+  String get sectionAccount;
+
+  /// No description provided for @sectionAccountHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Passwort, Gerätepasswort, Abmelden'**
+  String get sectionAccountHint;
+
+  /// No description provided for @sectionView.
+  ///
+  /// In de, this message translates to:
+  /// **'Ansicht'**
+  String get sectionView;
+
+  /// No description provided for @sectionViewHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Darstellung, Sprache, Inhalte, Startseite'**
+  String get sectionViewHint;
+
+  /// No description provided for @sectionDevice.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Gerät'**
+  String get sectionDevice;
+
+  /// No description provided for @sectionDeviceHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Zwischenspeicher und offline gespeicherte Bücher'**
+  String get sectionDeviceHint;
+
+  /// No description provided for @sectionLibrariesHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Ordner, Einlesen, neue Bibliotheken'**
+  String get sectionLibrariesHint;
+
+  /// No description provided for @sectionDuplicates.
+  ///
+  /// In de, this message translates to:
+  /// **'Doppelte & Fehlende'**
+  String get sectionDuplicates;
+
+  /// No description provided for @sectionDuplicatesHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Gleiche Bücher und Bücher ohne Datei'**
+  String get sectionDuplicatesHint;
+
+  /// No description provided for @sectionMetadata.
+  ///
+  /// In de, this message translates to:
+  /// **'Metadaten & Benennung'**
+  String get sectionMetadata;
+
+  /// No description provided for @sectionConnections.
+  ///
+  /// In de, this message translates to:
+  /// **'Verbindungen'**
+  String get sectionConnections;
+
+  /// No description provided for @sectionConnectionsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Mail und Anmeldedienst'**
+  String get sectionConnectionsHint;
+
+  /// No description provided for @sectionTasks.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufgaben & Protokoll'**
+  String get sectionTasks;
+
+  /// No description provided for @sectionTasksHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Laufende Scans und wer was geändert hat'**
+  String get sectionTasksHint;
+
+  /// No description provided for @sectionAbout.
+  ///
+  /// In de, this message translates to:
+  /// **'Über'**
+  String get sectionAbout;
+
+  /// No description provided for @sectionAboutHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Version und Lizenzen'**
+  String get sectionAboutHint;
+
+  /// No description provided for @deviceWebHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Im Browser speichert Cartarium keine Bücher auf dem Gerät. Zwischenspeicher und Offline-Bücher gibt es in der App.'**
+  String get deviceWebHint;
+
+  /// No description provided for @runningTasks.
+  ///
+  /// In de, this message translates to:
+  /// **'Laufende Aufgaben'**
+  String get runningTasks;
+
+  /// No description provided for @noRunningTasks.
+  ///
+  /// In de, this message translates to:
+  /// **'Gerade läuft nichts'**
+  String get noRunningTasks;
+
+  /// No description provided for @scanningLibraries.
+  ///
+  /// In de, this message translates to:
+  /// **'Wird eingelesen: {names}'**
+  String scanningLibraries(String names);
+
+  /// No description provided for @auditLog.
+  ///
+  /// In de, this message translates to:
+  /// **'Protokoll'**
+  String get auditLog;
+
+  /// No description provided for @auditEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Einträge'**
+  String get auditEmpty;
+
+  /// No description provided for @loadMore.
+  ///
+  /// In de, this message translates to:
+  /// **'Mehr laden'**
+  String get loadMore;
+
+  /// No description provided for @auditBookDelete.
+  ///
+  /// In de, this message translates to:
+  /// **'Buch gelöscht'**
+  String get auditBookDelete;
+
+  /// No description provided for @auditFileReplaced.
+  ///
+  /// In de, this message translates to:
+  /// **'Datei ersetzt'**
+  String get auditFileReplaced;
+
+  /// No description provided for @auditInboxDelete.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus Eingang gelöscht'**
+  String get auditInboxDelete;
+
+  /// No description provided for @auditInboxImport.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus Eingang übernommen'**
+  String get auditInboxImport;
+
+  /// No description provided for @auditMetadataEdit.
+  ///
+  /// In de, this message translates to:
+  /// **'Metadaten geändert'**
+  String get auditMetadataEdit;
+
+  /// No description provided for @auditMissingIgnored.
+  ///
+  /// In de, this message translates to:
+  /// **'Fehlende Bücher ignoriert'**
+  String get auditMissingIgnored;
+
+  /// No description provided for @auditOidcUser.
+  ///
+  /// In de, this message translates to:
+  /// **'Benutzer über Anmeldedienst angelegt'**
+  String get auditOidcUser;
+
+  /// No description provided for @auditSettings.
+  ///
+  /// In de, this message translates to:
+  /// **'Einstellungen geändert'**
+  String get auditSettings;
+
+  /// No description provided for @auditUpload.
+  ///
+  /// In de, this message translates to:
+  /// **'Hochgeladen'**
+  String get auditUpload;
+
+  /// No description provided for @sectionBackups.
+  ///
+  /// In de, this message translates to:
+  /// **'Sicherungen'**
+  String get sectionBackups;
+
+  /// No description provided for @sectionBackupsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Automatisch nachts und nach Änderungen'**
+  String get sectionBackupsHint;
+
+  /// No description provided for @backupsIntro.
+  ///
+  /// In de, this message translates to:
+  /// **'Gesichert werden Benutzer, Einstellungen, Lesestände, Notizen und Regale. Die Bücher selbst liegen in deinen Bibliotheksordnern. Von jeder Art bleiben die letzten 7 Sicherungen.'**
+  String get backupsIntro;
+
+  /// No description provided for @backupNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt sichern'**
+  String get backupNow;
+
+  /// No description provided for @backupCreated.
+  ///
+  /// In de, this message translates to:
+  /// **'Sicherung angelegt'**
+  String get backupCreated;
+
+  /// No description provided for @backupsEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Sicherungen'**
+  String get backupsEmpty;
+
+  /// No description provided for @backupRestore.
+  ///
+  /// In de, this message translates to:
+  /// **'Zurückspielen'**
+  String get backupRestore;
+
+  /// No description provided for @backupRestoreConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Sicherung beim nächsten Neustart des Servers zurückspielen? Alles, was seitdem geändert wurde, geht verloren. Der jetzige Stand wird vorher noch einmal gesichert.'**
+  String get backupRestoreConfirm;
+
+  /// No description provided for @backupRestoreStaged.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorgemerkt – wird beim nächsten Neustart des Servers eingespielt'**
+  String get backupRestoreStaged;
+
+  /// No description provided for @backupRestorePending.
+  ///
+  /// In de, this message translates to:
+  /// **'Eine Sicherung wird beim nächsten Neustart des Servers zurückgespielt.'**
+  String get backupRestorePending;
+
+  /// No description provided for @backupRestoreCancelled.
+  ///
+  /// In de, this message translates to:
+  /// **'Zurückspielen abgebrochen'**
+  String get backupRestoreCancelled;
+
+  /// No description provided for @backupNightly.
+  ///
+  /// In de, this message translates to:
+  /// **'Nächtlich'**
+  String get backupNightly;
+
+  /// No description provided for @backupChange.
+  ///
+  /// In de, this message translates to:
+  /// **'Nach Änderung'**
+  String get backupChange;
+
+  /// No description provided for @backupManual.
+  ///
+  /// In de, this message translates to:
+  /// **'Von Hand'**
+  String get backupManual;
+
+  /// No description provided for @backupBeforeRestore.
+  ///
+  /// In de, this message translates to:
+  /// **'Vor dem Zurückspielen'**
+  String get backupBeforeRestore;
+
+  /// No description provided for @auditBackupCreated.
+  ///
+  /// In de, this message translates to:
+  /// **'Sicherung angelegt'**
+  String get auditBackupCreated;
+
+  /// No description provided for @auditBackupRestore.
+  ///
+  /// In de, this message translates to:
+  /// **'Zurückspielen vorgemerkt'**
+  String get auditBackupRestore;
+
+  /// No description provided for @auditBackupCancel.
+  ///
+  /// In de, this message translates to:
+  /// **'Zurückspielen abgebrochen'**
+  String get auditBackupCancel;
+
+  /// No description provided for @err_backup_not_found.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Sicherung gibt es nicht mehr.'**
+  String get err_backup_not_found;
+
+  /// No description provided for @stopPlayback.
+  ///
+  /// In de, this message translates to:
+  /// **'Wiedergabe beenden'**
+  String get stopPlayback;
+
+  /// No description provided for @sectionNames.
+  ///
+  /// In de, this message translates to:
+  /// **'Autoren, Reihen & Genres'**
+  String get sectionNames;
+
+  /// No description provided for @sectionNamesHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Umbenennen und Doppelte zusammenführen'**
+  String get sectionNamesHint;
+
+  /// No description provided for @renameName.
+  ///
+  /// In de, this message translates to:
+  /// **'Umbenennen'**
+  String get renameName;
+
+  /// No description provided for @renameNameHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Neuer Name'**
+  String get renameNameHint;
+
+  /// No description provided for @renamed.
+  ///
+  /// In de, this message translates to:
+  /// **'Umbenannt'**
+  String get renamed;
+
+  /// No description provided for @namesSearch.
+  ///
+  /// In de, this message translates to:
+  /// **'Suchen …'**
+  String get namesSearch;
+
+  /// No description provided for @namesIntro.
+  ///
+  /// In de, this message translates to:
+  /// **'Gibt es den neuen Namen schon, werden beide zusammengeführt. Umbenannte Genres merkt sich der Server auch für Bücher, die später dazukommen.'**
+  String get namesIntro;
+
+  /// No description provided for @err_invalid_name.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte einen Namen eingeben (höchstens 200 Zeichen).'**
+  String get err_invalid_name;
+
+  /// No description provided for @err_name_not_found.
+  ///
+  /// In de, this message translates to:
+  /// **'Diesen Eintrag gibt es nicht mehr.'**
+  String get err_name_not_found;
+
+  /// No description provided for @auditNameRenamed.
+  ///
+  /// In de, this message translates to:
+  /// **'Umbenannt'**
+  String get auditNameRenamed;
+
+  /// No description provided for @tabHistory.
+  ///
+  /// In de, this message translates to:
+  /// **'Verlauf'**
+  String get tabHistory;
+
+  /// No description provided for @moreFromSeries.
+  ///
+  /// In de, this message translates to:
+  /// **'Mehr aus „{series}“'**
+  String moreFromSeries(String series);
+
+  /// No description provided for @similarBooks.
+  ///
+  /// In de, this message translates to:
+  /// **'Ähnliche Bücher'**
+  String get similarBooks;
+
+  /// No description provided for @deleteBook.
+  ///
+  /// In de, this message translates to:
+  /// **'Buch löschen'**
+  String get deleteBook;
+
+  /// No description provided for @deleteBookConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'„{title}“ samt Datei endgültig vom Server löschen? Das lässt sich nicht rückgängig machen.'**
+  String deleteBookConfirm(String title);
+
+  /// No description provided for @bookDeleted.
+  ///
+  /// In de, this message translates to:
+  /// **'Buch gelöscht'**
+  String get bookDeleted;
+
+  /// No description provided for @yourRating.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Bewertung'**
+  String get yourRating;
+
+  /// No description provided for @stars.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Stern} other{{count} Sterne}}'**
+  String stars(int count);
+
+  /// No description provided for @noSessions.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Sitzungen. Sitzungen ab einer Minute werden beim Lesen und Hören automatisch gespeichert.'**
+  String get noSessions;
+
+  /// No description provided for @sessionsTotal.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} Sitzungen · zusammen {time}'**
+  String sessionsTotal(int count, String time);
+
+  /// No description provided for @err_delete_failed.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Datei ließ sich nicht löschen. Bitte die Rechte des Bücherordners prüfen.'**
+  String get err_delete_failed;
+
+  /// No description provided for @notebook.
+  ///
+  /// In de, this message translates to:
+  /// **'Notizbuch'**
+  String get notebook;
+
+  /// No description provided for @notebookHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Markierungen, Notizen und Lesezeichen'**
+  String get notebookHint;
+
+  /// No description provided for @notebookEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Noch keine Markierungen oder Notizen. Markiere im Leser eine Textstelle, dann erscheint sie hier.'**
+  String get notebookEmpty;
+
+  /// No description provided for @exportMarkdown.
+  ///
+  /// In de, this message translates to:
+  /// **'Als Markdown herunterladen'**
+  String get exportMarkdown;
+
+  /// No description provided for @filters.
+  ///
+  /// In de, this message translates to:
+  /// **'Filter'**
+  String get filters;
+
+  /// No description provided for @statusUnread.
+  ///
+  /// In de, this message translates to:
+  /// **'Ungelesen'**
+  String get statusUnread;
+
+  /// No description provided for @statusReading.
+  ///
+  /// In de, this message translates to:
+  /// **'Am Lesen'**
+  String get statusReading;
+
+  /// No description provided for @statusRead.
+  ///
+  /// In de, this message translates to:
+  /// **'Gelesen'**
+  String get statusRead;
+
+  /// No description provided for @addTag.
+  ///
+  /// In de, this message translates to:
+  /// **'Genre hinzufügen'**
+  String get addTag;
+
+  /// No description provided for @tagsAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle müssen passen'**
+  String get tagsAll;
+
+  /// No description provided for @tagsAny.
+  ///
+  /// In de, this message translates to:
+  /// **'Eins reicht'**
+  String get tagsAny;
+
+  /// No description provided for @publishedBetween.
+  ///
+  /// In de, this message translates to:
+  /// **'Erschienen'**
+  String get publishedBetween;
+
+  /// No description provided for @yearFrom.
+  ///
+  /// In de, this message translates to:
+  /// **'Ab Jahr'**
+  String get yearFrom;
+
+  /// No description provided for @yearTo.
+  ///
+  /// In de, this message translates to:
+  /// **'Bis Jahr'**
+  String get yearTo;
+
+  /// No description provided for @ratingAtLeast.
+  ///
+  /// In de, this message translates to:
+  /// **'Eigene Bewertung mindestens'**
+  String get ratingAtLeast;
+
+  /// No description provided for @resetFilters.
+  ///
+  /// In de, this message translates to:
+  /// **'Zurücksetzen'**
+  String get resetFilters;
+
+  /// No description provided for @apply.
+  ///
+  /// In de, this message translates to:
+  /// **'Anwenden'**
+  String get apply;
+
+  /// No description provided for @viewOptions.
+  ///
+  /// In de, this message translates to:
+  /// **'Ansicht anpassen'**
+  String get viewOptions;
+
+  /// No description provided for @cardSize.
+  ///
+  /// In de, this message translates to:
+  /// **'Kartengröße'**
+  String get cardSize;
+
+  /// No description provided for @cardSmall.
+  ///
+  /// In de, this message translates to:
+  /// **'Klein'**
+  String get cardSmall;
+
+  /// No description provided for @cardMedium.
+  ///
+  /// In de, this message translates to:
+  /// **'Mittel'**
+  String get cardMedium;
+
+  /// No description provided for @cardLarge.
+  ///
+  /// In de, this message translates to:
+  /// **'Groß'**
+  String get cardLarge;
+
+  /// No description provided for @collapseSeries.
+  ///
+  /// In de, this message translates to:
+  /// **'Reihen zusammenfassen'**
+  String get collapseSeries;
+
+  /// No description provided for @randomBook.
+  ///
+  /// In de, this message translates to:
+  /// **'Zufälliges Buch'**
+  String get randomBook;
+
+  /// No description provided for @seriesVolumes.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} Bände'**
+  String seriesVolumes(int count);
+
+  /// No description provided for @continueListening.
+  ///
+  /// In de, this message translates to:
+  /// **'Weiterhören'**
+  String get continueListening;
+
+  /// No description provided for @recentlyFinished.
+  ///
+  /// In de, this message translates to:
+  /// **'Zuletzt beendet'**
+  String get recentlyFinished;
+
+  /// No description provided for @randomPicks.
+  ///
+  /// In de, this message translates to:
+  /// **'Zufällig entdeckt'**
+  String get randomPicks;
+
+  /// No description provided for @customizeHome.
+  ///
+  /// In de, this message translates to:
+  /// **'Startseite anpassen'**
+  String get customizeHome;
+
+  /// No description provided for @customizeHomeHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Ein- und ausschalten, was auf der Startseite steht, und zum Ordnen ziehen. Gilt auf allen Geräten.'**
+  String get customizeHomeHint;
+
+  /// No description provided for @homeLibraryRow.
+  ///
+  /// In de, this message translates to:
+  /// **'Neu in „{name}“'**
+  String homeLibraryRow(String name);
+
+  /// No description provided for @homeShelfRow.
+  ///
+  /// In de, this message translates to:
+  /// **'Regal „{name}“'**
+  String homeShelfRow(String name);
+
+  /// No description provided for @wishlist.
+  ///
+  /// In de, this message translates to:
+  /// **'Merkliste'**
+  String get wishlist;
+
+  /// No description provided for @wishlistHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Bücher, die du noch lesen möchtest'**
+  String get wishlistHint;
+
+  /// No description provided for @addToWishlist.
+  ///
+  /// In de, this message translates to:
+  /// **'Merken'**
+  String get addToWishlist;
+
+  /// No description provided for @onWishlist.
+  ///
+  /// In de, this message translates to:
+  /// **'Gemerkt'**
+  String get onWishlist;
+
+  /// No description provided for @wishlistAdded.
+  ///
+  /// In de, this message translates to:
+  /// **'Auf die Merkliste gesetzt'**
+  String get wishlistAdded;
+
+  /// No description provided for @wishlistRemoved.
+  ///
+  /// In de, this message translates to:
+  /// **'Von der Merkliste genommen'**
+  String get wishlistRemoved;
+
+  /// No description provided for @fieldLocked.
+  ///
+  /// In de, this message translates to:
+  /// **'Gesperrt – bleibt beim Abgleich aus der Datei'**
+  String get fieldLocked;
+
+  /// No description provided for @fieldUnlocked.
+  ///
+  /// In de, this message translates to:
+  /// **'Sperren'**
+  String get fieldUnlocked;
+
+  /// No description provided for @coverLock.
+  ///
+  /// In de, this message translates to:
+  /// **'Cover'**
+  String get coverLock;
+
+  /// No description provided for @lockHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Gesperrte Felder (Schloss) bleiben auch beim Abgleich aus der Datei, wie du sie eingetragen hast.'**
+  String get lockHint;
+
+  /// No description provided for @applyMetadata.
+  ///
+  /// In de, this message translates to:
+  /// **'Angaben übernehmen'**
+  String get applyMetadata;
+
+  /// No description provided for @applyAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle'**
+  String get applyAll;
+
+  /// No description provided for @applyMissing.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur fehlende'**
+  String get applyMissing;
+
+  /// No description provided for @cover.
+  ///
+  /// In de, this message translates to:
+  /// **'Cover'**
+  String get cover;
+
+  /// No description provided for @err_provider_disabled.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Metadatenquelle ist abgeschaltet.'**
+  String get err_provider_disabled;
+
+  /// No description provided for @err_provider_not_configured.
+  ///
+  /// In de, this message translates to:
+  /// **'Für diese Metadatenquelle fehlt der Schlüssel in den Server-Einstellungen.'**
+  String get err_provider_not_configured;
+
+  /// No description provided for @autoReadSection.
+  ///
+  /// In de, this message translates to:
+  /// **'Automatisch als gelesen markieren'**
+  String get autoReadSection;
+
+  /// No description provided for @autoReadAt.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Books und Comics ab {percent} %'**
+  String autoReadAt(int percent);
+
+  /// No description provided for @autoHeardAt.
+  ///
+  /// In de, this message translates to:
+  /// **'Hörbücher ab {percent} %'**
+  String autoHeardAt(int percent);
+
+  /// No description provided for @settingsSources.
+  ///
+  /// In de, this message translates to:
+  /// **'Metadatenquellen'**
+  String get settingsSources;
+
+  /// No description provided for @settingsSourcesHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Welche Quellen bei „Metadaten suchen“ zur Wahl stehen. Hardcover und Comic Vine brauchen einen kostenlosen Schlüssel von der jeweiligen Website; für Google Books ist er freiwillig und hebt die Abrufgrenze an.'**
+  String get settingsSourcesHint;
+
+  /// No description provided for @settingHardcover.
+  ///
+  /// In de, this message translates to:
+  /// **'Hardcover-Token (hardcover.app → Einstellungen → API)'**
+  String get settingHardcover;
+
+  /// No description provided for @settingComicVine.
+  ///
+  /// In de, this message translates to:
+  /// **'Comic-Vine-Schlüssel (comicvine.gamespot.com/api)'**
+  String get settingComicVine;
+
+  /// No description provided for @settingGoogleKey.
+  ///
+  /// In de, this message translates to:
+  /// **'Google-Books-Schlüssel (freiwillig)'**
+  String get settingGoogleKey;
+
+  /// No description provided for @statistics.
+  ///
+  /// In de, this message translates to:
+  /// **'Statistik'**
+  String get statistics;
+
+  /// No description provided for @statisticsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Lesezeit, beendete Bücher, Zahlen der Bibliothek'**
+  String get statisticsHint;
+
+  /// No description provided for @statsYou.
+  ///
+  /// In de, this message translates to:
+  /// **'Du'**
+  String get statsYou;
+
+  /// No description provided for @statsTime.
+  ///
+  /// In de, this message translates to:
+  /// **'Lese- und Hörzeit'**
+  String get statsTime;
+
+  /// No description provided for @statsSessions.
+  ///
+  /// In de, this message translates to:
+  /// **'Sitzungen'**
+  String get statsSessions;
+
+  /// No description provided for @statsFinished.
+  ///
+  /// In de, this message translates to:
+  /// **'Beendet'**
+  String get statsFinished;
+
+  /// No description provided for @statsInProgress.
+  ///
+  /// In de, this message translates to:
+  /// **'Angefangen'**
+  String get statsInProgress;
+
+  /// No description provided for @statsLast30.
+  ///
+  /// In de, this message translates to:
+  /// **'Letzte 30 Tage'**
+  String get statsLast30;
+
+  /// No description provided for @statsLibrary.
+  ///
+  /// In de, this message translates to:
+  /// **'Bibliothek'**
+  String get statsLibrary;
+
+  /// No description provided for @statsBooks.
+  ///
+  /// In de, this message translates to:
+  /// **'Bücher gesamt'**
+  String get statsBooks;
+
+  /// No description provided for @statsSize.
+  ///
+  /// In de, this message translates to:
+  /// **'Speicherplatz'**
+  String get statsSize;
+
+  /// No description provided for @statsListening.
+  ///
+  /// In de, this message translates to:
+  /// **'Hörbücher gesamt'**
+  String get statsListening;
+
+  /// No description provided for @blockedTags.
+  ///
+  /// In de, this message translates to:
+  /// **'Gesperrte Genres'**
+  String get blockedTags;
+
+  /// No description provided for @blockedTagsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Kommagetrennt, z. B. „Horror, Erotik“. Bücher mit diesen Genres sieht der Benutzer nicht.'**
+  String get blockedTagsHint;
+
+  /// No description provided for @ownEmail.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Mail-Adresse'**
+  String get ownEmail;
+
+  /// No description provided for @ownEmailHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht hinterlegt – Vorschlag beim Senden an den eReader'**
+  String get ownEmailHint;
+
+  /// No description provided for @err_invalid_email.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte eine gültige E-Mail-Adresse eingeben.'**
+  String get err_invalid_email;
+
+  /// No description provided for @settingMaxUpload.
+  ///
+  /// In de, this message translates to:
+  /// **'Größte Datei beim Hochladen in MB (leer = 2048)'**
+  String get settingMaxUpload;
+
+  /// No description provided for @orderNavigation.
+  ///
+  /// In de, this message translates to:
+  /// **'Seitenleiste anordnen'**
+  String get orderNavigation;
+
+  /// No description provided for @statusNew.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} neu'**
+  String statusNew(int count);
+
+  /// No description provided for @statusMissing.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 fehlt} other{{count} fehlen}}'**
+  String statusMissing(int count);
+
+  /// No description provided for @statusRestorePending.
+  ///
+  /// In de, this message translates to:
+  /// **'Neustart nötig'**
+  String get statusRestorePending;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

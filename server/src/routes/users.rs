@@ -17,13 +17,17 @@ pub struct User {
     can_upload: bool,
     can_edit: bool,
     created_at: i64,
+    email: Option<String>,
     #[sqlx(skip)]
     library_ids: Vec<i64>,
+    /// Genres, die dieser Benutzer nicht sieht
+    #[sqlx(skip)]
+    blocked_tags: Vec<String>,
 }
 
 async fn load(db: &SqlitePool, id: i64) -> ApiResult<User> {
     let mut user: User = sqlx::query_as(
-        "SELECT id, username, display_name, is_admin, can_upload, can_edit, created_at FROM users WHERE id = ?",
+        "SELECT id, username, display_name, is_admin, can_upload, can_edit, created_at, email FROM users WHERE id = ?",
     )
     .bind(id)
     .fetch_optional(db)
@@ -35,7 +39,71 @@ async fn load(db: &SqlitePool, id: i64) -> ApiResult<User> {
     .bind(id)
     .fetch_all(db)
     .await?;
+    user.blocked_tags = sqlx::query_scalar(
+        "SELECT t.name FROM user_blocked_tags ub JOIN tags t ON t.id = ub.tag_id WHERE ub.user_id = ? ORDER BY t.name COLLATE NOCASE",
+    )
+    .bind(id)
+    .fetch_all(db)
+    .await?;
     Ok(user)
+}
+
+/// Gesperrte Genres ersetzen; unbekannte Namen gibt es noch nicht und werden übergangen
+async fn set_blocked_tags(
+    tx: &mut sqlx::SqliteConnection,
+    user: i64,
+    names: &[String],
+) -> ApiResult<()> {
+    if names.len() > 200 {
+        return Err(ApiError::bad_request("invalid_tags"));
+    }
+    sqlx::query("DELETE FROM user_blocked_tags WHERE user_id = ?")
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    for name in names {
+        sqlx::query("INSERT OR IGNORE INTO user_blocked_tags (user_id, tag_id) SELECT ?, id FROM tags WHERE name = ?")
+            .bind(user)
+            .bind(name.trim())
+            .execute(&mut *tx)
+            .await?;
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct ProfileInput {
+    display_name: Option<String>,
+    /// Leer = keine Adresse
+    email: Option<String>,
+}
+
+/// Eigenen Anzeigenamen und eigene E-Mail-Adresse ändern
+pub async fn update_me(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Json(req): Json<ProfileInput>,
+) -> ApiResult<Json<User>> {
+    let display = req
+        .display_name
+        .as_deref()
+        .map(|d| auth::display_name_or(d, ""))
+        .transpose()?
+        .filter(|d| !d.is_empty());
+    let email = req.email.as_deref().map(str::trim);
+    if email.is_some_and(|e| {
+        !e.is_empty() && (e.len() > 254 || !e.contains('@') || e.chars().any(char::is_whitespace))
+    }) {
+        return Err(ApiError::bad_request("invalid_email"));
+    }
+    sqlx::query("UPDATE users SET display_name = COALESCE(?, display_name), email = CASE WHEN ? THEN ? ELSE email END WHERE id = ?")
+        .bind(display)
+        .bind(email.is_some())
+        .bind(email.filter(|e| !e.is_empty()))
+        .bind(user.id)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(load(&state.db, user.id).await?))
 }
 
 #[derive(Serialize)]
@@ -55,28 +123,6 @@ pub async fn me(State(state): State<AppState>, user: CurrentUser) -> ApiResult<J
         user: load(&state.db, user.id).await?,
         offline_max_days,
     }))
-}
-
-#[derive(Deserialize)]
-pub struct UpdateMe {
-    display_name: String,
-}
-
-pub async fn update_me(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Json(req): Json<UpdateMe>,
-) -> ApiResult<Json<User>> {
-    let name = auth::display_name_or(&req.display_name, "")?;
-    if name.is_empty() {
-        return Err(ApiError::bad_request("display_name_required"));
-    }
-    sqlx::query("UPDATE users SET display_name = ? WHERE id = ?")
-        .bind(name)
-        .bind(user.id)
-        .execute(&state.db)
-        .await?;
-    Ok(Json(load(&state.db, user.id).await?))
 }
 
 #[derive(Deserialize)]
@@ -144,6 +190,7 @@ pub struct UserInput {
     can_upload: Option<bool>,
     can_edit: Option<bool>,
     library_ids: Option<Vec<i64>>,
+    blocked_tags: Option<Vec<String>>,
 }
 
 pub async fn create(
@@ -176,6 +223,9 @@ pub async fn create(
     .await?;
     if let Some(libs) = &req.library_ids {
         set_libraries(&mut tx, id, libs).await?;
+    }
+    if let Some(tags) = &req.blocked_tags {
+        set_blocked_tags(&mut tx, id, tags).await?;
     }
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(load(&state.db, id).await?)))
@@ -233,6 +283,9 @@ pub async fn update(
     }
     if let Some(libs) = &req.library_ids {
         set_libraries(&mut tx, id, libs).await?;
+    }
+    if let Some(tags) = &req.blocked_tags {
+        set_blocked_tags(&mut tx, id, tags).await?;
     }
     tx.commit().await?;
     Ok(Json(load(&state.db, id).await?))

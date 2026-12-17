@@ -40,7 +40,10 @@ impl AppState {
             .synchronous(SqliteSynchronous::Normal)
             .foreign_keys(true)
             .busy_timeout(Duration::from_secs(5));
-        let db = SqlitePool::connect_with(opts).await?;
+        let mut db = SqlitePool::connect_with(opts.clone()).await?;
+        if crate::backup::apply_pending(&db, &cfg).await? {
+            db = SqlitePool::connect_with(opts).await?;
+        }
         sqlx::migrate!().run(&db).await?;
         plain_descriptions(&db).await?;
         Ok(Self {

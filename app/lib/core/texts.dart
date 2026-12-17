@@ -43,6 +43,15 @@ String errorText(BuildContext context, Object error) {
     'import_failed' => l.err_import_failed,
     'upload_failed' => l.err_upload_failed,
     'library_not_found' => l.err_library_not_found,
+    'unsupported_font' => l.err_unsupported_font,
+    'font_not_found' => l.err_font_not_found,
+    'backup_not_found' => l.err_backup_not_found,
+    'invalid_name' => l.err_invalid_name,
+    'invalid_email' => l.err_invalid_email,
+    'provider_disabled' => l.err_provider_disabled,
+    'provider_not_configured' => l.err_provider_not_configured,
+    'delete_failed' => l.err_delete_failed,
+    'name_not_found' => l.err_name_not_found,
     final code => l.errorGeneric(code),
   };
 }

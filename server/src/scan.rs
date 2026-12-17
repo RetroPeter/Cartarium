@@ -346,38 +346,67 @@ async fn save(
             .await?;
     }
 
+    let keep: Vec<String> = if locked {
+        Vec::new()
+    } else {
+        let raw: String = sqlx::query_scalar("SELECT locked_fields FROM books WHERE id = ?")
+            .bind(book_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        serde_json::from_str(&raw).unwrap_or_default()
+    };
     if !locked {
-        apply_metadata(&mut tx, book_id, &title, &meta).await?;
+        apply_metadata(&mut tx, book_id, &title, &meta, &keep).await?;
     }
     tx.commit().await?;
-    if !locked {
+    if !locked && !keep.iter().any(|f| f == "cover") {
         store_cover(state, book_id, meta.cover).await?;
     }
     Ok(book_id)
 }
 
-/// Übernimmt die Angaben aus der Datei in ein nicht gesperrtes Buch.
+/// Übernimmt die Angaben aus der Datei in ein nicht gesperrtes Buch; Felder in `keep`
+/// (einzeln gesperrt) bleiben, wie sie sind.
 async fn apply_metadata(
     tx: &mut sqlx::SqliteConnection,
     book_id: i64,
     title: &str,
     meta: &Meta,
+    keep: &[String],
 ) -> Result<(), BoxError> {
-    sqlx::query(
-        "UPDATE books SET title = ?, sort_title = ?, description = ?, language = ?, published = ?, isbn = ? WHERE id = ?",
-    )
-    .bind(title)
-    .bind(sort_title(title))
-    .bind(&meta.description)
-    .bind(&meta.language)
-    .bind(&meta.published)
-    .bind(&meta.isbn)
-    .bind(book_id)
-    .execute(&mut *tx)
-    .await?;
-    names::set_people(&mut *tx, book_id, &meta.authors, &meta.narrators).await?;
-    names::set_series(&mut *tx, book_id, &meta.series).await?;
-    names::set_tags(&mut *tx, book_id, &meta.tags).await?;
+    let take = |field: &str| !keep.iter().any(|k| k == field);
+    if take("title") {
+        sqlx::query("UPDATE books SET title = ?, sort_title = ? WHERE id = ?")
+            .bind(title)
+            .bind(sort_title(title))
+            .bind(book_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    for (column, value) in [
+        ("description", &meta.description),
+        ("language", &meta.language),
+        ("published", &meta.published),
+        ("isbn", &meta.isbn),
+    ] {
+        if take(column) {
+            // Spaltenname stammt aus der festen Liste oben
+            sqlx::query(&format!("UPDATE books SET {column} = ? WHERE id = ?"))
+                .bind(value)
+                .bind(book_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    if take("authors") {
+        names::set_people(&mut *tx, book_id, &meta.authors, &meta.narrators).await?;
+    }
+    if take("series") {
+        names::set_series(&mut *tx, book_id, &meta.series).await?;
+    }
+    if take("tags") {
+        names::set_tags(&mut *tx, book_id, &meta.tags).await?;
+    }
     Ok(())
 }
 

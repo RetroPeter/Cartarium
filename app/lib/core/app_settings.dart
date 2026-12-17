@@ -21,6 +21,9 @@ class AppSettings extends ChangeNotifier {
   static const _appearanceKey = 'appearance';
   static const _localeKey = 'locale';
   static const _readerKey = 'reader_prefs';
+  static const _readerBooksKey = 'reader_books';
+  static const _remoteReaderKey = 'reader';
+  static const _cacheKey = 'book_cache_mb';
   static const supportedLanguages = ['de', 'en'];
 
   // Schlüssel in den Benutzereinstellungen auf dem Server
@@ -69,9 +72,70 @@ class AppSettings extends ChangeNotifier {
     _push({_hiddenKindsKey: names});
   }
 
-  /// Einstellungen des Lesers (Schrift, Farben, Blättern …)
-  ReaderPrefs get readerPrefs {
-    final raw = _prefs.getString(_readerKey);
+  /// Größe des Buch-Zwischenspeichers in MB, 0 = aus (gilt pro Gerät)
+  /// Ansicht einer Bücherliste (Sortierung, Raster, Kartengröße …), je Liste auf diesem Gerät
+  ListLayout listLayout(String list) {
+    final raw = _prefs.getString('list_layout_$list');
+    try {
+      if (raw != null)
+        return ListLayout.fromJson(jsonDecode(raw) as Map<String, Object?>);
+    } on Object {
+      // Kaputter oder alter Eintrag: Standard
+    }
+    return const ListLayout();
+  }
+
+  Future<void> setListLayout(String list, ListLayout layout) =>
+      _prefs.setString('list_layout_$list', jsonEncode(layout.toJson()));
+
+  static const _sidebarKey = 'sidebar_order';
+
+  /// Reihenfolge der Bereiche in Seitenleiste und unterer Leiste (Namen der Bereiche);
+  /// leer = Standard. Gilt auf allen Geräten.
+  List<String> get sidebarOrder =>
+      _prefs.getStringList(_sidebarKey) ?? const [];
+
+  Future<void> setSidebarOrder(List<String> order) async {
+    await _prefs.setStringList(_sidebarKey, order);
+    notifyListeners();
+    _push({_sidebarKey: order});
+  }
+
+  static const _readAtKey = 'auto_read_percent';
+  static const _heardAtKey = 'auto_heard_percent';
+
+  /// Ab diesem Fortschritt gilt ein Buch automatisch als gelesen (Konto, alle Geräte)
+  int get readAt => _prefs.getInt(_readAtKey) ?? 99;
+
+  /// Dasselbe für Hörbücher: Abspann und Danksagung zählen oft nicht mehr
+  int get heardAt => _prefs.getInt(_heardAtKey) ?? 97;
+
+  Future<void> setReadAt(int percent, {required bool audio}) async {
+    final key = audio ? _heardAtKey : _readAtKey;
+    await _prefs.setInt(key, percent);
+    notifyListeners();
+    _push({key: percent});
+  }
+
+  int get cacheMb => _prefs.getInt(_cacheKey) ?? 1024;
+
+  Future<void> setCacheMb(int mb) async {
+    await _prefs.setInt(_cacheKey, mb);
+    notifyListeners();
+  }
+
+  /// Einstellungen des Lesers (Schrift, Farben, Blättern …) für alle Bücher
+  ReaderPrefs get readerPrefs => _readerFrom(_prefs.getString(_readerKey));
+
+  /// Eigene Einstellungen eines Buches, sonst `null`
+  ReaderPrefs? bookPrefs(int id) => switch (_bookPrefs['$id']) {
+    final Map<String, Object?> j => ReaderPrefs.fromJson(j),
+    _ => null,
+  };
+
+  ReaderPrefs readerPrefsFor(int id) => bookPrefs(id) ?? readerPrefs;
+
+  ReaderPrefs _readerFrom(String? raw) {
     if (raw == null) return const ReaderPrefs();
     try {
       return ReaderPrefs.fromJson(jsonDecode(raw) as Json);
@@ -80,9 +144,44 @@ class AppSettings extends ChangeNotifier {
     }
   }
 
-  // Ohne notifyListeners: nur der geöffnete Leser nutzt sie, und der hält sie selbst
-  Future<void> setReaderPrefs(ReaderPrefs prefs) =>
-      _prefs.setString(_readerKey, jsonEncode(prefs.toJson()));
+  Json get _bookPrefs {
+    try {
+      return jsonDecode(_prefs.getString(_readerBooksKey) ?? '{}') as Json;
+    } on FormatException {
+      return {};
+    }
+  }
+
+  // Ohne notifyListeners: nur der geöffnete Leser nutzt sie, und der hält sie selbst.
+  // Mit `book` gelten sie nur für dieses Buch.
+  Future<void> setReaderPrefs(ReaderPrefs prefs, {int? book}) async {
+    final json = prefs.toJson();
+    if (book == null) {
+      await _prefs.setString(_readerKey, jsonEncode(json));
+      _push({_remoteReaderKey: json});
+    } else {
+      await _prefs.setString(
+        _readerBooksKey,
+        jsonEncode({..._bookPrefs, '$book': json}),
+      );
+      // shortcut: alle Bücher liegen in den Benutzer-Einstellungen (64 KB, rund 250
+      // Bücher mit eigenen Einstellungen); bei mehr Bedarf eine eigene Tabelle
+      _push({
+        _readerBooksKey: {'$book': json},
+      });
+    }
+  }
+
+  /// Buch folgt wieder den Einstellungen für alle Bücher
+  Future<void> clearBookPrefs(int book) async {
+    await _prefs.setString(
+      _readerBooksKey,
+      jsonEncode({..._bookPrefs}..remove('$book')),
+    );
+    _push({
+      _readerBooksKey: {'$book': null},
+    });
+  }
 
   Future<void> setAppearance(Appearance a) async {
     await _setAppearanceLocal(a);
@@ -129,10 +228,25 @@ class AppSettings extends ChangeNotifier {
     ]);
     if (remote[_syncLanguageKey] case final bool on)
       await _prefs.setBool(_syncLanguageKey, on);
+    if (remote[_sidebarKey] case final List order)
+      await _prefs.setStringList(_sidebarKey, [for (final n in order) '$n']);
+    for (final key in [_readAtKey, _heardAtKey]) {
+      if (remote[key] case final num v) await _prefs.setInt(key, v.toInt());
+    }
     if (remote[_syncAppearanceKey] case final bool on)
       await _prefs.setBool(_syncAppearanceKey, on);
 
+    // Lese-Einstellungen gelten immer auf allen Geräten
     final missing = <String, Object?>{};
+    if (remote[_remoteReaderKey] case final Map<String, Object?> r) {
+      await _prefs.setString(_readerKey, jsonEncode(r));
+    } else {
+      missing[_remoteReaderKey] = readerPrefs.toJson();
+    }
+    await _prefs.setString(
+      _readerBooksKey,
+      jsonEncode(remote[_readerBooksKey] as Map? ?? const {}),
+    );
     if (syncLanguage) {
       switch (remote[_languageKey]) {
         case final String code when code == _deviceLanguage:
@@ -174,4 +288,53 @@ class AppSettings extends ChangeNotifier {
   // bis man sie erneut setzt; eine Warteschlange lohnt sich für zwei Werte nicht
   void _push(Map<String, Object?> patch) =>
       unawaited(_repo?.patchPreferences(patch).catchError((_) {}));
+}
+
+enum CardSize { small, medium, large }
+
+/// Gemerkte Ansicht einer Bücherliste
+class ListLayout {
+  const ListLayout({
+    this.sort,
+    this.reverse = false,
+    this.grid = true,
+    this.cardSize = CardSize.medium,
+    this.collapseSeries = false,
+  });
+
+  ListLayout.fromJson(Map<String, Object?> j)
+    : sort = BookSort.values.asNameMap()[j['sort']],
+      reverse = j['reverse'] == true,
+      grid = j['grid'] != false,
+      cardSize = CardSize.values.asNameMap()[j['card']] ?? CardSize.medium,
+      collapseSeries = j['collapse'] == true;
+
+  /// `null` = Standard der Liste
+  final BookSort? sort;
+  final bool reverse;
+  final bool grid;
+  final CardSize cardSize;
+  final bool collapseSeries;
+
+  Map<String, Object?> toJson() => {
+    'sort': sort?.name,
+    'reverse': reverse,
+    'grid': grid,
+    'card': cardSize.name,
+    'collapse': collapseSeries,
+  };
+
+  ListLayout copyWith({
+    BookSort? sort,
+    bool? reverse,
+    bool? grid,
+    CardSize? cardSize,
+    bool? collapseSeries,
+  }) => ListLayout(
+    sort: sort ?? this.sort,
+    reverse: reverse ?? this.reverse,
+    grid: grid ?? this.grid,
+    cardSize: cardSize ?? this.cardSize,
+    collapseSeries: collapseSeries ?? this.collapseSeries,
+  );
 }

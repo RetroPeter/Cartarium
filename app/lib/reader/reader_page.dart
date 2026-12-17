@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../core/models.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
 import '../offline/offline_store.dart';
+import '../pages/book_page.dart' show formatBytes;
 import '../pages/shell.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
@@ -18,7 +20,16 @@ import 'reader_prefs.dart';
 import 'reader_sheets.dart';
 
 /// Formate, die der Leser (foliate-js mit pdf.js) öffnet
-const readableFormats = {'epub', 'pdf', 'cbz'};
+const readableFormats = {
+  'epub',
+  'pdf',
+  'cbz',
+  'fb2',
+  'fbz',
+  'mobi',
+  'azw3',
+  'azw',
+};
 
 BookFile? readableFile(BookDetail book) =>
     book.files.where((f) => readableFormats.contains(f.format)).firstOrNull;
@@ -63,15 +74,21 @@ class _ReaderPageState extends State<ReaderPage> {
   // Für dispose(): dort ist der Kontext nicht mehr nutzbar
   late final _repo = context.repo;
   late final _store = context.offline;
+  late final _cache = context.app.session.cache;
   late final _settings = context.app.settings;
   late final Progress? _startProgress =
       _store?.progressOf(widget.book) ?? widget.book.progress;
   late final double _startPercent = _startProgress?.percent ?? 0;
-  late ReaderPrefs _prefs = _settings.readerPrefs;
+  late ReaderPrefs _prefs = _settings.readerPrefsFor(widget.book.id);
+  late bool _ownPrefs = _settings.bookPrefs(widget.book.id) != null;
+  List<ReaderFontFile> _fonts = const [];
+  final _sentFonts = <int>{};
   // In der App kommt der Leser vom Gerät selbst, damit er auch offline läuft
   LocalReader? _local;
   bool _frameReady = kIsWeb;
   bool _loaded = false;
+  // Ladefortschritt der Datei, solange sie noch nicht ganz da ist
+  ({int received, int total})? _download;
   // PDF und Comics haben feste Seiten: keine Schrift- und Layout-Einstellungen
   bool _fixed = false;
   bool _chrome = true;
@@ -96,17 +113,52 @@ class _ReaderPageState extends State<ReaderPage> {
     super.initState();
     unawaited(WakelockPlus.enable().catchError((_) {}));
     if (!kIsWeb) unawaited(_startLocal());
+    unawaited(
+      _repo.fonts().then((f) {
+        if (mounted) setState(() => _fonts = f);
+      }, onError: (_) {}),
+    );
   }
 
   Future<void> _startLocal() async {
     final local = (await LocalReader.start())!
       ..source = (id, position) async {
-        final f = _store?.file(id, widget.file);
+        final format = widget.file.format;
+        final f =
+            _store?.file(id, widget.file) ??
+            await _cache?.get(id, position, format);
         if (f != null && await f.exists())
           return BookData(f.openRead(), await f.length());
         final (data, length) = await _repo.fileStream(id, position);
-        return BookData(data, length);
+        final cache = _cache;
+        final limit = _settings.cacheMb * 1024 * 1024;
+        return BookData(
+          cache == null || limit == 0
+              ? data
+              : cache.keep(
+                  id,
+                  position,
+                  format,
+                  data,
+                  length,
+                  limitBytes: limit,
+                ),
+          length,
+        );
       };
+    local.pageSource = (id, number) async {
+      final cached = await _cache?.page(id, number);
+      if (cached != null) return cached;
+      final bytes = await _repo.comicPage(id, number);
+      final limit = _settings.cacheMb * 1024 * 1024;
+      if (limit > 0)
+        unawaited(
+          _cache
+              ?.keepPage(id, number, bytes, limitBytes: limit)
+              .catchError((_) {}),
+        );
+      return bytes;
+    };
     if (mounted)
       setState(() {
         _local = local;
@@ -117,7 +169,9 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void dispose() {
     unawaited(WakelockPlus.disable().catchError((_) {}));
-    _local?.source = null;
+    _local
+      ?..source = null
+      ..pageSource = null;
     _search.dispose();
     if (!widget.peek) {
       if (_save?.isActive ?? false) {
@@ -148,7 +202,15 @@ class _ReaderPageState extends State<ReaderPage> {
     switch (m['type']) {
       case 'ready':
         await _open();
+      case 'download':
+        setState(
+          () => _download = (
+            received: (m['received'] as num).toInt(),
+            total: (m['total'] as num).toInt(),
+          ),
+        );
       case 'loaded':
+        unawaited(_sendFont(_prefs.customFont));
         setState(() {
           _loaded = true;
           _fixed = m['fixedLayout'] == true;
@@ -201,6 +263,7 @@ class _ReaderPageState extends State<ReaderPage> {
             .catchError((_) => <Annotation>[]);
       // Der lokale Server holt die Datei selbst; im Browser braucht der Abruf das Token
       final token = local == null ? await _repo.freshToken() : null;
+      final pages = await _comicPages(local);
       if (!mounted) return;
       _channel?.send('open', {
         'url':
@@ -208,6 +271,7 @@ class _ReaderPageState extends State<ReaderPage> {
             _repo.fileUrl(widget.book.id, widget.file.position),
         'token': token,
         'name': 'book.${widget.file.format}',
+        'pages': pages,
         'locator': widget.peek ? null : _startProgress?.locator,
         'style': _prefs.toStyle(context.skin),
         'annotations': _highlights,
@@ -215,6 +279,24 @@ class _ReaderPageState extends State<ReaderPage> {
     } catch (e) {
       if (mounted) setState(() => _error = errorText(context, e));
     }
+  }
+
+  /// Comics, die noch nicht auf dem Gerät liegen, kommen Seite für Seite: die erste
+  /// ist sofort da. Gespeicherte oder schon ganz geladene Comics öffnen als Datei.
+  Future<Map<String, Object?>?> _comicPages(LocalReader? local) async {
+    final count = widget.book.pageCount ?? 0;
+    final file = widget.file;
+    if (!_isComic || file.position != 0 || count == 0) return null;
+    if (local != null &&
+        (_store?.file(widget.book.id, file) != null ||
+            await _cache?.get(widget.book.id, 0, file.format) != null))
+      return null;
+    return {
+      'count': count,
+      'url':
+          local?.comicPagesUrl(widget.book.id) ??
+          _repo.comicPagesUrl(widget.book.id),
+    };
   }
 
   List<Map<String, Object?>> get _highlights => [
@@ -234,16 +316,50 @@ class _ReaderPageState extends State<ReaderPage> {
       widget.book.id,
       _percent,
       _locator,
+      readAt: _settings.readAt,
     ).catchError((_) {}),
   );
 
   // ---- Einstellungen ----
 
+  /// Eigene Schrift einmal an den Leser geben; ohne Netz bleibt die Standardschrift
+  Future<void> _sendFont(int? id) async {
+    if (id == null || !_sentFonts.add(id)) return;
+    try {
+      final bytes = await _repo.fontBytes(id);
+      _channel?.send('font', {'id': id, 'data': base64Encode(bytes)});
+    } catch (_) {
+      _sentFonts.remove(id);
+    }
+  }
+
   void _setPrefs(ReaderPrefs prefs) {
+    unawaited(_sendFont(prefs.customFont));
     setState(() => _prefs = prefs);
-    unawaited(_settings.setReaderPrefs(prefs));
+    unawaited(
+      _settings.setReaderPrefs(prefs, book: _ownPrefs ? widget.book.id : null),
+    );
     _channel?.send('style', prefs.toStyle(context.skin));
   }
+
+  /// Eigene Einstellungen für dieses Buch an oder aus; aus heißt: wieder die allgemeinen
+  void _setOwnPrefs(bool own) {
+    _ownPrefs = own;
+    if (own) {
+      unawaited(_settings.setReaderPrefs(_prefs, book: widget.book.id));
+    } else {
+      unawaited(_settings.clearBookPrefs(widget.book.id));
+      setState(() => _prefs = _settings.readerPrefs);
+      _channel?.send('style', _prefs.toStyle(context.skin));
+    }
+  }
+
+  Set<ReaderKind> get _kinds => switch (widget.file.format) {
+    'pdf' => {ReaderKind.pdf},
+    'cbz' || 'cbr' || 'cb7' || 'cbt' => {ReaderKind.comic},
+    _ when _fixed => {ReaderKind.pdf},
+    _ => {ReaderKind.text},
+  };
 
   // ---- Lesezeichen, Markierungen, Notizen ----
 
@@ -358,12 +474,20 @@ class _ReaderPageState extends State<ReaderPage> {
               ),
             ),
           )
-        else if (!_loaded)
+        else if (!_loaded) ...[
           const Positioned.fill(
             child: IgnorePointer(
               child: Center(child: CircularProgressIndicator()),
             ),
           ),
+          if (_download case final d?)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 48,
+              child: _DownloadBar(received: d.received, total: d.total),
+            ),
+        ],
         // Am großen Bildschirm sichtbare Pfeile zum Blättern
         if (_wide && _loaded) ...[
           _EdgeArrow(left: true, onTap: () => _channel?.send('prev')),
@@ -521,8 +645,11 @@ class _ReaderPageState extends State<ReaderPage> {
                   onPressed: () => showReaderSettings(
                     context,
                     prefs: _prefs,
-                    fixedLayout: _fixed,
+                    kinds: _kinds,
+                    fonts: _fonts,
                     onChanged: _setPrefs,
+                    perBook: _ownPrefs,
+                    onPerBook: _setOwnPrefs,
                   ),
                 ),
               ],
@@ -603,6 +730,35 @@ class _EdgeArrow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Kleine Ladeleiste unten, wie beim ersten Öffnen eines großen Buches
+class _DownloadBar extends StatelessWidget {
+  const _DownloadBar({required this.received, required this.total});
+
+  final int received;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Column(
+      children: [
+        SizedBox(
+          width: 200,
+          child: LinearProgressIndicator(
+            value: total > 0 ? received / total : null,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          total > 0
+              ? '${formatBytes(received)} / ${formatBytes(total)}'
+              : formatBytes(received),
+          style: TextStyle(color: context.skin.muted, fontSize: 12),
+        ),
+      ],
+    ),
+  );
 }
 
 class _SelectionBar extends StatelessWidget {

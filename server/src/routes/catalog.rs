@@ -1,7 +1,9 @@
 //! Autoren und Reihen: nur solche mit mindestens einem sichtbaren Buch.
 
-use crate::auth::CurrentUser;
+use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
+use crate::names::Names;
+use crate::routes::admin::audit;
 use crate::routes::books::{Page, offset_from, push_shown_kinds, push_visible};
 use crate::routes::shelves::like_pattern;
 use crate::state::AppState;
@@ -150,4 +152,93 @@ pub async fn tags(
     Query(q): Query<ListQuery>,
 ) -> ApiResult<Json<Page<Entry>>> {
     Ok(Json(query(&state, &user, Catalog::Tags, None, &q).await?))
+}
+
+#[derive(Deserialize)]
+pub struct Rename {
+    name: String,
+}
+
+#[derive(Serialize)]
+pub struct Renamed {
+    id: i64,
+}
+
+/// Autor, Reihe oder Schlagwort umbenennen bzw. mit einem bestehenden zusammenführen (nur Admin)
+async fn rename(
+    state: &AppState,
+    user_id: i64,
+    names: Names,
+    id: i64,
+    body: Rename,
+) -> ApiResult<Json<Renamed>> {
+    let name = body.name.trim();
+    if name.is_empty() || name.chars().count() > 200 {
+        return Err(ApiError::bad_request("invalid_name"));
+    }
+    let mut tx = state.db.begin().await?;
+    let old: Option<String> =
+        sqlx::query_scalar(&format!("SELECT name FROM {} WHERE id = ?", names.table()))
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let kept = crate::names::rename(&mut tx, names, id, name)
+        .await?
+        .ok_or(ApiError::not_found("name_not_found"))?;
+    tx.commit().await?;
+    audit(
+        &state.db,
+        user_id,
+        "name_renamed",
+        format!("{} → {name}", old.unwrap_or_default()),
+    )
+    .await;
+    Ok(Json(Renamed { id: kept }))
+}
+
+pub async fn rename_author(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Path(id): Path<i64>,
+    Json(body): Json<Rename>,
+) -> ApiResult<Json<Renamed>> {
+    rename(&state, user.id, Names::Authors, id, body).await
+}
+
+pub async fn rename_series(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Path(id): Path<i64>,
+    Json(body): Json<Rename>,
+) -> ApiResult<Json<Renamed>> {
+    rename(&state, user.id, Names::Series, id, body).await
+}
+
+pub async fn rename_tag(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Path(id): Path<i64>,
+    Json(body): Json<Rename>,
+) -> ApiResult<Json<Renamed>> {
+    rename(&state, user.id, Names::Tags, id, body).await
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct LanguageCount {
+    language: String,
+    book_count: i64,
+}
+
+/// Sprachen der sichtbaren Bücher, für den Filter in der Bücherliste
+pub async fn languages(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> ApiResult<Json<Vec<LanguageCount>>> {
+    let mut qb = QueryBuilder::new(
+        "SELECT lower(substr(b.language, 1, instr(b.language || '-', '-') - 1)) AS language, COUNT(*) AS book_count FROM books b WHERE",
+    );
+    push_visible(&mut qb, &user);
+    push_shown_kinds(&mut qb, &user);
+    qb.push(" AND b.language IS NOT NULL AND b.language != '' GROUP BY 1 ORDER BY 2 DESC LIMIT 50");
+    Ok(Json(qb.build_query_as().fetch_all(&state.db).await?))
 }

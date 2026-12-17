@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Page;
 
+import '../core/app_settings.dart';
 import '../core/models.dart';
 import '../core/repository.dart';
 import '../core/scope.dart';
@@ -12,6 +13,7 @@ import '../widgets/book_tiles.dart';
 import '../widgets/common.dart';
 import '../widgets/pager.dart';
 import 'catalog_page.dart';
+import 'list_filter_sheet.dart';
 import 'shell.dart';
 
 /// Bücherliste mit Suche, Filtern, Sortierung, Raster- oder Listenansicht und
@@ -38,12 +40,56 @@ class LibraryPage extends StatefulWidget {
 }
 
 class _LibraryPageState extends State<LibraryPage> {
-  late BookQuery _query = widget.query.copyWith(kind: widget.kind);
+  late final _settings = context.app.settings;
+
+  /// Unter diesem Namen merkt sich das Gerät Sortierung und Ansicht; `null` = gar nicht
+  late final String? _layoutKey = switch (widget) {
+    LibraryPage(kind: BookKind.audiobook) => 'audiobooks',
+    LibraryPage(searchFirst: true) => 'search',
+    LibraryPage(title: null) => 'library-${widget.query.libraryId ?? 'all'}',
+    LibraryPage(query: BookQuery(shelfId: final int id)) => 'shelf-$id',
+    _ => null,
+  };
+  late ListLayout _layout = _layoutKey == null
+      ? const ListLayout()
+      : _settings.listLayout(_layoutKey);
+  late BookQuery _query = widget.query.copyWith(
+    kind: widget.kind,
+    sort: _layout.sort,
+    reverse: _layout.sort == null ? null : _layout.reverse,
+    collapseSeries: _layout.collapseSeries,
+  );
   late final _pager = Pager<Book>(_fetch)..watch(_scroll);
   final _scroll = ScrollController();
   final _search = TextEditingController();
   Timer? _debounce;
-  bool _grid = true;
+  bool get _grid => _layout.grid;
+
+  void _saveLayout(ListLayout layout) {
+    setState(() => _layout = layout);
+    final key = _layoutKey;
+    if (key != null) unawaited(_settings.setListLayout(key, layout));
+  }
+
+  Future<void> _random() async {
+    Book? book;
+    if (!await run(context, () async {
+          book = (await context.repo.books(
+            _query.copyWith(sort: BookSort.random),
+            limit: 1,
+          )).items.firstOrNull;
+        }) ||
+        !mounted)
+      return;
+    final found = book;
+    if (found == null) return showMessage(context, context.l.noResults);
+    await openBook(context, found.id, onChanged: () => _reset(_query));
+  }
+
+  Future<void> _filter() async {
+    final next = await showFilterSheet(context, _query.filter);
+    if (next != null && mounted) _reset(_query.copyWith(filter: next));
+  }
 
   Future<Page<Book>> _fetch(String? cursor) =>
       context.repo.books(_query, cursor: cursor);
@@ -152,11 +198,14 @@ class _LibraryPageState extends State<LibraryPage> {
                 tooltip: l.sortBy,
                 initialValue: _query.sort,
                 // Neue Sortierung beginnt immer in ihrer üblichen Richtung
-                onSelected: (s) =>
-                    _reset(_query.copyWith(sort: s, reverse: false)),
+                onSelected: (s) {
+                  _reset(_query.copyWith(sort: s, reverse: false));
+                  _saveLayout(_layout.copyWith(sort: s, reverse: false));
+                },
                 itemBuilder: (_) => [
                   for (final s in BookSort.values)
-                    PopupMenuItem(value: s, child: Text(sortLabel(l, s))),
+                    if (s != BookSort.random)
+                      PopupMenuItem(value: s, child: Text(sortLabel(l, s))),
                 ],
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -179,8 +228,15 @@ class _LibraryPageState extends State<LibraryPage> {
               IconButton(
                 tooltip: l.reverseOrder,
                 isSelected: _query.reverse,
-                onPressed: () =>
-                    _reset(_query.copyWith(reverse: !_query.reverse)),
+                onPressed: () {
+                  _reset(_query.copyWith(reverse: !_query.reverse));
+                  _saveLayout(
+                    _layout.copyWith(
+                      sort: _query.sort,
+                      reverse: _query.reverse,
+                    ),
+                  );
+                },
                 icon: Icon(Icons.swap_vert, color: skin.muted),
                 selectedIcon: Icon(Icons.swap_vert, color: skin.accent),
               ),
@@ -202,13 +258,63 @@ class _LibraryPageState extends State<LibraryPage> {
                       ),
                     ),
                   ),
+              Badge(
+                isLabelVisible: _query.filter.count > 0,
+                label: Text('${_query.filter.count}'),
+                child: IconButton(
+                  tooltip: l.filters,
+                  onPressed: _filter,
+                  icon: Icon(
+                    Icons.filter_list,
+                    color: _query.filter.count > 0 ? skin.accent : skin.muted,
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: _grid ? l.listView : l.gridView,
-                onPressed: () => setState(() => _grid = !_grid),
+                onPressed: () => _saveLayout(_layout.copyWith(grid: !_grid)),
                 icon: Icon(
                   _grid ? Icons.view_list_outlined : Icons.grid_view,
                   color: skin.muted,
                 ),
+              ),
+              PopupMenuButton<Object>(
+                tooltip: l.viewOptions,
+                icon: Icon(Icons.tune, color: skin.muted),
+                onSelected: (v) {
+                  if (v is CardSize) {
+                    _saveLayout(_layout.copyWith(cardSize: v, grid: true));
+                  } else if (widget.query.seriesId == null) {
+                    final collapse = !_query.collapseSeries;
+                    _reset(_query.copyWith(collapseSeries: collapse));
+                    _saveLayout(_layout.copyWith(collapseSeries: collapse));
+                  }
+                },
+                itemBuilder: (_) => [
+                  for (final (size, label) in [
+                    (CardSize.small, l.cardSmall),
+                    (CardSize.medium, l.cardMedium),
+                    (CardSize.large, l.cardLarge),
+                  ])
+                    CheckedPopupMenuItem(
+                      value: size,
+                      checked: _grid && _layout.cardSize == size,
+                      child: Text('${l.cardSize}: $label'),
+                    ),
+                  if (widget.query.seriesId == null) ...[
+                    const PopupMenuDivider(),
+                    CheckedPopupMenuItem(
+                      value: 'collapse',
+                      checked: _query.collapseSeries,
+                      child: Text(l.collapseSeries),
+                    ),
+                  ],
+                ],
+              ),
+              IconButton(
+                tooltip: l.randomBook,
+                onPressed: _random,
+                icon: Icon(Icons.casino_outlined, color: skin.muted),
               ),
             ],
           ),
@@ -230,9 +336,15 @@ class _LibraryPageState extends State<LibraryPage> {
           // Spalten aus der Breite; Zeilenhöhe = Cover (2:3) plus zwei Zeilen Titel und eine Zeile Autor
           final spacing = wide ? 22.0 : 14.0;
           final inner = box.maxWidth - 2 * pad;
-          final columns = ((inner + spacing) / ((wide ? 180 : 130) + spacing))
-              .ceil()
-              .clamp(2, 12);
+          final target = switch (_layout.cardSize) {
+            CardSize.small => wide ? 130 : 96,
+            CardSize.medium => wide ? 180 : 130,
+            CardSize.large => wide ? 240 : 170,
+          };
+          final columns = ((inner + spacing) / (target + spacing)).ceil().clamp(
+            2,
+            12,
+          );
           final tile = (inner - spacing * (columns - 1)) / columns;
           return GridView.builder(
             controller: _scroll,
@@ -306,4 +418,5 @@ String sortLabel(L l, BookSort sort) => switch (sort) {
   BookSort.progress => l.sortProgress,
   BookSort.rating => l.sortRating,
   BookSort.length => l.sortLength,
+  BookSort.random => l.randomBook,
 };

@@ -2,6 +2,8 @@ pub mod audio;
 pub mod chapters;
 pub mod comic;
 pub mod epub;
+pub mod fb2;
+pub mod mobi;
 pub mod text;
 pub mod write;
 
@@ -79,6 +81,11 @@ pub fn classify(path: &Path) -> Option<(Kind, &'static str)> {
     Some(match ext.as_str() {
         "epub" => (Kind::Ebook, "epub"),
         "pdf" => (Kind::Ebook, "pdf"),
+        "fb2" => (Kind::Ebook, "fb2"),
+        "fbz" => (Kind::Ebook, "fbz"),
+        "mobi" => (Kind::Ebook, "mobi"),
+        "azw3" => (Kind::Ebook, "azw3"),
+        "azw" => (Kind::Ebook, "azw"),
         "cbz" => (Kind::Comic, "cbz"),
         "cbr" => (Kind::Comic, "cbr"),
         "cb7" => (Kind::Comic, "cb7"),
@@ -90,10 +97,28 @@ pub fn classify(path: &Path) -> Option<(Kind, &'static str)> {
     })
 }
 
+/// MIME-Typ eines Buchformats (OPDS, E-Mail-Anhang)
+pub fn mime(format: &str) -> &'static str {
+    match format {
+        "epub" => "application/epub+zip",
+        "pdf" => "application/pdf",
+        "cbz" => "application/vnd.comicbook+zip",
+        "cbr" => "application/vnd.comicbook-rar",
+        "cb7" => "application/x-cb7",
+        "fb2" => "application/x-fictionbook+xml",
+        "fbz" => "application/x-zip-compressed-fb2",
+        "mobi" | "azw" => "application/x-mobipocket-ebook",
+        "azw3" => "application/vnd.amazon.ebook",
+        _ => "application/octet-stream",
+    }
+}
+
 /// Lässt sich die Datei als dieses Format öffnen? Schützt davor, ein Buch durch Unbrauchbares zu ersetzen.
 pub fn is_valid(format: &str, path: &Path) -> bool {
     match format {
         "epub" => epub::read(path).is_ok(),
+        "fb2" | "fbz" => fb2::read(path).is_ok(),
+        "mobi" | "azw3" | "azw" => mobi::read(path).is_ok(),
         "cbz" => comic::read_cbz(path).is_ok(),
         "pdf" => std::fs::File::open(path)
             .and_then(|mut f| {
@@ -112,6 +137,8 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
     let first = &files[0];
     let result = match (kind, format) {
         (Kind::Ebook, "epub") => epub::read(first),
+        (Kind::Ebook, "fb2" | "fbz") => fb2::read(first),
+        (Kind::Ebook, "mobi" | "azw3" | "azw") => mobi::read(first),
         (Kind::Comic, "cbz") => comic::read_cbz(first),
         (Kind::Audiobook, _) => audio::read(files),
         // shortcut: PDF, CBR und CB7 liefern vorerst nur den Dateinamen; Cover folgt mit PDFium/RAR/7z-Unterstützung.

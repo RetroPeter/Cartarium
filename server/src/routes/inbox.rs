@@ -17,7 +17,15 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tokio::io::AsyncWriteExt;
 
+/// Obergrenze je Datei, wenn in den Einstellungen nichts anderes steht (`max_upload_mb`)
 pub const MAX_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+async fn upload_limit(state: &AppState) -> ApiResult<u64> {
+    Ok(setting(&state.db, "max_upload_mb")
+        .await?
+        .and_then(|v| v.parse::<u64>().ok())
+        .map_or(MAX_UPLOAD_BYTES, |mb| mb * 1024 * 1024))
+}
 const MAX_LISTED: usize = 200;
 
 fn require_upload(user: &CurrentUser) -> ApiResult<()> {
@@ -209,15 +217,15 @@ pub struct UploadQuery {
 }
 
 /// Lädt eine Datei in den Eingangsordner. Der Inhalt wird gestreamt, nicht im Speicher gehalten.
-/// Schreibt den Inhalt einer Anfrage gestreamt in eine Datei, höchstens [`MAX_UPLOAD_BYTES`].
-async fn receive(body: Body, path: &std::path::Path) -> std::io::Result<()> {
+/// Schreibt den Inhalt einer Anfrage gestreamt in eine Datei, höchstens `limit` Bytes.
+async fn receive(body: Body, path: &std::path::Path, limit: u64) -> std::io::Result<()> {
     let mut file = tokio::fs::File::create(path).await?;
     let mut written: u64 = 0;
     let mut stream = body.into_data_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(std::io::Error::other)?;
         written += chunk.len() as u64;
-        if written > MAX_UPLOAD_BYTES {
+        if written > limit {
             return Err(std::io::Error::other("zu groß"));
         }
         file.write_all(&chunk).await?;
@@ -246,7 +254,8 @@ pub async fn replace_file(
     };
     let original = PathBuf::from(path);
     let temp = media::write::temp_path(&original);
-    if let Err(e) = receive(body, &temp).await {
+    let limit = upload_limit(&state).await?;
+    if let Err(e) = receive(body, &temp, limit).await {
         tokio::fs::remove_file(&temp).await.ok();
         tracing::warn!("Upload abgebrochen: {e}");
         return Err(ApiError::bad_request("upload_failed"));
@@ -285,9 +294,10 @@ pub async fn upload(
         .ok_or(ApiError::bad_request("unsupported_file"))?;
     let target = inbox::free_target(&root.join(&name), None);
     let partial = target.with_extension("upload");
+    let limit = upload_limit(&state).await?;
 
     let result = async {
-        receive(body, &partial).await?;
+        receive(body, &partial, limit).await?;
         tokio::fs::rename(&partial, &target).await
     }
     .await;

@@ -39,7 +39,22 @@ enum ReaderWidth {
   final int px;
 }
 
-/// Einstellungen des Lesers; gelten pro Gerät für alle Bücher.
+/// Zoom für PDF und Comics
+enum FixedZoom {
+  fitPage('fit-page'),
+  fitWidth('fit-width'),
+  z50('0.5'),
+  z75('0.75'),
+  z100('1'),
+  z150('1.5'),
+  z200('2');
+
+  const FixedZoom(this.css);
+  final String css;
+}
+
+/// Einstellungen des Lesers; gelten für alle Bücher oder für ein einzelnes und werden
+/// über den Server auf alle Geräte verteilt.
 class ReaderPrefs {
   const ReaderPrefs({
     this.fontSize = 100,
@@ -52,6 +67,10 @@ class ReaderPrefs {
     this.font = ReaderFont.book,
     this.width = ReaderWidth.medium,
     this.twoColumns = true,
+    this.zoom = FixedZoom.fitPage,
+    this.spread = true,
+    this.strip = false,
+    this.customFont,
   });
 
   factory ReaderPrefs.fromJson(Map<String, Object?> j) {
@@ -70,6 +89,10 @@ class ReaderPrefs {
       font: pick(ReaderFont.values, j['font'], d.font),
       width: pick(ReaderWidth.values, j['width'], d.width),
       twoColumns: j['twoColumns'] as bool? ?? d.twoColumns,
+      zoom: pick(FixedZoom.values, j['zoom'], d.zoom),
+      spread: j['spread'] as bool? ?? d.spread,
+      strip: j['strip'] as bool? ?? d.strip,
+      customFont: j['customFont'] as int?,
     );
   }
 
@@ -84,6 +107,16 @@ class ReaderPrefs {
   final ReaderWidth width;
   final bool twoColumns;
 
+  /// PDF und Comics
+  final FixedZoom zoom;
+  final bool spread;
+
+  /// Comics untereinander statt seitenweise
+  final bool strip;
+
+  /// Eigene, hochgeladene Schrift; geht vor [font]
+  final int? customFont;
+
   Map<String, Object?> toJson() => {
     'fontSize': fontSize,
     'lineHeight': lineHeight,
@@ -95,6 +128,10 @@ class ReaderPrefs {
     'font': font.name,
     'width': width.name,
     'twoColumns': twoColumns,
+    'zoom': zoom.name,
+    'spread': spread,
+    'strip': strip,
+    'customFont': customFont,
   };
 
   ReaderPrefs copyWith({
@@ -108,6 +145,11 @@ class ReaderPrefs {
     ReaderFont? font,
     ReaderWidth? width,
     bool? twoColumns,
+    FixedZoom? zoom,
+    bool? spread,
+    bool? strip,
+    // Eigene Schrift abwählen geht über [font]: dann ist customFont wieder leer
+    int? customFont,
   }) => ReaderPrefs(
     fontSize: fontSize ?? this.fontSize,
     lineHeight: lineHeight ?? this.lineHeight,
@@ -119,6 +161,10 @@ class ReaderPrefs {
     font: font ?? this.font,
     width: width ?? this.width,
     twoColumns: twoColumns ?? this.twoColumns,
+    zoom: zoom ?? this.zoom,
+    spread: spread ?? this.spread,
+    strip: strip ?? this.strip,
+    customFont: font != null ? customFont : customFont ?? this.customFont,
   );
 
   Color background(Skin skin) => theme.background ?? skin.background;
@@ -129,7 +175,9 @@ class ReaderPrefs {
     'foreground': _hex(theme.foreground ?? skin.body),
     'link': _hex(theme.link ?? skin.accent),
     'fontSize': fontSize,
-    'fontFamily': font.css,
+    'fontFamily': customFont != null
+        ? "'cartarium-font-$customFont'"
+        : font.css,
     'lineHeight': lineHeight,
     'justify': justify,
     'hyphenate': hyphenate,
@@ -137,6 +185,9 @@ class ReaderPrefs {
     'maxInlineSize': width.px,
     'maxColumnCount': twoColumns ? 2 : 1,
     'pageTurn': pageTurn.name,
+    'zoom': zoom.css,
+    'spread': spread,
+    'strip': strip,
   };
 }
 

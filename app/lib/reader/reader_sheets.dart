@@ -417,171 +417,269 @@ Future<String?> promptNote(BuildContext context, String initial) async {
 
 // ---- Einstellungen ----
 
+/// Welche Gruppen das Blatt zeigt: im Leser die zum Buch passenden, im Profil alle.
+enum ReaderKind { text, pdf, comic }
+
 Future<void> showReaderSettings(
   BuildContext context, {
   required ReaderPrefs prefs,
-  required bool fixedLayout,
+  required Set<ReaderKind> kinds,
   required ValueChanged<ReaderPrefs> onChanged,
+  List<ReaderFontFile> fonts = const [],
+  bool? perBook,
+  ValueChanged<bool>? onPerBook,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
-  builder: (sheet) {
-    var p = prefs;
-    return StatefulBuilder(
-      builder: (sheet, setState) {
-        final l = sheet.l;
-        final skin = sheet.skin;
-        void set(ReaderPrefs next) {
-          setState(() => p = next);
-          onChanged(next);
-        }
-
-        Widget row(String label, Widget child) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: TextStyle(color: skin.muted, fontSize: 12)),
-              const SizedBox(height: 6),
-              child,
-            ],
-          ),
-        );
-
-        Widget choice<T>(
-          List<(T, String)> options,
-          T selected,
-          ValueChanged<T> pick,
-        ) => Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (value, label) in options)
-              ChoiceChip(
-                label: Text(label),
-                selected: value == selected,
-                onSelected: (_) => pick(value),
-              ),
-          ],
-        );
-
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: fixedLayout ? 0.3 : 0.75,
-          builder: (_, scroll) => ListView(
-            controller: scroll,
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            children: [
-              row(
-                l.pageTurn,
-                choice(
-                  [
-                    (PageTurn.both, l.pageTurnBoth),
-                    (PageTurn.tap, l.pageTurnTap),
-                    (PageTurn.swipe, l.pageTurnSwipe),
-                  ],
-                  p.pageTurn,
-                  (v) => set(p.copyWith(pageTurn: v)),
-                ),
-              ),
-              if (!fixedLayout) ...[
-                row(
-                  l.readerTheme,
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (final t in ReaderTheme.values)
-                        _ThemeSwatch(
-                          theme: t,
-                          label: _themeLabel(l, t),
-                          selected: p.theme == t,
-                          onTap: () => set(p.copyWith(theme: t)),
-                        ),
-                    ],
-                  ),
-                ),
-                row(
-                  l.layout,
-                  choice(
-                    [(false, l.layoutPages), (true, l.layoutScroll)],
-                    p.scrolled,
-                    (v) => set(p.copyWith(scrolled: v)),
-                  ),
-                ),
-                row(
-                  '${l.fontSizeLabel}: ${p.fontSize} %',
-                  Slider(
-                    value: p.fontSize.toDouble(),
-                    min: 70,
-                    max: 200,
-                    divisions: 13,
-                    onChanged: (v) => set(p.copyWith(fontSize: v.round())),
-                  ),
-                ),
-                row(
-                  l.fontLabel,
-                  choice(
-                    [
-                      (ReaderFont.book, l.fontBook),
-                      (ReaderFont.serif, l.fontSerif),
-                      (ReaderFont.sans, l.fontSans),
-                    ],
-                    p.font,
-                    (v) => set(p.copyWith(font: v)),
-                  ),
-                ),
-                row(
-                  '${l.lineHeightLabel}: ${p.lineHeight.toStringAsFixed(1)}',
-                  Slider(
-                    value: p.lineHeight,
-                    min: 1.0,
-                    max: 2.2,
-                    divisions: 12,
-                    onChanged: (v) => set(
-                      p.copyWith(lineHeight: (v * 10).roundToDouble() / 10),
-                    ),
-                  ),
-                ),
-                row(
-                  l.pageWidth,
-                  choice(
-                    [
-                      (ReaderWidth.narrow, l.widthNarrow),
-                      (ReaderWidth.medium, l.widthMedium),
-                      (ReaderWidth.wide, l.widthWide),
-                    ],
-                    p.width,
-                    (v) => set(p.copyWith(width: v)),
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l.twoColumns),
-                  subtitle: Text(l.twoColumnsHint),
-                  value: p.twoColumns,
-                  onChanged: (v) => set(p.copyWith(twoColumns: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l.justify),
-                  value: p.justify,
-                  onChanged: (v) => set(p.copyWith(justify: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l.hyphenate),
-                  value: p.hyphenate,
-                  onChanged: (v) => set(p.copyWith(hyphenate: v)),
-                ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  },
+  builder: (_) => DraggableScrollableSheet(
+    expand: false,
+    initialChildSize: kinds.contains(ReaderKind.text) ? 0.75 : 0.45,
+    builder: (_, scroll) => ReaderSettingsPanel(
+      prefs: prefs,
+      kinds: kinds,
+      fonts: fonts,
+      onChanged: onChanged,
+      perBook: perBook,
+      onPerBook: onPerBook,
+      scroll: scroll,
+    ),
+  ),
 );
+
+/// Inhalt der Lese-Einstellungen: im Leser als Blatt, in den Einstellungen als Seite.
+class ReaderSettingsPanel extends StatefulWidget {
+  const ReaderSettingsPanel({
+    super.key,
+    required this.prefs,
+    required this.kinds,
+    required this.onChanged,
+    this.fonts = const [],
+    this.perBook,
+    this.onPerBook,
+    this.scroll,
+  });
+
+  final ReaderPrefs prefs;
+  final Set<ReaderKind> kinds;
+  final ValueChanged<ReaderPrefs> onChanged;
+  final List<ReaderFontFile> fonts;
+  final bool? perBook;
+  final ValueChanged<bool>? onPerBook;
+  final ScrollController? scroll;
+
+  @override
+  State<ReaderSettingsPanel> createState() => _ReaderSettingsPanelState();
+}
+
+class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
+  late var p = widget.prefs;
+  late var own = widget.perBook;
+
+  @override
+  Widget build(BuildContext context) {
+    final kinds = widget.kinds;
+    final fonts = widget.fonts;
+    final onPerBook = widget.onPerBook;
+    final text = kinds.contains(ReaderKind.text);
+    final fixed =
+        kinds.contains(ReaderKind.pdf) || kinds.contains(ReaderKind.comic);
+    final sheet = context;
+    final l = sheet.l;
+    final skin = sheet.skin;
+    void set(ReaderPrefs next) {
+      setState(() => p = next);
+      widget.onChanged(next);
+    }
+
+    Widget row(String label, Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(color: skin.muted, fontSize: 12)),
+          const SizedBox(height: 6),
+          child,
+        ],
+      ),
+    );
+
+    Widget choice<T>(
+      List<(T, String)> options,
+      T selected,
+      ValueChanged<T> pick,
+    ) => Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (value, label) in options)
+          ChoiceChip(
+            label: Text(label),
+            selected: value == selected,
+            onSelected: (_) => pick(value),
+          ),
+      ],
+    );
+
+    return ListView(
+      controller: widget.scroll,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      children: [
+        if (own != null)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.readerPerBook),
+            subtitle: Text(own! ? l.readerPerBookOn : l.readerPerBookOff),
+            value: own!,
+            onChanged: (v) {
+              setState(() => own = v);
+              onPerBook?.call(v);
+            },
+          ),
+        row(
+          l.pageTurn,
+          choice(
+            [
+              (PageTurn.both, l.pageTurnBoth),
+              (PageTurn.tap, l.pageTurnTap),
+              (PageTurn.swipe, l.pageTurnSwipe),
+            ],
+            p.pageTurn,
+            (v) => set(p.copyWith(pageTurn: v)),
+          ),
+        ),
+        if (fixed) ...[
+          row(
+            l.zoomLabel,
+            choice(
+              [
+                (FixedZoom.fitPage, l.zoomFitPage),
+                (FixedZoom.fitWidth, l.zoomFitWidth),
+                (FixedZoom.z50, '50 %'),
+                (FixedZoom.z75, '75 %'),
+                (FixedZoom.z100, '100 %'),
+                (FixedZoom.z150, '150 %'),
+                (FixedZoom.z200, '200 %'),
+              ],
+              p.zoom,
+              (v) => set(p.copyWith(zoom: v)),
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.spreadLabel),
+            subtitle: Text(l.spreadHint),
+            value: p.spread,
+            onChanged: (v) => set(p.copyWith(spread: v)),
+          ),
+        ],
+        if (kinds.contains(ReaderKind.comic))
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.stripLabel),
+            subtitle: Text(l.stripHint),
+            value: p.strip,
+            onChanged: (v) => set(p.copyWith(strip: v)),
+          ),
+        if (text) ...[
+          row(
+            l.readerTheme,
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final t in ReaderTheme.values)
+                  _ThemeSwatch(
+                    theme: t,
+                    label: _themeLabel(l, t),
+                    selected: p.theme == t,
+                    onTap: () => set(p.copyWith(theme: t)),
+                  ),
+              ],
+            ),
+          ),
+          row(
+            l.layout,
+            choice(
+              [(false, l.layoutPages), (true, l.layoutScroll)],
+              p.scrolled,
+              (v) => set(p.copyWith(scrolled: v)),
+            ),
+          ),
+          row(
+            '${l.fontSizeLabel}: ${p.fontSize} %',
+            Slider(
+              value: p.fontSize.toDouble(),
+              min: 70,
+              max: 200,
+              divisions: 13,
+              onChanged: (v) => set(p.copyWith(fontSize: v.round())),
+            ),
+          ),
+          row(
+            l.fontLabel,
+            // Eingebaute Schriften und eigene, hochgeladene in einer Auswahl
+            choice<Object>(
+              [
+                (ReaderFont.book, l.fontBook),
+                (ReaderFont.serif, l.fontSerif),
+                (ReaderFont.sans, l.fontSans),
+                for (final f in fonts) (f.id, f.name),
+              ],
+              p.customFont ?? p.font,
+              (v) => set(
+                v is ReaderFont
+                    ? p.copyWith(font: v)
+                    : p.copyWith(customFont: v as int),
+              ),
+            ),
+          ),
+          row(
+            '${l.lineHeightLabel}: ${p.lineHeight.toStringAsFixed(1)}',
+            Slider(
+              value: p.lineHeight,
+              min: 1.0,
+              max: 2.2,
+              divisions: 12,
+              onChanged: (v) =>
+                  set(p.copyWith(lineHeight: (v * 10).roundToDouble() / 10)),
+            ),
+          ),
+          row(
+            l.pageWidth,
+            choice(
+              [
+                (ReaderWidth.narrow, l.widthNarrow),
+                (ReaderWidth.medium, l.widthMedium),
+                (ReaderWidth.wide, l.widthWide),
+              ],
+              p.width,
+              (v) => set(p.copyWith(width: v)),
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.twoColumns),
+            subtitle: Text(l.twoColumnsHint),
+            value: p.twoColumns,
+            onChanged: (v) => set(p.copyWith(twoColumns: v)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.justify),
+            value: p.justify,
+            onChanged: (v) => set(p.copyWith(justify: v)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.hyphenate),
+            value: p.hyphenate,
+            onChanged: (v) => set(p.copyWith(hyphenate: v)),
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 String _themeLabel(L l, ReaderTheme t) => switch (t) {
   ReaderTheme.app => l.themeApp,

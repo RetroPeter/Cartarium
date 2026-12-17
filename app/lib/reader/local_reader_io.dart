@@ -31,12 +31,16 @@ class LocalReader {
   final HttpServer _http;
   final String _secret;
 
-  /// Wird vom geöffneten Leser gesetzt
+  /// Werden vom geöffneten Leser gesetzt
   BookSource? source;
+  PageSource? pageSource;
 
   String get _base => 'http://127.0.0.1:${_http.port}/$_secret';
   String get pageUrl => '$_base/reader/index.html';
   String bookUrl(int id, int position) => '$_base/book/$id/$position';
+
+  /// Davor kommt die Seitennummer (ab 0)
+  String comicPagesUrl(int id) => '$_base/page/$id';
 
   static const _csp =
       "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
@@ -85,6 +89,18 @@ class LocalReader {
           if (book.length != null) res.contentLength = book.length!;
           await res.addStream(book.data);
         }
+      } else if (parts[1] == 'page' && parts.length == 4) {
+        final id = int.tryParse(parts[2]);
+        final number = int.tryParse(parts[3]);
+        final bytes = id == null || number == null
+            ? null
+            : await pageSource?.call(id, number);
+        if (bytes == null) {
+          res.statusCode = HttpStatus.notFound;
+        } else {
+          res.headers.contentType = ContentType.binary;
+          res.add(bytes);
+        }
       } else {
         res.statusCode = HttpStatus.notFound;
       }
@@ -103,6 +119,9 @@ class LocalReader {
 
 /// Datei eines Buches: lokal gespeichert oder vom Server geholt
 typedef BookSource = Future<BookData?> Function(int id, int position);
+
+/// Einzelne Comic-Seite: aus dem Zwischenspeicher oder vom Server
+typedef PageSource = Future<List<int>?> Function(int id, int number);
 
 class BookData {
   const BookData(this.data, this.length);

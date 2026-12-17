@@ -3,6 +3,7 @@
 use crate::auth::CurrentUser;
 use crate::devices;
 use crate::error::ApiResult;
+use crate::media::mime;
 use crate::routes::books::{self, BookSummary, ListQuery, Sort};
 use crate::routes::catalog::{self, Catalog};
 use crate::state::AppState;
@@ -68,17 +69,6 @@ fn rfc3339(secs: i64) -> String {
         rem % 3600 / 60,
         rem % 60
     )
-}
-
-fn mime(format: &str) -> &'static str {
-    match format {
-        "epub" => "application/epub+zip",
-        "pdf" => "application/pdf",
-        "cbz" => "application/vnd.comicbook+zip",
-        "cbr" => "application/vnd.comicbook-rar",
-        "cb7" => "application/x-cb7",
-        _ => "application/octet-stream",
-    }
 }
 
 fn feed(

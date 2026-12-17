@@ -29,6 +29,8 @@ export const makeComicBook = ({ entries, loadBlob, getSize }, file) => {
     book.sections = files.map(name => ({
         id: name,
         load: () => load(name),
+        // Cartarium: Bild direkt, für die Long-Strip-Ansicht
+        loadImage: () => load(name).then(() => urls.get(name)[0]),
         unload: () => unload(name),
         size: getSize(name),
     }))

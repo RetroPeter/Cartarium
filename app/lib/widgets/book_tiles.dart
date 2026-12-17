@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../core/models.dart';
 import '../core/texts.dart';
 import '../pages/book_page.dart';
+import '../pages/catalog_page.dart' show openSeriesNamed;
 import '../theme/skin.dart';
+import 'common.dart';
 import 'cover.dart';
 
 /// Öffnet die Buchseite im aktuellen Bereich; danach wird die Liste neu geladen,
@@ -38,9 +40,13 @@ class BookTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = context.skin;
+    final volumes = book.seriesCount ?? 0;
     return _BookButton(
       book: book,
-      onTap: () => openBook(context, book.id, onChanged: onChanged),
+      // Zusammengefasste Reihe: der Tipp öffnet die ganze Reihe
+      onTap: volumes > 1 && book.series != null
+          ? () => openSeriesNamed(context, book.series!)
+          : () => openBook(context, book.id, onChanged: onChanged),
       borderRadius: BorderRadius.circular(6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -54,6 +60,29 @@ class BookTile extends StatelessWidget {
                   right: 0,
                   bottom: 0,
                   child: _ProgressBar(book.percent! / 100, height: 3),
+                ),
+              if (volumes > 1)
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: skin.accent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      context.l.seriesVolumes(volumes),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: skin.onAccent,
+                      ),
+                    ),
+                  ),
                 ),
               if (book.status == ReadStatus.read)
                 Positioned(
@@ -250,4 +279,70 @@ class _BookButton extends StatelessWidget {
     excludeSemantics: true,
     child: InkWell(onTap: onTap, borderRadius: borderRadius, child: child),
   );
+}
+
+/// Überschrift mit einer waagrechten Reihe Cover, z. B. „Mehr aus der Reihe“.
+/// Ohne Treffer bleibt sie unsichtbar.
+class BookStrip extends StatefulWidget {
+  const BookStrip({
+    super.key,
+    required this.title,
+    required this.load,
+    this.exclude,
+    this.onChanged,
+  });
+
+  final String title;
+  final Future<List<Book>> Function() load;
+
+  /// Dieses Buch nicht zeigen (das gerade geöffnete)
+  final int? exclude;
+  final VoidCallback? onChanged;
+
+  @override
+  State<BookStrip> createState() => _BookStripState();
+}
+
+class _BookStripState extends State<BookStrip> {
+  late final _books = widget.load().catchError((_) => <Book>[]);
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    return FutureBuilder<List<Book>>(
+      future: _books,
+      builder: (context, snap) {
+        final books = [
+          for (final b in snap.data ?? const <Book>[])
+            if (b.id != widget.exclude) b,
+        ];
+        if (books.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionHeading(widget.title),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: wide ? 250 : 200,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: books.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 16),
+                  itemBuilder: (context, i) => SizedBox(
+                    width: wide ? 130 : 96,
+                    child: BookTile(
+                      book: books[i],
+                      onChanged: widget.onChanged,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }

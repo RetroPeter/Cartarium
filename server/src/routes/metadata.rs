@@ -5,7 +5,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::media::SeriesEntry;
 use crate::media::write::{self, Fields};
 use crate::providers::{self, Candidate, Provider};
-use crate::routes::admin::audit;
+use crate::routes::admin::{audit, setting};
 use crate::routes::books::{people, require_visible};
 use crate::state::AppState;
 use crate::{names, now, scan};
@@ -48,7 +48,22 @@ pub struct BookEdit {
     narrators: Option<Vec<String>>,
     /// Cover von einer Metadatenquelle übernehmen
     cover_url: Option<String>,
+    /// Felder, die der Abgleich aus der Datei nicht überschreibt; ersetzt die bisherige Liste
+    locked_fields: Option<Vec<String>>,
 }
+
+/// Felder, die man einzeln sperren kann
+pub const LOCKABLE: &[&str] = &[
+    "title",
+    "authors",
+    "series",
+    "tags",
+    "description",
+    "language",
+    "published",
+    "isbn",
+    "cover",
+];
 
 fn too_long(value: Option<&String>, max: usize) -> bool {
     value.is_some_and(|v| v.chars().count() > max || v.chars().any(|c| c.is_control() && c != '\n'))
@@ -106,7 +121,11 @@ impl BookEdit {
             || !series_ok
             || !names_ok(&self.tags, MAX_TAGS)
             || !names_ok(&self.authors, MAX_PEOPLE)
-            || !names_ok(&self.narrators, MAX_PEOPLE);
+            || !names_ok(&self.narrators, MAX_PEOPLE)
+            || self
+                .locked_fields
+                .as_ref()
+                .is_some_and(|f| f.iter().any(|x| !LOCKABLE.contains(&x.as_str())));
         if invalid {
             Err(ApiError::bad_request("invalid_metadata"))
         } else {
@@ -163,6 +182,13 @@ pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> Ap
             None => people(&state.db, book_id, "narrator").await?,
         };
         names::set_people(&mut tx, book_id, &authors, &narrators).await?;
+    }
+    if let Some(fields) = &edit.locked_fields {
+        sqlx::query("UPDATE books SET locked_fields = ? WHERE id = ?")
+            .bind(serde_json::to_string(fields).unwrap_or_else(|_| "[]".into()))
+            .bind(book_id)
+            .execute(&mut *tx)
+            .await?;
     }
     sqlx::query("UPDATE books SET locked = 1, updated_at = ? WHERE id = ?")
         .bind(now())
@@ -284,7 +310,47 @@ pub struct SearchQuery {
     q: String,
 }
 
+async fn provider_enabled(state: &AppState, p: Provider) -> ApiResult<bool> {
+    let disabled = setting(&state.db, "providers_disabled")
+        .await?
+        .unwrap_or_default();
+    Ok(!disabled.split(',').any(|d| d.trim() == p.id()))
+}
+
+#[derive(Serialize)]
+pub struct ProviderInfo {
+    id: &'static str,
+    /// Eingeschaltet und – falls nötig – mit Schlüssel
+    usable: bool,
+    enabled: bool,
+    configured: bool,
+}
+
+/// Welche Metadatenquellen es gibt und welche gerade nutzbar sind
+pub async fn providers_list(
+    State(state): State<AppState>,
+    user: CurrentUser,
+) -> ApiResult<Json<Vec<ProviderInfo>>> {
+    require_edit(&user)?;
+    let mut out = Vec::new();
+    for p in Provider::ALL {
+        let enabled = provider_enabled(&state, p).await?;
+        let configured = match p.key_setting() {
+            Some(k) => setting(&state.db, k).await?.is_some(),
+            None => true,
+        };
+        out.push(ProviderInfo {
+            id: p.id(),
+            usable: enabled && (configured || !p.needs_key()),
+            enabled,
+            configured,
+        });
+    }
+    Ok(Json(out))
+}
+
 pub async fn search(
+    State(state): State<AppState>,
     user: CurrentUser,
     Query(q): Query<SearchQuery>,
 ) -> ApiResult<Json<Vec<Candidate>>> {
@@ -293,7 +359,17 @@ pub async fn search(
     if query.is_empty() || query.chars().count() > MAX_FIELD_LEN {
         return Err(ApiError::bad_request("invalid_query"));
     }
-    providers::search(q.provider, query)
+    if !provider_enabled(&state, q.provider).await? {
+        return Err(ApiError::bad_request("provider_disabled"));
+    }
+    let key = match q.provider.key_setting() {
+        Some(k) => setting(&state.db, k).await?,
+        None => None,
+    };
+    if q.provider.needs_key() && key.is_none() {
+        return Err(ApiError::bad_request("provider_not_configured"));
+    }
+    providers::search(q.provider, query, key.as_deref())
         .await
         .map(Json)
         .map_err(|e| {

@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod backup;
 pub mod config;
 pub mod devices;
 pub mod error;
@@ -69,7 +70,12 @@ pub fn app(state: state::AppState) -> Router {
         .route("/libraries/{id}/scan", post(libraries::scan))
         .route("/books", get(books::list).patch(metadata::bulk_edit))
         .route("/books/duplicates", get(metadata::duplicates))
-        .route("/books/{id}", get(books::get_one).patch(metadata::edit))
+        .route(
+            "/books/{id}",
+            get(books::get_one)
+                .patch(metadata::edit)
+                .delete(books::delete),
+        )
         .route(
             "/books/{id}/cover",
             get(books::cover)
@@ -80,12 +86,19 @@ pub fn app(state: state::AppState) -> Router {
         .route("/books/{id}/send", post(email::send))
         .route("/books/{id}/write-file", post(metadata::write_to_file))
         .route("/metadata/search", get(metadata::search))
+        .route("/metadata/providers", get(metadata::providers_list))
         .route(
             "/settings",
             get(admin::get_settings).patch(admin::update_settings),
         )
         .route("/audit-log", get(admin::audit_log))
         .route("/jobs", get(admin::jobs))
+        .route("/backups", get(admin::backups).post(admin::create_backup))
+        .route(
+            "/backups/restore",
+            axum::routing::delete(admin::cancel_restore),
+        )
+        .route("/backups/{name}/restore", post(admin::restore_backup))
         .route(
             "/missing-books",
             get(admin::missing_books).delete(admin::delete_missing),
@@ -128,7 +141,14 @@ pub fn app(state: state::AppState) -> Router {
             "/books/{id}/rating",
             get(reading::get_rating).put(reading::put_rating),
         )
-        .route("/books/{id}/sessions", post(reading::add_session))
+        .route(
+            "/books/{id}/wishlist",
+            put(books::wish).delete(books::unwish),
+        )
+        .route(
+            "/books/{id}/sessions",
+            get(reading::list_sessions).post(reading::add_session),
+        )
         .route("/stats/me", get(stats::me))
         .route("/stats/library", get(stats::library))
         .route(
@@ -139,10 +159,18 @@ pub fn app(state: state::AppState) -> Router {
         )
         .route("/fonts/{id}", get(fonts::download).delete(fonts::delete))
         .route("/authors", get(catalog::authors))
-        .route("/authors/{id}", get(catalog::author))
+        .route(
+            "/authors/{id}",
+            get(catalog::author).patch(catalog::rename_author),
+        )
         .route("/series", get(catalog::series_list))
-        .route("/series/{id}", get(catalog::series))
+        .route(
+            "/series/{id}",
+            get(catalog::series).patch(catalog::rename_series),
+        )
         .route("/tags", get(catalog::tags))
+        .route("/languages", get(catalog::languages))
+        .route("/tags/{id}", axum::routing::patch(catalog::rename_tag))
         .route("/shelves", get(shelves::list).post(shelves::create))
         .route(
             "/shelves/{id}",

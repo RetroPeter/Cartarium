@@ -49,59 +49,75 @@ class ShelvesPage extends StatelessWidget {
             SizedBox(width: wide ? 32 : 8),
           ],
         ),
-        body: shelves.isEmpty
-            ? EmptyView(l.noShelves)
-            : ListView.separated(
-                padding: EdgeInsets.symmetric(
-                  horizontal: wide ? 40 : 16,
-                  vertical: 8,
+        body: ListView.separated(
+          padding: EdgeInsets.symmetric(
+            horizontal: wide ? 40 : 16,
+            vertical: 8,
+          ),
+          // Die Merkliste steht immer oben
+          itemCount: shelves.length + 1,
+          separatorBuilder: (_, _) => const Divider(),
+          itemBuilder: (context, i) {
+            if (i == 0)
+              return ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.bookmark_outline, color: skin.accent),
+                title: Text(l.wishlist),
+                subtitle: Text(
+                  l.wishlistHint,
+                  style: TextStyle(color: skin.muted),
                 ),
-                itemCount: shelves.length,
-                separatorBuilder: (_, _) => const Divider(),
-                itemBuilder: (context, i) {
-                  final s = shelves[i];
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      s.smart
-                          ? Icons.auto_awesome_outlined
-                          : Icons.collections_bookmark_outlined,
-                    ),
-                    title: Text(s.name),
-                    subtitle: Text(
-                      s.smart ? l.smartShelf : l.bookCount(s.bookCount ?? 0),
-                      style: TextStyle(color: skin.muted),
-                    ),
-                    trailing: IconButton(
-                      tooltip: l.delete,
-                      icon: Icon(Icons.delete_outline, color: skin.muted),
-                      onPressed: () async {
-                        if (!await confirm(
-                          context,
-                          l.deleteShelfConfirm(s.name),
-                          action: l.delete,
-                          danger: true,
-                        ))
-                          return;
-                        if (context.mounted &&
-                            await run(
-                              context,
-                              () => context.repo.deleteShelf(s.id),
-                            ))
-                          reload();
-                      },
-                    ),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
+                onTap: () => Navigator.of(context)
+                    .push(
+                      MaterialPageRoute<void>(
                         builder: (_) => LibraryPage(
-                          title: s.name,
-                          query: BookQuery(shelfId: s.id),
+                          title: l.wishlist,
+                          query: const BookQuery(wishlist: true),
                         ),
                       ),
-                    ),
-                  );
+                    )
+                    .then((_) => reload()),
+              );
+            final s = shelves[i - 1];
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                s.smart
+                    ? Icons.auto_awesome_outlined
+                    : Icons.collections_bookmark_outlined,
+              ),
+              title: Text(s.name),
+              subtitle: Text(
+                s.smart ? l.smartShelf : l.bookCount(s.bookCount ?? 0),
+                style: TextStyle(color: skin.muted),
+              ),
+              trailing: IconButton(
+                tooltip: l.delete,
+                icon: Icon(Icons.delete_outline, color: skin.muted),
+                onPressed: () async {
+                  if (!await confirm(
+                    context,
+                    l.deleteShelfConfirm(s.name),
+                    action: l.delete,
+                    danger: true,
+                  ))
+                    return;
+                  if (context.mounted &&
+                      await run(context, () => context.repo.deleteShelf(s.id)))
+                    reload();
                 },
               ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => LibraryPage(
+                    title: s.name,
+                    query: BookQuery(shelfId: s.id),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

@@ -202,7 +202,7 @@ pub async fn notebook(
     Query(q): Query<NotebookQuery>,
 ) -> ApiResult<Response> {
     let rows: Vec<Annotation> = sqlx::query_as(&format!(
-        "{SELECT} WHERE user_id = ? AND kind != 'bookmark' AND book_id IN (SELECT b.id FROM books b WHERE b.missing_since IS NULL AND (? OR b.library_id IN
+        "{SELECT} WHERE user_id = ? AND book_id IN (SELECT b.id FROM books b WHERE b.missing_since IS NULL AND (? OR b.library_id IN
             (SELECT library_id FROM library_access WHERE user_id = ?))) ORDER BY book_id, created_at"
     ))
     .bind(user.id)
@@ -321,6 +321,33 @@ pub struct Session {
     seconds: i64,
     percent_from: Option<f64>,
     percent_to: Option<f64>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct SessionRow {
+    id: i64,
+    started_at: i64,
+    seconds: i64,
+    percent_from: Option<f64>,
+    percent_to: Option<f64>,
+}
+
+/// Eigene Lesesitzungen zu einem Buch, neueste zuerst
+pub async fn list_sessions(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(book): Path<i64>,
+) -> ApiResult<Json<Vec<SessionRow>>> {
+    require_visible(&state.db, &user, book).await?;
+    let rows = sqlx::query_as(
+        "SELECT id, started_at, seconds, percent_from, percent_to FROM reading_sessions
+         WHERE user_id = ? AND book_id = ? ORDER BY started_at DESC LIMIT 200",
+    )
+    .bind(user.id)
+    .bind(book)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(rows))
 }
 
 /// Die App meldet eine abgeschlossene Lese- oder Hörsitzung.

@@ -1,6 +1,48 @@
 import 'api.dart';
 import 'models.dart';
 
+/// Filter, die man in der Bücherliste selbst wählt (Filter-Fenster).
+class BookFilter {
+  const BookFilter({
+    this.status,
+    this.tags = const [],
+    this.tagsAny = false,
+    this.language,
+    this.yearFrom,
+    this.yearTo,
+    this.ratingMin,
+  });
+
+  final ReadStatus? status;
+
+  /// Genres als (Kennung, Name); Standard: alle müssen passen
+  final List<(int, String)> tags;
+  final bool tagsAny;
+  final String? language;
+  final int? yearFrom;
+  final int? yearTo;
+  final int? ratingMin;
+
+  /// Wie viele Filter gesetzt sind (für die Zahl am Filter-Knopf)
+  int get count => [
+    status != null,
+    tags.isNotEmpty,
+    language != null,
+    yearFrom != null || yearTo != null,
+    ratingMin != null,
+  ].where((x) => x).length;
+
+  Map<String, Object?> toQuery() => {
+    if (status != null) 'status': status!.name,
+    if (tags.isNotEmpty) 'tags': tags.map((t) => t.$1).join(','),
+    if (tagsAny && tags.length > 1) 'tags_any': true,
+    'language': language,
+    'year_from': yearFrom,
+    'year_to': yearTo,
+    'rating_min': ratingMin,
+  };
+}
+
 /// Filter für Bücherlisten; entspricht den Parametern von GET /books.
 class BookQuery {
   const BookQuery({
@@ -14,7 +56,11 @@ class BookQuery {
     this.seriesId,
     this.tagId,
     this.shelfId,
+    this.similarTo,
+    this.wishlist = false,
     this.excludeLibraries = const [],
+    this.filter = const BookFilter(),
+    this.collapseSeries = false,
   });
 
   final BookKind? kind;
@@ -29,7 +75,17 @@ class BookQuery {
   final int? seriesId;
   final int? tagId;
   final int? shelfId;
+
+  /// Ähnliche Bücher zu diesem Buch (gleiche Autoren oder Genres)
+  final int? similarTo;
+
+  /// Nur die eigene Merkliste
+  final bool wishlist;
   final List<int> excludeLibraries;
+  final BookFilter filter;
+
+  /// Reihen nur mit dem ersten Band zeigen
+  final bool collapseSeries;
 
   BookQuery copyWith({
     BookKind? kind,
@@ -37,6 +93,8 @@ class BookQuery {
     String? q,
     BookSort? sort,
     bool? reverse,
+    BookFilter? filter,
+    bool? collapseSeries,
   }) => BookQuery(
     kind: clearKind ? null : kind ?? this.kind,
     status: status,
@@ -48,12 +106,18 @@ class BookQuery {
     seriesId: seriesId,
     tagId: tagId,
     shelfId: shelfId,
+    similarTo: similarTo,
+    wishlist: wishlist,
     excludeLibraries: excludeLibraries,
+    filter: filter ?? this.filter,
+    collapseSeries: collapseSeries ?? this.collapseSeries,
   );
 
   Map<String, Object?> toQuery() => {
     'kind': kind?.name,
     'status': status?.name,
+    ...filter.toQuery(),
+    if (collapseSeries) 'collapse_series': true,
     'q': q?.trim(),
     'sort': sort.name,
     if (reverse) 'reverse': true,
@@ -62,6 +126,8 @@ class BookQuery {
     'series_id': seriesId,
     'tag_id': tagId,
     'shelf_id': shelfId,
+    'similar_to': similarTo,
+    if (wishlist) 'wishlist': true,
     'exclude_libraries': excludeLibraries.join(','),
   };
 }
@@ -79,6 +145,7 @@ class BookEdit {
     this.published,
     this.isbn,
     this.coverUrl,
+    this.lockedFields,
   });
 
   final String? title;
@@ -92,6 +159,9 @@ class BookEdit {
   final String? isbn;
   final String? coverUrl;
 
+  /// Felder, die der Abgleich aus der Datei nicht überschreibt
+  final Set<String>? lockedFields;
+
   Json toJson() => {
     if (title != null) 'title': title,
     if (authors != null) 'authors': authors,
@@ -103,6 +173,7 @@ class BookEdit {
     if (published != null) 'published': published,
     if (isbn != null) 'isbn': isbn,
     if (coverUrl != null) 'cover_url': coverUrl,
+    if (lockedFields != null) 'locked_fields': lockedFields!.toList(),
   };
 }
 
@@ -143,6 +214,12 @@ class Repository {
       _api.baseUrl.replaceFirst(RegExp(r'/api/v1$'), '/reader/index.html');
 
   /// Adresse der Datei für den Leser, der sie selbst lädt
+  /// Davor kommt die Seitennummer (ab 0)
+  String comicPagesUrl(int id) => '${_api.baseUrl}/books/$id/pages';
+
+  Future<List<int>> comicPage(int id, int number) =>
+      _api.bytes('/books/$id/pages/$number');
+
   String fileUrl(int id, int position) =>
       '${_api.baseUrl}/books/$id/file?position=$position';
 
@@ -154,6 +231,39 @@ class Repository {
       '${_api.baseUrl}/books/$id/stream?position=$position&ticket=${Uri.encodeQueryComponent(ticket)}';
 
   String coverUrl(int id) => '${_api.baseUrl}/books/$id/cover';
+
+  Future<BookRating> rating(int id) async =>
+      BookRating.fromJson(await _api.get<Json>('/books/$id/rating'));
+
+  Future<void> setRating(int id, BookRating r) =>
+      _api.put<void>('/books/$id/rating', r.toJson());
+
+  Future<List<ReadingSession>> readingSessions(int id) async => [
+    for (final s in await _api.get<List<dynamic>>('/books/$id/sessions'))
+      ReadingSession.fromJson(s as Json),
+  ];
+
+  Future<void> setWishlist(int id, bool on) => on
+      ? _api.put<void>('/books/$id/wishlist')
+      : _api.delete<void>('/books/$id/wishlist');
+
+  /// Eigene Lesestatistik und Zahlen der Bibliothek (Rohdaten wie vom Server)
+  Future<(Json, Json)> stats() async => await (
+    _api.get<Json>('/stats/me'),
+    _api.get<Json>('/stats/library'),
+  ).wait;
+
+  /// Buch samt Dateien löschen (nur Admin)
+  Future<void> deleteBook(int id) => _api.delete<void>('/books/$id');
+
+  Future<List<NotebookBook>> notebook() async => [
+    for (final b in await _api.get<List<dynamic>>('/notebook'))
+      NotebookBook.fromJson(b as Json),
+  ];
+
+  /// Notizbuch als Markdown zum Herunterladen
+  Future<List<int>> notebookMarkdown() =>
+      _api.bytes('/notebook?format=markdown');
 
   Future<List<Annotation>> annotations(int bookId) async => [
     for (final a in await _api.get<List<dynamic>>('/books/$bookId/annotations'))
@@ -263,6 +373,58 @@ class Repository {
   Future<void> addSessionRaw(int id, Json session) =>
       _api.post<void>('/books/$id/sessions', session);
 
+  // ---- Aufgaben und Protokoll (Admin) ----
+
+  /// Bibliotheken, die gerade eingelesen werden
+  Future<List<int>> scanningLibraries() async => [
+    for (final id
+        in (await _api.get<Json>('/jobs'))['scanning_libraries'] as List)
+      id as int,
+  ];
+
+  Future<Page<AuditEntry>> auditLog(String? cursor) async => Page.fromJson(
+    await _api.get<Json>('/audit-log', {'cursor': cursor, 'limit': 100}),
+    AuditEntry.fromJson,
+  );
+
+  // ---- Sicherungen ----
+
+  /// Sicherungen (neueste zuerst) und ob eine zum Zurückspielen vorgemerkt ist.
+  Future<(List<BackupFile>, bool)> backups() async {
+    final j = await _api.get<Json>('/backups');
+    return (
+      [for (final b in j['items'] as List) BackupFile.fromJson(b as Json)],
+      j['restore_pending'] as bool,
+    );
+  }
+
+  Future<void> createBackup() => _api.post<void>('/backups');
+
+  Future<void> restoreBackup(String name) =>
+      _api.post<void>('/backups/${Uri.encodeComponent(name)}/restore');
+
+  Future<void> cancelRestore() => _api.delete<void>('/backups/restore');
+
+  // ---- Eigene Schriften ----
+
+  Future<List<ReaderFontFile>> fonts() async => [
+    for (final f in await _api.get<List<dynamic>>('/fonts'))
+      ReaderFontFile.fromJson(f as Json),
+  ];
+
+  Future<List<int>> fontBytes(int id) => _api.bytes('/fonts/$id');
+
+  Future<void> uploadFont(String name, Stream<List<int>> data, int length) =>
+      _api.upload(
+        '/fonts',
+        data,
+        length,
+        method: 'POST',
+        query: {'name': name},
+      );
+
+  Future<void> deleteFont(int id) => _api.delete<void>('/fonts/$id');
+
   // ---- Eingang ----
 
   Future<List<InboxItem>> inbox() async => [
@@ -297,6 +459,12 @@ class Repository {
     );
   }
 
+  /// Metadatenquellen: (Kennung, nutzbar)
+  Future<List<(String, bool)>> metadataProviders() async => [
+    for (final p in await _api.get<List<dynamic>>('/metadata/providers'))
+      ((p as Json)['id'] as String, p['usable'] as bool),
+  ];
+
   Future<List<MetadataResult>> searchMetadata(
     String provider,
     String q,
@@ -306,6 +474,12 @@ class Repository {
       'q': q,
     }))
       MetadataResult.fromJson(r as Json),
+  ];
+
+  /// Sprachen der sichtbaren Bücher (Kürzel und Anzahl), für den Filter
+  Future<List<(String, int)>> languages() async => [
+    for (final j in await _api.get<List<dynamic>>('/languages'))
+      ((j as Json)['language'] as String, j['book_count'] as int),
   ];
 
   // ---- Katalog ----
@@ -323,6 +497,10 @@ class Repository {
     }),
     CatalogEntry.fromJson,
   );
+
+  /// Umbenennen; gibt es den Namen schon, führt der Server beide zusammen
+  Future<void> renameCatalog(Catalog kind, int id, String name) =>
+      _api.patch<void>('/${kind.name}/$id', {'name': name});
 
   // ---- Regale ----
 
@@ -403,6 +581,10 @@ class Repository {
     for (final u in await _api.get<List<dynamic>>('/users'))
       User.fromJson(u as Json),
   ];
+
+  /// Eigenen Anzeigenamen und eigene E-Mail-Adresse ändern
+  Future<void> updateProfile({String? displayName, String? email}) =>
+      _api.patch<void>('/me', {'display_name': ?displayName, 'email': ?email});
 
   Future<void> createUser(Json fields) => _api.post<void>('/users', fields);
 

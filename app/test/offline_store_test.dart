@@ -116,7 +116,7 @@ void main() {
 
     // Offline weitergelesen: Stand bleibt lokal und überlebt einen Neustart
     server.online = false;
-    await storeProgress(store, server, 1, 42, 'lokal');
+    await storeProgress(store, server, 1, 42, 'lokal', readAt: 99);
     await store.addSession(
       server,
       1,

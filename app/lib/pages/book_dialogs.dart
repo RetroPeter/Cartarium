@@ -87,7 +87,12 @@ Future<String?> promptText(
 
 Future<void> sendToReaderDialog(BuildContext context, int bookId) async {
   final l = context.l;
-  final to = await promptText(context, l.sendToReader, l.recipient);
+  final to = await promptText(
+    context,
+    l.sendToReader,
+    l.recipient,
+    initial: context.app.session.user?.email ?? '',
+  );
   if (to == null || !context.mounted) return;
   await run(
     context,

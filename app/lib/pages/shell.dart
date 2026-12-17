@@ -1,16 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../audio/now_playing_bar.dart';
+import '../audio/playback.dart';
 import '../core/models.dart';
 import '../core/repository.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
-import 'admin_page.dart';
 import 'catalog_page.dart';
 import 'home_page.dart';
 import 'library_page.dart';
-import 'profile_page.dart';
+import 'settings/settings_page.dart';
 import 'shelves_page.dart';
 
 enum Area {
@@ -21,8 +25,7 @@ enum Area {
   audiobooks,
   shelves,
   search,
-  admin,
-  profile,
+  settings,
 }
 
 /// Rahmen der angemeldeten App: unten eine Leiste auf dem Handy, links die Seitenleiste
@@ -60,6 +63,13 @@ class ShellState extends State<Shell> {
   void initState() {
     super.initState();
     _loadOverview();
+  }
+
+  // Abmelden: die Shell verschwindet, die Wiedergabe endet mit ihr
+  @override
+  void dispose() {
+    unawaited(Playback.stop());
+    super.dispose();
   }
 
   Future<void> _loadOverview() async {
@@ -124,8 +134,7 @@ class ShellState extends State<Shell> {
       key: ValueKey('search'),
       searchFirst: true,
     ),
-    Area.admin => const AdminPage(),
-    Area.profile => const ProfilePage(),
+    Area.settings => const SettingsPage(),
   };
 
   @override
@@ -151,7 +160,7 @@ class ShellState extends State<Shell> {
             _visited.contains(tab)
                 ? KeyedSubtree(
                     key: ValueKey(
-                      tab == Area.profile || tab == Area.admin
+                      tab == Area.settings
                           ? '$tab'
                           : '$tab|$hidden|${_navigators[tab].hashCode}',
                     ),
@@ -184,22 +193,32 @@ class ShellState extends State<Shell> {
               onToggleLibraries: () =>
                   setState(() => _librariesOpen = !_librariesOpen),
             ),
-            Expanded(child: content),
+            Expanded(
+              child: Column(
+                children: [
+                  Expanded(child: content),
+                  const NowPlayingBar(),
+                ],
+              ),
+            ),
           ],
         ),
       );
     }
     final l = context.l;
-    final mobileTabs = [
-      Area.home,
-      Area.library,
-      Area.audiobooks,
-      Area.shelves,
-      Area.search,
-    ].where(_shown).toList();
+    // Auf dem Handy ohne Reihen und Autoren (die gibt es in der Bibliothek)
+    final mobileTabs = orderedAreas(context.app.settings.sidebarOrder)
+        .where((a) => a != Area.series && a != Area.authors)
+        .where(_shown)
+        .toList();
     final index = mobileTabs.indexOf(_tab);
     return Scaffold(
-      body: content,
+      body: Column(
+        children: [
+          Expanded(child: content),
+          const NowPlayingBar(),
+        ],
+      ),
       bottomNavigationBar: index < 0
           ? null
           : NavigationBar(
@@ -239,6 +258,47 @@ class ShellState extends State<Shell> {
   }
 }
 
+/// Bereiche, die man ordnen kann, in der gewählten Reihenfolge
+List<Area> orderedAreas(List<String> order) {
+  const movable = [
+    Area.home,
+    Area.library,
+    Area.series,
+    Area.authors,
+    Area.audiobooks,
+    Area.shelves,
+    Area.search,
+  ];
+  final byName = {for (final a in movable) a.name: a};
+  return [
+    for (final n in order)
+      if (byName.remove(n) case final a?) a,
+    ...movable.where((a) => byName.containsKey(a.name)),
+  ];
+}
+
+IconData areaIcon(Area a) => switch (a) {
+  Area.home => Icons.home_outlined,
+  Area.library => Icons.auto_stories_outlined,
+  Area.series => Icons.layers_outlined,
+  Area.authors => Icons.people_outline,
+  Area.audiobooks => Icons.headphones_outlined,
+  Area.shelves => Icons.collections_bookmark_outlined,
+  Area.search => Icons.search,
+  Area.settings => Icons.settings_outlined,
+};
+
+String areaLabel(L l, Area a) => switch (a) {
+  Area.home => l.navHome,
+  Area.library => l.navLibrary,
+  Area.series => l.navSeries,
+  Area.authors => l.navAuthors,
+  Area.audiobooks => l.navAudiobooks,
+  Area.shelves => l.navShelves,
+  Area.search => l.navSearch,
+  Area.settings => l.navSettings,
+};
+
 /// Knopf oben rechts auf dem Handy: führt zu Profil bzw. Verwaltung.
 class AccountButton extends StatelessWidget {
   const AccountButton({super.key});
@@ -259,7 +319,7 @@ class AccountButton extends StatelessWidget {
         ),
         child: Icon(Icons.person_outline, color: skin.accent, size: 20),
       ),
-      onPressed: () => Shell.of(context)?.select(Area.profile),
+      onPressed: () => Shell.of(context)?.select(Area.settings),
     );
   }
 }
@@ -370,73 +430,62 @@ class _Sidebar extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(12, 0, 0, 24),
               child: Align(alignment: Alignment.centerLeft, child: LogoQuer()),
             ),
-            item(Area.home, Icons.home_outlined, l.navHome),
-            item(
-              Area.library,
-              Icons.auto_stories_outlined,
-              l.navLibrary,
-              trailing: expandable
-                  ? IconButton(
-                      tooltip: librariesOpen
-                          ? l.collapseLibraries
-                          : l.expandLibraries,
-                      visualDensity: VisualDensity.compact,
-                      iconSize: 20,
-                      onPressed: onToggleLibraries,
-                      icon: AnimatedRotation(
-                        turns: librariesOpen ? 0.25 : 0,
-                        duration: const Duration(milliseconds: 150),
-                        child: Icon(Icons.chevron_right, color: skin.muted),
+            for (final a in orderedAreas(context.app.settings.sidebarOrder))
+              ...switch (a) {
+                Area.library => [
+                  item(
+                    Area.library,
+                    Icons.auto_stories_outlined,
+                    l.navLibrary,
+                    trailing: expandable
+                        ? IconButton(
+                            tooltip: librariesOpen
+                                ? l.collapseLibraries
+                                : l.expandLibraries,
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 20,
+                            onPressed: onToggleLibraries,
+                            icon: AnimatedRotation(
+                              turns: librariesOpen ? 0.25 : 0,
+                              duration: const Duration(milliseconds: 150),
+                              child: Icon(
+                                Icons.chevron_right,
+                                color: skin.muted,
+                              ),
+                            ),
+                          )
+                        : null,
+                  ),
+                  if (expandable && librariesOpen)
+                    for (final lib in libraries)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 20),
+                        child: entry(
+                          active:
+                              current == Area.library && libraryId == lib.id,
+                          onTap: () => onLibrary(lib.id),
+                          leading: Icon(
+                            Icons.folder_outlined,
+                            size: 18,
+                            color:
+                                current == Area.library && libraryId == lib.id
+                                ? skin.accent
+                                : skin.muted,
+                          ),
+                          label: lib.name,
+                        ),
                       ),
-                    )
-                  : null,
-            ),
-            if (expandable && librariesOpen)
-              for (final lib in libraries)
-                Padding(
-                  padding: const EdgeInsets.only(left: 20),
-                  child: entry(
-                    active: current == Area.library && libraryId == lib.id,
-                    onTap: () => onLibrary(lib.id),
-                    leading: Icon(
-                      Icons.folder_outlined,
-                      size: 18,
-                      color: current == Area.library && libraryId == lib.id
-                          ? skin.accent
-                          : skin.muted,
-                    ),
-                    label: lib.name,
-                  ),
-                ),
-            item(Area.series, Icons.layers_outlined, l.navSeries),
-            item(Area.authors, Icons.people_outline, l.navAuthors),
-            if (shown(Area.audiobooks))
-              item(Area.audiobooks, Icons.headphones_outlined, l.navAudiobooks),
-            item(
-              Area.shelves,
-              Icons.collections_bookmark_outlined,
-              l.navShelves,
-            ),
-            item(Area.search, Icons.search, l.navSearch),
-            if (user.isAdmin) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 22, 0, 8),
-                child: Text(
-                  l.navAdmin.toUpperCase(),
-                  style: TextStyle(
-                    fontFamily: 'Cinzel',
-                    fontSize: 11,
-                    letterSpacing: 1.6,
-                    color: skin.muted,
-                  ),
-                ),
-              ),
-              item(Area.admin, Icons.settings_outlined, l.navSettings),
-            ],
+                ],
+                Area.audiobooks when !shown(Area.audiobooks) =>
+                  const <Widget>[],
+                _ => [item(a, areaIcon(a), areaLabel(l, a))],
+              },
+            const SizedBox(height: 18),
+            item(Area.settings, Icons.settings_outlined, l.navSettings),
             const Spacer(),
             InkWell(
               borderRadius: BorderRadius.circular(10),
-              onTap: () => onSelect(Area.profile),
+              onTap: () => onSelect(Area.settings),
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: Row(

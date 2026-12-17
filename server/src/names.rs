@@ -6,18 +6,27 @@ use sqlx::SqliteConnection;
 
 /// Die Tabellen mit Namen; der SQL-Name kommt nur von hier, nie aus einer Anfrage.
 #[derive(Clone, Copy)]
-enum Names {
+pub enum Names {
     Authors,
     Series,
     Tags,
 }
 
 impl Names {
-    fn table(self) -> &'static str {
+    pub fn table(self) -> &'static str {
         match self {
             Names::Authors => "authors",
             Names::Series => "series",
             Names::Tags => "tags",
+        }
+    }
+
+    /// Verknüpfungstabelle und ihre Spalte für den Namen
+    fn link(self) -> (&'static str, &'static str) {
+        match self {
+            Names::Authors => ("book_authors", "author_id"),
+            Names::Series => ("book_series", "series_id"),
+            Names::Tags => ("book_tags", "tag_id"),
         }
     }
 }
@@ -118,12 +127,95 @@ pub async fn set_tags(
         .execute(&mut *tx)
         .await?;
     for name in cleaned(tags.iter().map(String::as_str)) {
-        let tag_id = name_id(tx, Names::Tags, name).await?;
-        sqlx::query("INSERT INTO book_tags (book_id, tag_id) VALUES (?, ?)")
+        // Vereinheitlichte Namen (z. B. „Travel“ → „Reisen“); zwei können auf denselben führen
+        let alias: Option<String> =
+            sqlx::query_scalar("SELECT to_name FROM tag_aliases WHERE from_name = ?")
+                .bind(name)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let tag_id = name_id(tx, Names::Tags, alias.as_deref().unwrap_or(name)).await?;
+        sqlx::query("INSERT OR IGNORE INTO book_tags (book_id, tag_id) VALUES (?, ?)")
             .bind(book_id)
             .bind(tag_id)
             .execute(&mut *tx)
             .await?;
+    }
+    Ok(())
+}
+
+/// Namen umbenennen; gibt es den neuen schon, werden beide zusammengeführt.
+/// Bei Schlagwörtern merkt sich der Server das, damit künftige Bücher mit dem alten
+/// Namen gleich den neuen bekommen. Ergebnis: Kennung des verbleibenden Namens,
+/// `None` wenn es keinen gab.
+pub async fn rename(
+    tx: &mut SqliteConnection,
+    names: Names,
+    id: i64,
+    new: &str,
+) -> sqlx::Result<Option<i64>> {
+    let table = names.table();
+    let Some(old): Option<String> =
+        sqlx::query_scalar(&format!("SELECT name FROM {table} WHERE id = ?"))
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+    else {
+        return Ok(None);
+    };
+    if let Names::Tags = names {
+        remember_tag_rename(tx, &old, new).await?;
+    }
+    let target: Option<i64> = sqlx::query_scalar(&format!(
+        "SELECT id FROM {table} WHERE name = ? AND id <> ?"
+    ))
+    .bind(new)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(target) = target else {
+        sqlx::query(&format!("UPDATE {table} SET name = ? WHERE id = ?"))
+            .bind(new)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        return Ok(Some(id));
+    };
+    // Bücher, die beide Namen haben, behalten den Eintrag des Ziels; der Rest geht mit dem alten Namen
+    let (link, column) = names.link();
+    sqlx::query(&format!(
+        "UPDATE OR IGNORE {link} SET {column} = ? WHERE {column} = ?"
+    ))
+    .bind(target)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(&format!("DELETE FROM {table} WHERE id = ?"))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(Some(target))
+}
+
+async fn remember_tag_rename(tx: &mut SqliteConnection, old: &str, new: &str) -> sqlx::Result<()> {
+    // Der neue Name selbst wird nicht mehr umgeleitet, alte Umleitungen zeigen auf ihn
+    sqlx::query("DELETE FROM tag_aliases WHERE from_name = ?")
+        .bind(new)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE tag_aliases SET to_name = ? WHERE to_name = ? COLLATE NOCASE")
+        .bind(new)
+        .bind(old)
+        .execute(&mut *tx)
+        .await?;
+    if !old.eq_ignore_ascii_case(new) {
+        sqlx::query(
+            "INSERT INTO tag_aliases (from_name, to_name) VALUES (?, ?)
+             ON CONFLICT(from_name) DO UPDATE SET to_name = excluded.to_name",
+        )
+        .bind(old)
+        .bind(new)
+        .execute(&mut *tx)
+        .await?;
     }
     Ok(())
 }

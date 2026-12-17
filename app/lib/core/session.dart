@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../offline/book_cache.dart';
 import '../offline/offline_store.dart';
 import 'api.dart';
 import 'models.dart';
@@ -38,6 +39,10 @@ class Session extends ChangeNotifier {
 
   /// Offline gespeicherte Bücher des angemeldeten Kontos (nicht im Browser)
   OfflineStore? get offline => _offline;
+
+  /// Zwischenspeicher zuletzt gelesener Bücher des angemeldeten Kontos (nicht im Browser)
+  BookCache? get cache => _cache;
+  BookCache? _cache;
 
   /// Server nicht erreichbar, aber gespeicherte Bücher da: die App zeigt nur diese.
   bool get offlineMode => _user == null && _offlineUser != null;
@@ -128,6 +133,13 @@ class Session extends ChangeNotifier {
             : await OfflineStore.open(_url!, last.id));
     _offline = null;
     await store?.removeAll();
+    final cache =
+        _cache ??
+        (kIsWeb || last == null || _url == null
+            ? null
+            : await BookCache.open(_url!, last.id));
+    _cache = null;
+    await cache?.clear();
     await _prefs.remove(_lastUserKey);
   }
 
@@ -182,6 +194,7 @@ class Session extends ChangeNotifier {
     await _prefs.setString(_lastUserKey, jsonEncode(user.toJson()));
     if (_offline?.userId != user.id)
       _offline = await OfflineStore.open(_url!, user.id);
+    if (!kIsWeb) _cache = await BookCache.open(_url!, user.id);
     notifyListeners();
     // Warteschlange senden und Rechte abgleichen; ohne Netz klappt es beim nächsten Mal
     unawaited(_offline?.sync(Repository(api), user).catchError((_) {}));

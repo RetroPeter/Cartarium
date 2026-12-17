@@ -329,10 +329,11 @@ Future<void> storeProgress(
   Repository repo,
   int id,
   double percent,
-  String? locator,
-) {
+  String? locator, {
+  required int readAt,
+}) {
   final progress = Progress(
-    percent >= 99.5 ? ReadStatus.read : ReadStatus.reading,
+    percent >= readAt ? ReadStatus.read : ReadStatus.reading,
     double.parse(percent.clamp(0, 100).toStringAsFixed(2)),
     locator,
     DateTime.now().millisecondsSinceEpoch ~/ 1000,

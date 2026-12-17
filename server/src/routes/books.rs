@@ -37,6 +37,8 @@ pub struct BookSummary {
     pub added_at: i64,
     pub status: Option<String>,
     pub percent: Option<f64>,
+    /// Bei zusammengefassten Reihen: Anzahl der Bände (dieses Buch steht für alle)
+    pub series_count: Option<i64>,
     #[sqlx(skip)]
     pub authors: Vec<String>,
 }
@@ -66,6 +68,26 @@ pub struct ListQuery {
     pub reverse: bool,
     pub limit: Option<i64>,
     pub cursor: Option<String>,
+    /// Ähnliche Bücher: gleiche Autoren oder Schlagwörter, nicht aus derselben Reihe;
+    /// die ähnlichsten zuerst
+    pub similar_to: Option<i64>,
+    /// Mehrere Genres, z. B. „3,8“; Standard: alle müssen passen, mit `tags_any` reicht eins
+    pub tags: Option<String>,
+    #[serde(default)]
+    pub tags_any: bool,
+    /// Sprache wie im Buch angegeben, z. B. „de“
+    pub language: Option<String>,
+    /// Erscheinungsjahr von … bis (einschließlich)
+    pub year_from: Option<i64>,
+    pub year_to: Option<i64>,
+    /// Mindestens so viele eigene Sterne
+    pub rating_min: Option<i64>,
+    /// Reihen nur mit ihrem ersten Band zeigen
+    #[serde(default)]
+    pub collapse_series: bool,
+    /// Nur Bücher auf der eigenen Merkliste
+    #[serde(default)]
+    pub wishlist: bool,
     /// Für OPDS: Hörbücher (mehrere Dateien) passen nicht in einen Katalog für eReader
     #[serde(skip)]
     pub without_audiobooks: bool,
@@ -91,6 +113,8 @@ pub enum Sort {
     Rating,
     /// Seiten bzw. Dauer, kürzeste zuerst
     Length,
+    /// Zufällig, z. B. für „Überrasch mich“
+    Random,
 }
 
 impl Sort {
@@ -111,6 +135,7 @@ impl Sort {
             Sort::Progress => ("p.percent", true),
             Sort::Rating => ("r.rating", true),
             Sort::Length => ("COALESCE(b.page_count, b.duration_ms)", false),
+            Sort::Random => ("RANDOM()", false),
         }
     }
 }
@@ -132,6 +157,10 @@ pub fn push_visible(qb: &mut QueryBuilder<'_, Sqlite>, user: &CurrentUser) {
         .push_bind(user.is_admin)
         .push(" OR b.library_id IN (SELECT library_id FROM library_access WHERE user_id = ");
     qb.push_bind(user.id).push("))");
+    // Vom Admin gesperrte Genres
+    qb.push(" AND NOT EXISTS (SELECT 1 FROM book_tags bt JOIN user_blocked_tags ub ON ub.tag_id = bt.tag_id WHERE bt.book_id = b.id AND ub.user_id = ")
+        .push_bind(user.id)
+        .push(")");
 }
 
 /// Cursor ist ein Versatz.
@@ -174,9 +203,17 @@ pub async fn find(
     // Angezeigt wird die Hauptreihe, in der Ansicht einer Reihe aber genau diese mit ihrer Nummer.
     let mut qb = QueryBuilder::new(
         "SELECT b.id, b.library_id, b.kind, b.title, s.name AS series, ps.number AS series_index, b.has_cover,
-                b.added_at, p.status, p.percent
-         FROM books b ",
+                b.added_at, p.status, p.percent, ",
     );
+    if q.collapse_series && q.series_id.is_none() {
+        qb.push(
+            "(SELECT COUNT(*) FROM book_series c JOIN books cb ON cb.id = c.book_id
+              WHERE c.series_id = ps.series_id AND cb.missing_since IS NULL AND cb.library_id = b.library_id)",
+        );
+    } else {
+        qb.push("NULL");
+    }
+    qb.push(" AS series_count FROM books b ");
     match q.series_id {
         Some(series) => qb
             .push("JOIN book_series ps ON ps.book_id = b.id AND ps.series_id = ")
@@ -204,6 +241,68 @@ pub async fn find(
         .take(50);
     for lib in excluded {
         qb.push(" AND b.library_id != ").push_bind(lib);
+    }
+    if let Some(other) = q.similar_to {
+        qb.push(" AND b.id != ").push_bind(other);
+        qb.push(" AND NOT EXISTS (SELECT 1 FROM book_series x JOIN book_series y ON y.series_id = x.series_id WHERE x.book_id = b.id AND y.book_id = ")
+            .push_bind(other)
+            .push(") AND ");
+        push_similarity(&mut qb, other);
+        qb.push(" > 0");
+    }
+    let tags: Vec<i64> = q
+        .tags
+        .as_deref()
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|id| id.trim().parse().ok())
+        .take(50)
+        .collect();
+    if !tags.is_empty() {
+        qb.push(" AND (");
+        for (i, tag) in tags.iter().enumerate() {
+            if i > 0 {
+                qb.push(if q.tags_any { " OR " } else { " AND " });
+            }
+            qb.push("EXISTS (SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ")
+                .push_bind(*tag)
+                .push(")");
+        }
+        qb.push(")");
+    }
+    // Nur Sprachkürzel wie „de“ oder „pt-BR“; „de“ passt auch zu „de-DE“
+    if let Some(language) = q.language.as_deref().map(str::trim).filter(|l| {
+        !l.is_empty() && l.len() <= 16 && l.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+    }) {
+        qb.push(" AND (b.language = ")
+            .push_bind(language.to_owned())
+            .push(" COLLATE NOCASE OR b.language LIKE ")
+            .push_bind(format!("{language}-%"))
+            .push(")");
+    }
+    if let Some(from) = q.year_from {
+        qb.push(" AND CAST(substr(b.published, 1, 4) AS INTEGER) >= ")
+            .push_bind(from);
+    }
+    if let Some(to) = q.year_to {
+        qb.push(" AND CAST(substr(b.published, 1, 4) AS INTEGER) <= ")
+            .push_bind(to);
+    }
+    if let Some(min) = q.rating_min {
+        qb.push(" AND r.rating >= ").push_bind(min);
+    }
+    if q.collapse_series && q.series_id.is_none() {
+        // Je Reihe nur der erste Band (kleinste Nummer) aus derselben Bibliothek
+        qb.push(
+            " AND (ps.series_id IS NULL OR b.id = (SELECT x.book_id FROM book_series x JOIN books xb ON xb.id = x.book_id
+               WHERE x.series_id = ps.series_id AND xb.missing_since IS NULL AND xb.library_id = b.library_id
+               ORDER BY x.number IS NULL, x.number, xb.sort_title, xb.id LIMIT 1))",
+        );
+    }
+    if q.wishlist {
+        qb.push(" AND b.id IN (SELECT book_id FROM wishlist WHERE user_id = ")
+            .push_bind(user.id)
+            .push(")");
     }
     if let Some(tag) = q.tag_id {
         qb.push(" AND EXISTS (SELECT 1 FROM book_tags bt WHERE bt.book_id = b.id AND bt.tag_id = ")
@@ -253,11 +352,12 @@ pub async fn find(
     }
     let (key, descending) = q.sort.key();
     let dir = if descending != q.reverse { " DESC" } else { "" };
-    qb.push(" ORDER BY ")
-        .push(key)
-        .push(" IS NULL, ")
-        .push(key)
-        .push(dir);
+    qb.push(" ORDER BY ");
+    if let Some(other) = q.similar_to {
+        push_similarity(&mut qb, other);
+        qb.push(" DESC, ");
+    }
+    qb.push(key).push(" IS NULL, ").push(key).push(dir);
     // Innerhalb einer Reihe nach Band, sonst nach Titel; die ID macht die Seiten stabil
     if matches!(q.sort, Sort::Series) {
         qb.push(", ps.number").push(dir);
@@ -278,6 +378,65 @@ pub async fn find(
         item.authors = authors.remove(&item.id).unwrap_or_default();
     }
     Ok(Page { items, next_cursor })
+}
+
+/// Ähnlichkeit zu einem anderen Buch: gemeinsame Autoren zählen doppelt, Schlagwörter einfach
+fn push_similarity(qb: &mut QueryBuilder<'_, Sqlite>, other: i64) {
+    qb.push("(2 * (SELECT COUNT(*) FROM book_authors x JOIN book_authors y ON y.author_id = x.author_id AND y.role = 'author' WHERE x.book_id = b.id AND x.role = 'author' AND y.book_id = ")
+        .push_bind(other)
+        .push(") + (SELECT COUNT(*) FROM book_tags x JOIN book_tags y ON y.tag_id = x.tag_id WHERE x.book_id = b.id AND y.book_id = ")
+        .push_bind(other)
+        .push("))");
+}
+
+/// Buch samt Dateien löschen (nur Administratoren). Die Pfade kommen aus der Datenbank;
+/// ein danach leerer Buchordner (Hörbuch) verschwindet mit.
+pub async fn delete(
+    State(state): State<AppState>,
+    crate::auth::Admin(admin): crate::auth::Admin,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    let title: String = sqlx::query_scalar("SELECT title FROM books WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::not_found("book_not_found"))?;
+    let paths: Vec<String> = sqlx::query_scalar("SELECT path FROM book_files WHERE book_id = ?")
+        .bind(id)
+        .fetch_all(&state.db)
+        .await?;
+    // Erst die Dateien: schlägt das fehl, bleibt das Buch sichtbar und nichts ist halb gelöscht
+    let failed = tokio::task::spawn_blocking(move || {
+        let mut failed = false;
+        for path in &paths {
+            let path = std::path::Path::new(path);
+            match std::fs::remove_file(path) {
+                Ok(()) => {
+                    if let Some(dir) = path.parent() {
+                        // Nur wenn leer; ein Ordner mit anderen Büchern bleibt
+                        let _ = std::fs::remove_dir(dir);
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    tracing::warn!("Buchdatei nicht löschbar: {e}");
+                    failed = true;
+                }
+            }
+        }
+        failed
+    })
+    .await
+    .map_err(|_| ApiError::INTERNAL)?;
+    if failed {
+        return Err(ApiError::new(StatusCode::CONFLICT, "delete_failed"));
+    }
+    sqlx::query("DELETE FROM books WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    crate::routes::admin::audit(&state.db, admin.id, "book_delete", &title).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Namen der Autoren (`author`) oder Sprecher (`narrator`) eines Buchs, in Reihenfolge.
@@ -321,7 +480,14 @@ pub async fn require_visible(db: &SqlitePool, user: &CurrentUser, book_id: i64) 
             .fetch_optional(db)
             .await?
             .ok_or(ApiError::not_found("book_not_found"))?;
-    if can_access(db, user, library).await? {
+    let blocked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM book_tags bt JOIN user_blocked_tags ub ON ub.tag_id = bt.tag_id WHERE bt.book_id = ? AND ub.user_id = ?)",
+    )
+    .bind(book_id)
+    .bind(user.id)
+    .fetch_one(db)
+    .await?;
+    if !blocked && can_access(db, user, library).await? {
         Ok(())
     } else {
         Err(ApiError::not_found("book_not_found"))
@@ -361,12 +527,21 @@ pub struct BookDetail {
     /// Hauptreihe zuerst
     #[sqlx(skip)]
     series: Vec<SeriesEntry>,
+    /// Kennungen der Reihen in derselben Reihenfolge, z. B. für „Mehr aus der Reihe“
+    #[sqlx(skip)]
+    series_ids: Vec<i64>,
     #[sqlx(skip)]
     tags: Vec<String>,
     #[sqlx(skip)]
     files: Vec<BookFile>,
     #[sqlx(skip)]
     progress: Option<Progress>,
+    /// Auf der eigenen Merkliste
+    #[sqlx(skip)]
+    on_wishlist: bool,
+    /// Einzeln gesperrte Felder (Abgleich aus der Datei lässt sie stehen)
+    #[sqlx(json)]
+    locked_fields: Vec<String>,
 }
 
 pub async fn get_one(
@@ -377,7 +552,7 @@ pub async fn get_one(
     require_visible(&state.db, &user, id).await?;
     let mut book: BookDetail = sqlx::query_as(
         "SELECT id, library_id, kind, title, description, language, published, isbn, has_cover, duration_ms,
-                page_count, added_at, updated_at
+                page_count, added_at, updated_at, locked_fields
          FROM books WHERE id = ?",
     )
     .bind(id)
@@ -385,7 +560,19 @@ pub async fn get_one(
     .await?;
     book.authors = people(&state.db, id, "author").await?;
     book.narrators = people(&state.db, id, "narrator").await?;
+    book.on_wishlist = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM wishlist WHERE user_id = ? AND book_id = ?)",
+    )
+    .bind(user.id)
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
     book.series = names::series_of(&state.db, id).await?;
+    book.series_ids =
+        sqlx::query_scalar("SELECT series_id FROM book_series WHERE book_id = ? ORDER BY position")
+            .bind(id)
+            .fetch_all(&state.db)
+            .await?;
     book.tags = names::tags_of(&state.db, id).await?;
     book.files = sqlx::query_as("SELECT position, format, size, duration_ms, chapters FROM book_files WHERE book_id = ? ORDER BY position")
         .bind(id)
@@ -654,4 +841,34 @@ pub async fn page(
         page.0,
     )
         .into_response())
+}
+
+/// Auf die Merkliste setzen
+pub async fn wish(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    require_visible(&state.db, &user, id).await?;
+    sqlx::query("INSERT OR IGNORE INTO wishlist (user_id, book_id, added_at) VALUES (?, ?, ?)")
+        .bind(user.id)
+        .bind(id)
+        .bind(crate::now())
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Von der Merkliste nehmen
+pub async fn unwish(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    sqlx::query("DELETE FROM wishlist WHERE user_id = ? AND book_id = ?")
+        .bind(user.id)
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }

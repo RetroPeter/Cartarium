@@ -2,6 +2,7 @@ import 'package:cartarium/core/api.dart';
 import 'package:cartarium/core/app_settings.dart';
 import 'package:cartarium/core/models.dart';
 import 'package:cartarium/core/repository.dart';
+import 'package:cartarium/reader/reader_prefs.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,10 +15,20 @@ class _Server extends Repository {
   Future<Json> preferences() async => {...data};
 
   @override
-  Future<void> patchPreferences(Map<String, Object?> changes) async {
-    changes.forEach((k, v) => v == null ? data.remove(k) : data[k] = v);
-  }
+  Future<void> patchPreferences(Map<String, Object?> changes) async =>
+      _merge(data, changes);
 }
+
+/// JSON-Merge-Patch (RFC 7386) wie SQLite json_patch
+void _merge(Json target, Map<String, Object?> patch) => patch.forEach((k, v) {
+  if (v == null) {
+    target.remove(k);
+  } else if (v is Map<String, Object?> && target[k] is Json) {
+    _merge(target[k] as Json, v);
+  } else {
+    target[k] = v is Map<String, Object?> ? {...v} : v;
+  }
+});
 
 Future<AppSettings> _device(Map<String, Object> local) async {
   SharedPreferences.setMockInitialValues(local);
@@ -33,7 +44,7 @@ void main() {
     await phone.connect(server);
     await pumpEventQueue();
     // Erstes Gerät: seine Sprache wird die gemeinsame, die Darstellung bleibt privat
-    expect(server.data, {'language': 'en'});
+    expect(server.data..remove('reader'), {'language': 'en'});
 
     final pc = await _device({'appearance': 'light'});
     await pc.connect(server);
@@ -78,4 +89,27 @@ void main() {
     await s.setLanguage('de');
     expect(s.locale?.languageCode, 'de');
   });
+
+  test(
+    'Lese-Einstellungen gelten auf allen Geräten, auf Wunsch pro Buch',
+    () async {
+      final server = _Server({});
+      final phone = await _device({});
+      await phone.connect(server);
+      await phone.setReaderPrefs(const ReaderPrefs(fontSize: 130));
+      await phone.setReaderPrefs(const ReaderPrefs(strip: true), book: 7);
+      await pumpEventQueue();
+
+      final pc = await _device({});
+      await pc.connect(server);
+      expect(pc.readerPrefs.fontSize, 130);
+      expect(pc.readerPrefsFor(7).strip, isTrue);
+      expect(pc.readerPrefsFor(8).fontSize, 130);
+
+      await pc.clearBookPrefs(7);
+      await pumpEventQueue();
+      expect(pc.bookPrefs(7), isNull);
+      expect((server.data['reader_books'] as Json).containsKey('7'), isFalse);
+    },
+  );
 }

@@ -12,6 +12,7 @@ import '../audio/audiobook_page.dart';
 import '../offline/offline_page.dart';
 import 'catalog_page.dart';
 import '../reader/reader_page.dart';
+import '../widgets/book_tiles.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
 import 'book_dialogs.dart';
@@ -116,6 +117,7 @@ class _BookView extends StatelessWidget {
       if (canEdit)
         (l.tabMetadata, MetadataForm(book: book, onSaved: onChanged)),
       (l.tabFiles, _Files(book: book, onChanged: onChanged)),
+      (l.tabHistory, _History(book: book)),
     ];
     return DefaultTabController(
       length: tabs.length,
@@ -236,6 +238,18 @@ class BookActions extends StatelessWidget {
         ),
         OfflineButton(book: book),
         OutlinedButton.icon(
+          onPressed: () async {
+            if (await run(
+              context,
+              () => context.repo.setWishlist(book.id, !book.onWishlist),
+              success: book.onWishlist ? l.wishlistRemoved : l.wishlistAdded,
+            ))
+              onChanged();
+          },
+          icon: Icon(book.onWishlist ? Icons.bookmark : Icons.bookmark_outline),
+          label: Text(book.onWishlist ? l.onWishlist : l.addToWishlist),
+        ),
+        OutlinedButton.icon(
           onPressed: () => addToShelfSheet(context, book.id),
           icon: const Icon(Icons.bookmark_add_outlined),
           label: Text(l.addToShelf),
@@ -259,6 +273,22 @@ class BookActions extends StatelessWidget {
                 await openReader(context, book, peek: true);
               case 'send':
                 await sendToReaderDialog(context, book.id);
+              case 'delete':
+                if (await confirm(
+                      context,
+                      l.deleteBookConfirm(book.title),
+                      action: l.delete,
+                      danger: true,
+                    ) &&
+                    context.mounted &&
+                    await run(
+                      context,
+                      () => repo.deleteBook(book.id),
+                      success: l.bookDeleted,
+                    ) &&
+                    context.mounted) {
+                  Navigator.of(context).pop(true);
+                }
               case 'session':
                 if (await addSessionDialog(
                   context,
@@ -285,6 +315,14 @@ class BookActions extends StatelessWidget {
               value: 'session',
               child: Text(audio ? l.addListenSession : l.addSession),
             ),
+            if (context.app.session.user!.isAdmin)
+              PopupMenuItem(
+                value: 'delete',
+                child: Text(
+                  l.deleteBook,
+                  style: const TextStyle(color: Skin.danger),
+                ),
+              ),
           ],
         ),
       ],
@@ -332,9 +370,12 @@ class _Overview extends StatelessWidget {
       if (book.narrators.isNotEmpty) (l.narrators, book.narrators.join(', ')),
       if (book.isbn != null) (l.isbn, book.isbn!),
     ];
+    final repo = context.repo;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _RatingStars(bookId: book.id),
+        const SizedBox(height: 16),
         if (book.description != null) ...[
           SelectableText(
             book.description!,
@@ -400,6 +441,23 @@ class _Overview extends StatelessWidget {
               ],
             ),
           ),
+        if (book.seriesIds.isNotEmpty)
+          BookStrip(
+            title: l.moreFromSeries(book.series.first.name),
+            exclude: book.id,
+            load: () async => (await repo.books(
+              BookQuery(seriesId: book.seriesIds.first, sort: BookSort.series),
+              limit: 30,
+            )).items,
+          ),
+        BookStrip(
+          title: l.similarBooks,
+          exclude: book.id,
+          load: () async => (await repo.books(
+            BookQuery(similarTo: book.id),
+            limit: 20,
+          )).items,
+        ),
       ],
     );
   }
@@ -492,5 +550,117 @@ class _Files extends StatelessWidget {
     )) {
       onChanged(coverChanged: true);
     }
+  }
+}
+
+/// Eigene Bewertung: ein Tipp setzt die Sterne, derselbe Stern noch einmal nimmt sie weg.
+class _RatingStars extends StatefulWidget {
+  const _RatingStars({required this.bookId});
+
+  final int bookId;
+
+  @override
+  State<_RatingStars> createState() => _RatingStarsState();
+}
+
+class _RatingStarsState extends State<_RatingStars> {
+  BookRating? _rating;
+
+  @override
+  void initState() {
+    super.initState();
+    context.repo.rating(widget.bookId).then((r) {
+      if (mounted) setState(() => _rating = r);
+    }, onError: (_) {});
+  }
+
+  Future<void> _set(int stars) async {
+    final old = _rating;
+    final next = BookRating(old?.stars == stars ? null : stars, old?.review);
+    setState(() => _rating = next);
+    if (!await run(
+          context,
+          () => context.repo.setRating(widget.bookId, next),
+        ) &&
+        mounted) {
+      setState(() => _rating = old);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final skin = context.skin;
+    final stars = _rating?.stars ?? 0;
+    return Row(
+      children: [
+        Text(l.yourRating, style: TextStyle(color: skin.muted, fontSize: 14)),
+        const SizedBox(width: 8),
+        for (var i = 1; i <= 5; i++)
+          IconButton(
+            tooltip: l.stars(i),
+            visualDensity: VisualDensity.compact,
+            onPressed: _rating == null ? null : () => _set(i),
+            icon: Icon(
+              i <= stars ? Icons.star : Icons.star_border,
+              color: skin.accent,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Eigene Lese- bzw. Hörsitzungen zu diesem Buch
+class _History extends StatelessWidget {
+  const _History({required this.book});
+
+  final BookDetail book;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final skin = context.skin;
+    return Loader<List<ReadingSession>>(
+      load: () => context.repo.readingSessions(book.id),
+      builder: (context, sessions, _) {
+        if (sessions.isEmpty)
+          return Text(l.noSessions, style: TextStyle(color: skin.muted));
+        final total = sessions.fold(Duration.zero, (sum, s) => sum + s.length);
+        final date = MaterialLocalizations.of(context);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l.sessionsTotal(sessions.length, formatDuration(total)),
+              style: TextStyle(color: skin.muted),
+            ),
+            const SizedBox(height: 8),
+            for (final s in sessions)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  book.kind == BookKind.audiobook
+                      ? Icons.headphones_outlined
+                      : Icons.menu_book_outlined,
+                  color: skin.accent,
+                ),
+                title: Text(
+                  '${date.formatMediumDate(s.started)} · '
+                  '${TimeOfDay.fromDateTime(s.started).format(context)}',
+                ),
+                subtitle: Text(
+                  [
+                    formatDuration(s.length),
+                    if (s.from != null && s.to != null)
+                      '${s.from!.round()} % → ${s.to!.round()} %',
+                  ].join(' · '),
+                  style: TextStyle(color: skin.muted),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 }

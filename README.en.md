@@ -24,7 +24,7 @@
 
 ## Features
 
-- **Libraries:** e-books (EPUB, PDF), comics (CBZ, CBR, CB7) and audiobooks
+- **Libraries:** e-books (EPUB, PDF, FB2, MOBI, AZW3), comics (CBZ, CBR, CB7) and audiobooks
   (M4B, M4A, MP3, OPUS; also as a folder of several files). Several folders per
   library, scan on start, every 30 minutes and on demand. NAS system folders
   (e.g. `@eaDir`, `#recycle`) are skipped
@@ -35,18 +35,30 @@
   libraries shared with them
 - **Sign-in** with username and password or via OIDC (e.g. Pocket ID, Authentik,
   Keycloak)
-- **Browsing:** search, filters (library, author, series, kind, reading status),
-  sorting by title, date or series; author and series overviews
+- **Browsing:** search, filters (reading status, several genres with "all" or "any",
+  language, publication year, own rating), sorting by title, author, date, series,
+  progress, rating or length, collapsed series, card size, random book; author and
+  series overviews. Every list remembers its view
+- **Home page** your way: continue reading, continue listening, new in the archive,
+  recently finished, wishlist, random picks, shelves and rows per library or shelf;
+  switch them on or off and drag to reorder
+- **Book page:** own rating, "more from the series", similar books, history of
+  reading sessions, wishlist
 - **Reading and listening:** file download and streaming with seeking, single comic
-  pages, reading progress and status per user
+  pages, reading progress and status per user. On large screens the audiobook player
+  shows the chapters alongside and keeps playing while you browse (playback bar)
 - **Notes:** bookmarks, highlights and notes, a notebook across all books with
   Markdown export, personal rating and review
 - **Shelves:** filled by hand or as a **smart shelf** with rules
   (e.g. "author contains Fontane and unread")
 - **Statistics:** reading and listening time per day, finished books, library size
 - **Metadata editing:** single books or many at once, cover upload, data from
-  **Open Library** or **Google Books**. Edited books are locked so the next scan
-  does not overwrite them
+  **Open Library**, **Google Books**, **Hardcover** or **Comic Vine** with cover
+  preview, field by field or "missing only". Edited books are locked so the next scan
+  does not overwrite them; single fields can also be locked permanently
+- **Tidying names:** rename or merge authors, series and genres. English genre names
+  from the files are translated to German on import, and renamed genres also apply to
+  books added later
 - **Writing to files:** optionally write metadata into EPUB files and audiobook tags.
   Safely: a copy is created and verified first, only then is the original replaced
 - **Inbox and uploads:** review new files and move them into a library using your
@@ -54,8 +66,11 @@
 - **E-readers:** OPDS catalog for e-reader apps and progress sync with KOReader,
   with a separate device password
 - **Email:** send books by email, e.g. to your Kindle address
-- **Administration:** find duplicate books, log of administrative actions,
-  overview of running scans
+- **Administration:** find duplicate and missing books, log of administrative
+  actions, overview of running scans, blocked genres per user (e.g. for children's
+  accounts)
+- **Backups:** the server backs up its database every night and after changes
+  (the last 7 of each kind) in `data/backups`; restore from the settings
 - **Custom fonts** for the app's EPUB reader
 
 ## Installation

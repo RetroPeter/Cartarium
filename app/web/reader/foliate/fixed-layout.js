@@ -200,6 +200,8 @@ export class FixedLayout extends HTMLElement {
     }
     open(book) {
         this.book = book
+        // Cartarium: erneutes Öffnen (Einzel-/Doppelseiten umgeschaltet) zeigt die Seite neu an
+        this.#index = -1
         const { rendition } = book
         this.spread = rendition?.spread
         this.defaultViewport = rendition?.viewport

@@ -71,7 +71,6 @@
   "navAudiobooks": "Hörbücher",
   "navShelves": "Regale",
   "navSearch": "Suche",
-  "navAdmin": "Verwaltung",
   "navSettings": "Einstellungen",
   "navUsers": "Benutzer",
   "navProfile": "Profil",
@@ -292,13 +291,9 @@
   "addSeries": "Weitere Reihe",
   "newCoverSelected": "Neues Cover wird übernommen",
   "usersHint": "Konten, Rechte, sichtbare Bibliotheken",
-  "duplicates": "Doppelte Bücher",
-  "duplicatesHint": "Gleiche ISBN oder gleicher Titel und Autor",
   "noDuplicates": "Keine Doppelten gefunden.",
   "duplicateIsbn": "Gleiche ISBN",
   "duplicateTitle": "Gleicher Titel und Autor",
-  "serverSettings": "Server-Einstellungen",
-  "serverSettingsHint": "Eingang, Benennung, E-Mail, Anmeldedienst",
   "settingPublicUrl": "Öffentliche Adresse (für OIDC)",
   "settingInbox": "Eingangsordner",
   "settingNaming": "Benennungsmuster",
@@ -404,7 +399,7 @@
   "addBookmark": "Lesezeichen setzen",
   "removeBookmark": "Lesezeichen entfernen",
   "notesAndBookmarks": "Lesezeichen und Notizen",
-  "readerSettings": "Darstellung",
+  "readerSettings": "Lese-Einstellungen",
   "previousPage": "Vorige Seite",
   "nextPage": "Nächste Seite",
   "highlight": "Markieren",
@@ -530,5 +525,282 @@
   },
   "discard": "Verwerfen",
   "saveAndContinue": "Speichern und weiter",
-  "unsavedChanges": "Ungespeicherte Änderungen"
+  "unsavedChanges": "Ungespeicherte Änderungen",
+  "readingSection": "Lesen",
+  "readerSettingsHint": "Schrift, Größe, Farben, Blättern – gilt für alle Bücher",
+  "bookCache": "Zwischenspeicher",
+  "bookCacheUsed": "Zuletzt gelesene Bücher, belegt: {size}",
+  "@bookCacheUsed": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "cacheOff": "Aus",
+  "clearCache": "Zwischenspeicher leeren",
+  "readerPerBook": "Nur für dieses Buch",
+  "readerPerBookOn": "Dieses Buch hat eigene Einstellungen",
+  "readerPerBookOff": "Es gelten die Einstellungen für alle Bücher",
+  "zoomLabel": "Zoom (PDF und Comics)",
+  "zoomFitPage": "Ganze Seite",
+  "zoomFitWidth": "Seitenbreite",
+  "spreadLabel": "Doppelseiten",
+  "spreadHint": "Im Querformat zwei Seiten nebeneinander",
+  "stripLabel": "Comics als Long-Strip",
+  "stripHint": "Alle Seiten untereinander, zum Scrollen (Webtoon)",
+  "ownFonts": "Eigene Schriften",
+  "uploadFont": "Schrift hochladen",
+  "noFonts": "Noch keine eigenen Schriften. Lade TTF-, OTF- oder WOFF-Dateien hoch.",
+  "deleteFontConfirm": "Schrift „{name}“ löschen?",
+  "@deleteFontConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "err_unsupported_font": "Das ist keine unterstützte Schriftdatei (TTF, OTF, WOFF, WOFF2).",
+  "err_font_not_found": "Diese Schrift gibt es nicht mehr.",
+  "groupPersonal": "Persönlich",
+  "groupLibrary": "Bibliothek",
+  "groupServer": "Server",
+  "sectionAccount": "Konto",
+  "sectionAccountHint": "Passwort, Gerätepasswort, Abmelden",
+  "sectionView": "Ansicht",
+  "sectionViewHint": "Darstellung, Sprache, Inhalte, Startseite",
+  "sectionDevice": "Dieses Gerät",
+  "sectionDeviceHint": "Zwischenspeicher und offline gespeicherte Bücher",
+  "sectionLibrariesHint": "Ordner, Einlesen, neue Bibliotheken",
+  "sectionDuplicates": "Doppelte & Fehlende",
+  "sectionDuplicatesHint": "Gleiche Bücher und Bücher ohne Datei",
+  "sectionMetadata": "Metadaten & Benennung",
+  "sectionConnections": "Verbindungen",
+  "sectionConnectionsHint": "E-Mail und Anmeldedienst",
+  "sectionTasks": "Aufgaben & Protokoll",
+  "sectionTasksHint": "Laufende Scans und wer was geändert hat",
+  "sectionAbout": "Über",
+  "sectionAboutHint": "Version und Lizenzen",
+  "deviceWebHint": "Im Browser speichert Cartarium keine Bücher auf dem Gerät. Zwischenspeicher und Offline-Bücher gibt es in der App.",
+  "runningTasks": "Laufende Aufgaben",
+  "noRunningTasks": "Gerade läuft nichts",
+  "scanningLibraries": "Wird eingelesen: {names}",
+  "@scanningLibraries": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "auditLog": "Protokoll",
+  "auditEmpty": "Noch keine Einträge",
+  "loadMore": "Mehr laden",
+  "auditBookDelete": "Buch gelöscht",
+  "auditFileReplaced": "Datei ersetzt",
+  "auditInboxDelete": "Aus Eingang gelöscht",
+  "auditInboxImport": "Aus Eingang übernommen",
+  "auditMetadataEdit": "Metadaten geändert",
+  "auditMissingIgnored": "Fehlende Bücher ignoriert",
+  "auditOidcUser": "Benutzer über Anmeldedienst angelegt",
+  "auditSettings": "Einstellungen geändert",
+  "auditUpload": "Hochgeladen",
+  "sectionBackups": "Sicherungen",
+  "sectionBackupsHint": "Automatisch nachts und nach Änderungen",
+  "backupsIntro": "Gesichert werden Benutzer, Einstellungen, Lesestände, Notizen und Regale. Die Bücher selbst liegen in deinen Bibliotheksordnern. Von jeder Art bleiben die letzten 7 Sicherungen.",
+  "backupNow": "Jetzt sichern",
+  "backupCreated": "Sicherung angelegt",
+  "backupsEmpty": "Noch keine Sicherungen",
+  "backupRestore": "Zurückspielen",
+  "backupRestoreConfirm": "Diese Sicherung beim nächsten Neustart des Servers zurückspielen? Alles, was seitdem geändert wurde, geht verloren. Der jetzige Stand wird vorher noch einmal gesichert.",
+  "backupRestoreStaged": "Vorgemerkt – wird beim nächsten Neustart des Servers eingespielt",
+  "backupRestorePending": "Eine Sicherung wird beim nächsten Neustart des Servers zurückgespielt.",
+  "backupRestoreCancelled": "Zurückspielen abgebrochen",
+  "backupNightly": "Nächtlich",
+  "backupChange": "Nach Änderung",
+  "backupManual": "Von Hand",
+  "backupBeforeRestore": "Vor dem Zurückspielen",
+  "auditBackupCreated": "Sicherung angelegt",
+  "auditBackupRestore": "Zurückspielen vorgemerkt",
+  "auditBackupCancel": "Zurückspielen abgebrochen",
+  "err_backup_not_found": "Diese Sicherung gibt es nicht mehr.",
+  "stopPlayback": "Wiedergabe beenden",
+  "sectionNames": "Autoren, Reihen & Genres",
+  "sectionNamesHint": "Umbenennen und Doppelte zusammenführen",
+  "renameName": "Umbenennen",
+  "renameNameHint": "Neuer Name",
+  "renamed": "Umbenannt",
+  "namesSearch": "Suchen …",
+  "namesIntro": "Gibt es den neuen Namen schon, werden beide zusammengeführt. Umbenannte Genres merkt sich der Server auch für Bücher, die später dazukommen.",
+  "err_invalid_name": "Bitte einen Namen eingeben (höchstens 200 Zeichen).",
+  "err_name_not_found": "Diesen Eintrag gibt es nicht mehr.",
+  "auditNameRenamed": "Umbenannt",
+  "tabHistory": "Verlauf",
+  "moreFromSeries": "Mehr aus „{series}“",
+  "@moreFromSeries": {
+    "placeholders": {
+      "series": {
+        "type": "String"
+      }
+    }
+  },
+  "similarBooks": "Ähnliche Bücher",
+  "deleteBook": "Buch löschen",
+  "deleteBookConfirm": "„{title}“ samt Datei endgültig vom Server löschen? Das lässt sich nicht rückgängig machen.",
+  "@deleteBookConfirm": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "bookDeleted": "Buch gelöscht",
+  "yourRating": "Deine Bewertung",
+  "stars": "{count, plural, =1{1 Stern} other{{count} Sterne}}",
+  "@stars": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noSessions": "Noch keine Sitzungen. Sitzungen ab einer Minute werden beim Lesen und Hören automatisch gespeichert.",
+  "sessionsTotal": "{count} Sitzungen · zusammen {time}",
+  "@sessionsTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "err_delete_failed": "Die Datei ließ sich nicht löschen. Bitte die Rechte des Bücherordners prüfen.",
+  "notebook": "Notizbuch",
+  "notebookHint": "Alle Markierungen, Notizen und Lesezeichen",
+  "notebookEmpty": "Noch keine Markierungen oder Notizen. Markiere im Leser eine Textstelle, dann erscheint sie hier.",
+  "exportMarkdown": "Als Markdown herunterladen",
+  "filters": "Filter",
+  "statusUnread": "Ungelesen",
+  "statusReading": "Am Lesen",
+  "statusRead": "Gelesen",
+  "addTag": "Genre hinzufügen",
+  "tagsAll": "Alle müssen passen",
+  "tagsAny": "Eins reicht",
+  "publishedBetween": "Erschienen",
+  "yearFrom": "Ab Jahr",
+  "yearTo": "Bis Jahr",
+  "ratingAtLeast": "Eigene Bewertung mindestens",
+  "resetFilters": "Zurücksetzen",
+  "apply": "Anwenden",
+  "viewOptions": "Ansicht anpassen",
+  "cardSize": "Kartengröße",
+  "cardSmall": "Klein",
+  "cardMedium": "Mittel",
+  "cardLarge": "Groß",
+  "collapseSeries": "Reihen zusammenfassen",
+  "randomBook": "Zufälliges Buch",
+  "seriesVolumes": "{count} Bände",
+  "@seriesVolumes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "continueListening": "Weiterhören",
+  "recentlyFinished": "Zuletzt beendet",
+  "randomPicks": "Zufällig entdeckt",
+  "customizeHome": "Startseite anpassen",
+  "customizeHomeHint": "Ein- und ausschalten, was auf der Startseite steht, und zum Ordnen ziehen. Gilt auf allen Geräten.",
+  "homeLibraryRow": "Neu in „{name}“",
+  "@homeLibraryRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeShelfRow": "Regal „{name}“",
+  "@homeShelfRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wishlist": "Merkliste",
+  "wishlistHint": "Bücher, die du noch lesen möchtest",
+  "addToWishlist": "Merken",
+  "onWishlist": "Gemerkt",
+  "wishlistAdded": "Auf die Merkliste gesetzt",
+  "wishlistRemoved": "Von der Merkliste genommen",
+  "fieldLocked": "Gesperrt – bleibt beim Abgleich aus der Datei",
+  "fieldUnlocked": "Sperren",
+  "coverLock": "Cover",
+  "lockHint": "Gesperrte Felder (Schloss) bleiben auch beim Abgleich aus der Datei, wie du sie eingetragen hast.",
+  "applyMetadata": "Angaben übernehmen",
+  "applyAll": "Alle",
+  "applyMissing": "Nur fehlende",
+  "cover": "Cover",
+  "err_provider_disabled": "Diese Metadatenquelle ist abgeschaltet.",
+  "err_provider_not_configured": "Für diese Metadatenquelle fehlt der Schlüssel in den Server-Einstellungen.",
+  "autoReadSection": "Automatisch als gelesen markieren",
+  "autoReadAt": "E-Books und Comics ab {percent} %",
+  "@autoReadAt": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "autoHeardAt": "Hörbücher ab {percent} %",
+  "@autoHeardAt": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSources": "Metadatenquellen",
+  "settingsSourcesHint": "Welche Quellen bei „Metadaten suchen“ zur Wahl stehen. Hardcover und Comic Vine brauchen einen kostenlosen Schlüssel von der jeweiligen Website; für Google Books ist er freiwillig und hebt die Abrufgrenze an.",
+  "settingHardcover": "Hardcover-Token (hardcover.app → Einstellungen → API)",
+  "settingComicVine": "Comic-Vine-Schlüssel (comicvine.gamespot.com/api)",
+  "settingGoogleKey": "Google-Books-Schlüssel (freiwillig)",
+  "statistics": "Statistik",
+  "statisticsHint": "Lesezeit, beendete Bücher, Zahlen der Bibliothek",
+  "statsYou": "Du",
+  "statsTime": "Lese- und Hörzeit",
+  "statsSessions": "Sitzungen",
+  "statsFinished": "Beendet",
+  "statsInProgress": "Angefangen",
+  "statsLast30": "Letzte 30 Tage",
+  "statsLibrary": "Bibliothek",
+  "statsBooks": "Bücher gesamt",
+  "statsSize": "Speicherplatz",
+  "statsListening": "Hörbücher gesamt",
+  "blockedTags": "Gesperrte Genres",
+  "blockedTagsHint": "Kommagetrennt, z. B. „Horror, Erotik“. Bücher mit diesen Genres sieht der Benutzer nicht.",
+  "ownEmail": "E-Mail-Adresse",
+  "ownEmailHint": "Nicht hinterlegt – Vorschlag beim Senden an den eReader",
+  "err_invalid_email": "Bitte eine gültige E-Mail-Adresse eingeben.",
+  "settingMaxUpload": "Größte Datei beim Hochladen in MB (leer = 2048)",
+  "orderNavigation": "Seitenleiste anordnen",
+  "statusNew": "{count} neu",
+  "@statusNew": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statusMissing": "{count, plural, =1{1 fehlt} other{{count} fehlen}}",
+  "@statusMissing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statusRestorePending": "Neustart nötig"
 }

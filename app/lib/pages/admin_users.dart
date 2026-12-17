@@ -109,6 +109,9 @@ class _UserDialogState extends State<_UserDialog> {
     text: widget.user?.displayName ?? '',
   );
   final _password = TextEditingController();
+  late final _blocked = TextEditingController(
+    text: widget.user?.blockedTags.join(', ') ?? '',
+  );
   late bool _admin = widget.user?.isAdmin ?? false;
   late bool _upload = widget.user?.canUpload ?? false;
   late bool _edit = widget.user?.canEdit ?? false;
@@ -119,6 +122,7 @@ class _UserDialogState extends State<_UserDialog> {
     _username.dispose();
     _displayName.dispose();
     _password.dispose();
+    _blocked.dispose();
     super.dispose();
   }
 
@@ -132,6 +136,10 @@ class _UserDialogState extends State<_UserDialog> {
       'can_upload': _upload,
       'can_edit': _edit,
       'library_ids': _libraries.toList(),
+      'blocked_tags': [
+        for (final t in _blocked.text.split(','))
+          if (t.trim().isNotEmpty) t.trim(),
+      ],
       if (_password.text.isNotEmpty) 'password': _password.text,
     };
     final user = widget.user;
@@ -196,6 +204,15 @@ class _UserDialogState extends State<_UserDialog> {
               ),
               if (!_admin) ...[
                 const SizedBox(height: 8),
+                TextField(
+                  controller: _blocked,
+                  decoration: InputDecoration(
+                    labelText: l.blockedTags,
+                    helperText: l.blockedTagsHint,
+                    helperMaxLines: 3,
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(

@@ -37,6 +37,9 @@ enum BookSort {
   progress,
   rating,
   length,
+
+  /// Nur für „Zufälliges Buch“, nicht im Sortiermenü
+  random,
 }
 
 class SystemInfo {
@@ -61,6 +64,8 @@ class User {
       canUpload = j['can_upload'] as bool,
       canEdit = j['can_edit'] as bool,
       libraryIds = [for (final i in j['library_ids'] as List) i as int],
+      email = j['email'] as String?,
+      blockedTags = _strings(j['blocked_tags']),
       offlineMaxDays = j['offline_max_days'] as int? ?? 0;
 
   Json toJson() => {
@@ -71,6 +76,8 @@ class User {
     'can_upload': canUpload,
     'can_edit': canEdit,
     'library_ids': libraryIds,
+    'email': email,
+    'blocked_tags': blockedTags,
     'offline_max_days': offlineMaxDays,
   };
 
@@ -81,6 +88,10 @@ class User {
   final bool canUpload;
   final bool canEdit;
   final List<int> libraryIds;
+  final String? email;
+
+  /// Genres, die dieser Benutzer nicht sieht (vom Admin gesperrt)
+  final List<String> blockedTags;
 
   /// Tage ohne Serverkontakt, nach denen offline gespeicherte Bücher gelöscht werden; 0 = nie
   final int offlineMaxDays;
@@ -107,7 +118,8 @@ class Book {
       hasCover = j['has_cover'] as bool,
       addedAt = j['added_at'] as int,
       status = ReadStatus.parse(j['status'] as String?),
-      percent = _double(j['percent']);
+      percent = _double(j['percent']),
+      seriesCount = j['series_count'] as int?;
 
   final int id;
   final int libraryId;
@@ -120,6 +132,9 @@ class Book {
   final int addedAt;
   final ReadStatus? status;
   final double? percent;
+
+  /// Zusammengefasste Reihe: so viele Bände stehen hinter diesem Buch
+  final int? seriesCount;
 
   String get authorLine => authors.join(', ');
 }
@@ -205,6 +220,13 @@ class BookDetail {
       series = [
         for (final s in j['series'] as List) SeriesRef.fromJson(s as Json),
       ],
+      seriesIds = [
+        for (final id in j['series_ids'] as List? ?? const []) id as int,
+      ],
+      onWishlist = j['on_wishlist'] == true,
+      lockedFields = {
+        for (final f in j['locked_fields'] as List? ?? const []) f as String,
+      },
       tags = _strings(j['tags']),
       hasCover = j['has_cover'] as bool,
       durationMs = j['duration_ms'] as int?,
@@ -231,6 +253,15 @@ class BookDetail {
   final String? published;
   final String? isbn;
   final List<SeriesRef> series;
+
+  /// Kennungen der Reihen in derselben Reihenfolge
+  final List<int> seriesIds;
+
+  /// Auf der eigenen Merkliste
+  final bool onWishlist;
+
+  /// Einzeln gesperrte Felder (`title`, `authors`, …, `cover`)
+  final Set<String> lockedFields;
   final List<String> tags;
   final bool hasCover;
   final int? durationMs;
@@ -429,4 +460,87 @@ class FolderListing {
   final String root;
   final String path;
   final List<({String name, String path, bool hasChildren})> folders;
+}
+
+/// Eigene Schrift für den Leser (gehört dem Benutzer)
+class ReaderFontFile {
+  ReaderFontFile.fromJson(Json j)
+    : id = j['id'] as int,
+      name = j['name'] as String;
+
+  final int id;
+  final String name;
+}
+
+/// Eintrag im Protokoll (wer hat wann was geändert)
+class AuditEntry {
+  AuditEntry.fromJson(Json j)
+    : username = j['username'] as String?,
+      action = j['action'] as String,
+      detail = j['detail'] as String,
+      at = DateTime.fromMillisecondsSinceEpoch((j['created_at'] as int) * 1000);
+
+  final String? username;
+  final String action;
+  final String detail;
+  final DateTime at;
+}
+
+class BackupFile {
+  BackupFile.fromJson(Json j)
+    : name = j['name'] as String,
+      kind = j['kind'] as String,
+      size = j['size'] as int,
+      at = DateTime.fromMillisecondsSinceEpoch((j['created_at'] as int) * 1000);
+
+  final String name;
+
+  /// `nightly`, `change`, `manual` oder `before-restore`
+  final String kind;
+  final int size;
+  final DateTime at;
+}
+
+class BookRating {
+  const BookRating(this.stars, this.review);
+
+  BookRating.fromJson(Json j)
+    : stars = j['rating'] as int?,
+      review = j['review'] as String?;
+
+  /// 1 bis 5, `null` = nicht bewertet
+  final int? stars;
+  final String? review;
+
+  Json toJson() => {'rating': stars, 'review': review};
+}
+
+class ReadingSession {
+  ReadingSession.fromJson(Json j)
+    : started = DateTime.fromMillisecondsSinceEpoch(
+        (j['started_at'] as int) * 1000,
+      ),
+      length = Duration(seconds: j['seconds'] as int),
+      from = (j['percent_from'] as num?)?.toDouble(),
+      to = (j['percent_to'] as num?)?.toDouble();
+
+  final DateTime started;
+  final Duration length;
+  final double? from;
+  final double? to;
+}
+
+/// Markierungen und Notizen eines Buchs im Notizbuch
+class NotebookBook {
+  NotebookBook.fromJson(Json j)
+    : bookId = j['book_id'] as int,
+      title = j['title'] as String,
+      annotations = [
+        for (final a in j['annotations'] as List)
+          Annotation.fromJson(a as Json),
+      ];
+
+  final int bookId;
+  final String title;
+  final List<Annotation> annotations;
 }

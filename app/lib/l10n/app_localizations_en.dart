@@ -191,9 +191,6 @@ class LEn extends L {
   String get navSearch => 'Search';
 
   @override
-  String get navAdmin => 'Administration';
-
-  @override
   String get navSettings => 'Settings';
 
   @override
@@ -613,12 +610,6 @@ class LEn extends L {
   String get usersHint => 'Accounts, permissions, visible libraries';
 
   @override
-  String get duplicates => 'Duplicate books';
-
-  @override
-  String get duplicatesHint => 'Same ISBN or same title and author';
-
-  @override
   String get noDuplicates => 'No duplicates found.';
 
   @override
@@ -626,12 +617,6 @@ class LEn extends L {
 
   @override
   String get duplicateTitle => 'Same title and author';
-
-  @override
-  String get serverSettings => 'Server settings';
-
-  @override
-  String get serverSettingsHint => 'Inbox, naming, e-mail, identity provider';
 
   @override
   String get settingPublicUrl => 'Public address (for OIDC)';
@@ -857,7 +842,7 @@ class LEn extends L {
   String get notesAndBookmarks => 'Bookmarks and notes';
 
   @override
-  String get readerSettings => 'Appearance';
+  String get readerSettings => 'Reading settings';
 
   @override
   String get previousPage => 'Previous page';
@@ -1117,4 +1102,584 @@ class LEn extends L {
 
   @override
   String get unsavedChanges => 'Unsaved changes';
+
+  @override
+  String get readingSection => 'Reading';
+
+  @override
+  String get readerSettingsHint =>
+      'Font, size, colours, page turns – applies to all books';
+
+  @override
+  String get bookCache => 'Cache';
+
+  @override
+  String bookCacheUsed(String size) {
+    return 'Recently read books, used: $size';
+  }
+
+  @override
+  String get cacheOff => 'Off';
+
+  @override
+  String get clearCache => 'Clear cache';
+
+  @override
+  String get readerPerBook => 'Only for this book';
+
+  @override
+  String get readerPerBookOn => 'This book has its own settings';
+
+  @override
+  String get readerPerBookOff => 'The settings for all books apply';
+
+  @override
+  String get zoomLabel => 'Zoom (PDF and comics)';
+
+  @override
+  String get zoomFitPage => 'Whole page';
+
+  @override
+  String get zoomFitWidth => 'Page width';
+
+  @override
+  String get spreadLabel => 'Two-page spreads';
+
+  @override
+  String get spreadHint => 'Two pages side by side in landscape';
+
+  @override
+  String get stripLabel => 'Comics as long strip';
+
+  @override
+  String get stripHint => 'All pages below each other, for scrolling (webtoon)';
+
+  @override
+  String get ownFonts => 'Own fonts';
+
+  @override
+  String get uploadFont => 'Upload font';
+
+  @override
+  String get noFonts => 'No own fonts yet. Upload TTF, OTF or WOFF files.';
+
+  @override
+  String deleteFontConfirm(String name) {
+    return 'Delete font “$name”?';
+  }
+
+  @override
+  String get err_unsupported_font =>
+      'This is not a supported font file (TTF, OTF, WOFF, WOFF2).';
+
+  @override
+  String get err_font_not_found => 'This font no longer exists.';
+
+  @override
+  String get groupPersonal => 'Personal';
+
+  @override
+  String get groupLibrary => 'Library';
+
+  @override
+  String get groupServer => 'Server';
+
+  @override
+  String get sectionAccount => 'Account';
+
+  @override
+  String get sectionAccountHint => 'Password, device password, sign out';
+
+  @override
+  String get sectionView => 'View';
+
+  @override
+  String get sectionViewHint => 'Appearance, language, content, home page';
+
+  @override
+  String get sectionDevice => 'This device';
+
+  @override
+  String get sectionDeviceHint => 'Cache and books saved offline';
+
+  @override
+  String get sectionLibrariesHint => 'Folders, scanning, new libraries';
+
+  @override
+  String get sectionDuplicates => 'Duplicates & missing';
+
+  @override
+  String get sectionDuplicatesHint => 'Same books and books without a file';
+
+  @override
+  String get sectionMetadata => 'Metadata & naming';
+
+  @override
+  String get sectionConnections => 'Connections';
+
+  @override
+  String get sectionConnectionsHint => 'Email and sign-in service';
+
+  @override
+  String get sectionTasks => 'Tasks & log';
+
+  @override
+  String get sectionTasksHint => 'Running scans and who changed what';
+
+  @override
+  String get sectionAbout => 'About';
+
+  @override
+  String get sectionAboutHint => 'Version and licences';
+
+  @override
+  String get deviceWebHint =>
+      'In the browser Cartarium does not store books on the device. Cache and offline books are available in the app.';
+
+  @override
+  String get runningTasks => 'Running tasks';
+
+  @override
+  String get noRunningTasks => 'Nothing is running';
+
+  @override
+  String scanningLibraries(String names) {
+    return 'Scanning: $names';
+  }
+
+  @override
+  String get auditLog => 'Log';
+
+  @override
+  String get auditEmpty => 'No entries yet';
+
+  @override
+  String get loadMore => 'Load more';
+
+  @override
+  String get auditBookDelete => 'Book deleted';
+
+  @override
+  String get auditFileReplaced => 'File replaced';
+
+  @override
+  String get auditInboxDelete => 'Deleted from inbox';
+
+  @override
+  String get auditInboxImport => 'Imported from inbox';
+
+  @override
+  String get auditMetadataEdit => 'Metadata changed';
+
+  @override
+  String get auditMissingIgnored => 'Missing books ignored';
+
+  @override
+  String get auditOidcUser => 'User created via sign-in service';
+
+  @override
+  String get auditSettings => 'Settings changed';
+
+  @override
+  String get auditUpload => 'Uploaded';
+
+  @override
+  String get sectionBackups => 'Backups';
+
+  @override
+  String get sectionBackupsHint => 'Automatically at night and after changes';
+
+  @override
+  String get backupsIntro =>
+      'Users, settings, reading progress, notes and shelves are backed up. The books themselves stay in your library folders. The last 7 backups of each kind are kept.';
+
+  @override
+  String get backupNow => 'Back up now';
+
+  @override
+  String get backupCreated => 'Backup created';
+
+  @override
+  String get backupsEmpty => 'No backups yet';
+
+  @override
+  String get backupRestore => 'Restore';
+
+  @override
+  String get backupRestoreConfirm =>
+      'Restore this backup on the next server restart? Everything changed since then will be lost. The current state is backed up first.';
+
+  @override
+  String get backupRestoreStaged =>
+      'Scheduled – will be restored on the next server restart';
+
+  @override
+  String get backupRestorePending =>
+      'A backup will be restored on the next server restart.';
+
+  @override
+  String get backupRestoreCancelled => 'Restore cancelled';
+
+  @override
+  String get backupNightly => 'Nightly';
+
+  @override
+  String get backupChange => 'After a change';
+
+  @override
+  String get backupManual => 'Manual';
+
+  @override
+  String get backupBeforeRestore => 'Before restore';
+
+  @override
+  String get auditBackupCreated => 'Backup created';
+
+  @override
+  String get auditBackupRestore => 'Restore scheduled';
+
+  @override
+  String get auditBackupCancel => 'Restore cancelled';
+
+  @override
+  String get err_backup_not_found => 'This backup no longer exists.';
+
+  @override
+  String get stopPlayback => 'Stop playback';
+
+  @override
+  String get sectionNames => 'Authors, series & genres';
+
+  @override
+  String get sectionNamesHint => 'Rename and merge duplicates';
+
+  @override
+  String get renameName => 'Rename';
+
+  @override
+  String get renameNameHint => 'New name';
+
+  @override
+  String get renamed => 'Renamed';
+
+  @override
+  String get namesSearch => 'Search …';
+
+  @override
+  String get namesIntro =>
+      'If the new name already exists, both are merged. Renamed genres are also applied to books added later.';
+
+  @override
+  String get err_invalid_name =>
+      'Please enter a name (at most 200 characters).';
+
+  @override
+  String get err_name_not_found => 'This entry no longer exists.';
+
+  @override
+  String get auditNameRenamed => 'Renamed';
+
+  @override
+  String get tabHistory => 'History';
+
+  @override
+  String moreFromSeries(String series) {
+    return 'More from “$series”';
+  }
+
+  @override
+  String get similarBooks => 'Similar books';
+
+  @override
+  String get deleteBook => 'Delete book';
+
+  @override
+  String deleteBookConfirm(String title) {
+    return 'Permanently delete “$title” and its file from the server? This cannot be undone.';
+  }
+
+  @override
+  String get bookDeleted => 'Book deleted';
+
+  @override
+  String get yourRating => 'Your rating';
+
+  @override
+  String stars(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count stars',
+      one: '1 star',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get noSessions =>
+      'No sessions yet. Sessions of a minute or more are saved automatically while reading and listening.';
+
+  @override
+  String sessionsTotal(int count, String time) {
+    return '$count sessions · $time in total';
+  }
+
+  @override
+  String get err_delete_failed =>
+      'The file could not be deleted. Please check the permissions of the books folder.';
+
+  @override
+  String get notebook => 'Notebook';
+
+  @override
+  String get notebookHint => 'All highlights, notes and bookmarks';
+
+  @override
+  String get notebookEmpty =>
+      'No highlights or notes yet. Select a passage in the reader and it shows up here.';
+
+  @override
+  String get exportMarkdown => 'Download as Markdown';
+
+  @override
+  String get filters => 'Filters';
+
+  @override
+  String get statusUnread => 'Unread';
+
+  @override
+  String get statusReading => 'Reading';
+
+  @override
+  String get statusRead => 'Read';
+
+  @override
+  String get addTag => 'Add genre';
+
+  @override
+  String get tagsAll => 'All must match';
+
+  @override
+  String get tagsAny => 'Any one';
+
+  @override
+  String get publishedBetween => 'Published';
+
+  @override
+  String get yearFrom => 'From year';
+
+  @override
+  String get yearTo => 'To year';
+
+  @override
+  String get ratingAtLeast => 'Own rating at least';
+
+  @override
+  String get resetFilters => 'Reset';
+
+  @override
+  String get apply => 'Apply';
+
+  @override
+  String get viewOptions => 'View options';
+
+  @override
+  String get cardSize => 'Card size';
+
+  @override
+  String get cardSmall => 'Small';
+
+  @override
+  String get cardMedium => 'Medium';
+
+  @override
+  String get cardLarge => 'Large';
+
+  @override
+  String get collapseSeries => 'Collapse series';
+
+  @override
+  String get randomBook => 'Random book';
+
+  @override
+  String seriesVolumes(int count) {
+    return '$count volumes';
+  }
+
+  @override
+  String get continueListening => 'Continue listening';
+
+  @override
+  String get recentlyFinished => 'Recently finished';
+
+  @override
+  String get randomPicks => 'Random picks';
+
+  @override
+  String get customizeHome => 'Customize home page';
+
+  @override
+  String get customizeHomeHint =>
+      'Switch what appears on the home page on or off and drag to reorder. Applies on all devices.';
+
+  @override
+  String homeLibraryRow(String name) {
+    return 'New in “$name”';
+  }
+
+  @override
+  String homeShelfRow(String name) {
+    return 'Shelf “$name”';
+  }
+
+  @override
+  String get wishlist => 'Wishlist';
+
+  @override
+  String get wishlistHint => 'Books you want to read';
+
+  @override
+  String get addToWishlist => 'Save for later';
+
+  @override
+  String get onWishlist => 'Saved';
+
+  @override
+  String get wishlistAdded => 'Added to your wishlist';
+
+  @override
+  String get wishlistRemoved => 'Removed from your wishlist';
+
+  @override
+  String get fieldLocked => 'Locked – kept when re-reading from the file';
+
+  @override
+  String get fieldUnlocked => 'Lock';
+
+  @override
+  String get coverLock => 'Cover';
+
+  @override
+  String get lockHint =>
+      'Locked fields (padlock) stay as you entered them, even when re-reading from the file.';
+
+  @override
+  String get applyMetadata => 'Apply details';
+
+  @override
+  String get applyAll => 'All';
+
+  @override
+  String get applyMissing => 'Missing only';
+
+  @override
+  String get cover => 'Cover';
+
+  @override
+  String get err_provider_disabled => 'This metadata source is switched off.';
+
+  @override
+  String get err_provider_not_configured =>
+      'This metadata source needs a key in the server settings.';
+
+  @override
+  String get autoReadSection => 'Mark as read automatically';
+
+  @override
+  String autoReadAt(int percent) {
+    return 'E-books and comics from $percent %';
+  }
+
+  @override
+  String autoHeardAt(int percent) {
+    return 'Audiobooks from $percent %';
+  }
+
+  @override
+  String get settingsSources => 'Metadata sources';
+
+  @override
+  String get settingsSourcesHint =>
+      'Which sources are offered under “Search metadata”. Hardcover and Comic Vine need a free key from their website; for Google Books it is optional and raises the request limit.';
+
+  @override
+  String get settingHardcover =>
+      'Hardcover token (hardcover.app → Settings → API)';
+
+  @override
+  String get settingComicVine => 'Comic Vine key (comicvine.gamespot.com/api)';
+
+  @override
+  String get settingGoogleKey => 'Google Books key (optional)';
+
+  @override
+  String get statistics => 'Statistics';
+
+  @override
+  String get statisticsHint => 'Reading time, finished books, library figures';
+
+  @override
+  String get statsYou => 'You';
+
+  @override
+  String get statsTime => 'Reading and listening time';
+
+  @override
+  String get statsSessions => 'Sessions';
+
+  @override
+  String get statsFinished => 'Finished';
+
+  @override
+  String get statsInProgress => 'In progress';
+
+  @override
+  String get statsLast30 => 'Last 30 days';
+
+  @override
+  String get statsLibrary => 'Library';
+
+  @override
+  String get statsBooks => 'Books in total';
+
+  @override
+  String get statsSize => 'Storage';
+
+  @override
+  String get statsListening => 'Audiobooks in total';
+
+  @override
+  String get blockedTags => 'Blocked genres';
+
+  @override
+  String get blockedTagsHint =>
+      'Comma-separated, e.g. “Horror, Erotica”. The user does not see books with these genres.';
+
+  @override
+  String get ownEmail => 'Email address';
+
+  @override
+  String get ownEmailHint => 'Not set – suggested when sending to an e-reader';
+
+  @override
+  String get err_invalid_email => 'Please enter a valid email address.';
+
+  @override
+  String get settingMaxUpload => 'Largest upload in MB (empty = 2048)';
+
+  @override
+  String get orderNavigation => 'Order navigation';
+
+  @override
+  String statusNew(int count) {
+    return '$count new';
+  }
+
+  @override
+  String statusMissing(int count) {
+    return '$count missing';
+  }
+
+  @override
+  String get statusRestorePending => 'Restart needed';
 }

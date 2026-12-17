@@ -24,7 +24,7 @@
 
 ## Funktionen
 
-- **Bibliotheken:** E-Books (EPUB, PDF), Comics (CBZ, CBR, CB7) und Hörbücher
+- **Bibliotheken:** E-Books (EPUB, PDF, FB2, MOBI, AZW3), Comics (CBZ, CBR, CB7) und Hörbücher
   (M4B, M4A, MP3, OPUS; auch als Ordner mit mehreren Dateien). Mehrere Ordner je
   Bibliothek, Scan beim Start, alle 30 Minuten und auf Knopfdruck. Systemordner
   der NAS (z. B. `@eaDir`, `#recycle`) werden übersprungen
@@ -35,18 +35,31 @@
   freigegebenen Bibliotheken
 - **Anmeldung** mit Benutzername und Passwort oder per OIDC (z. B. Pocket ID,
   Authentik, Keycloak)
-- **Stöbern:** Suche, Filter (Bibliothek, Autor, Reihe, Art, Lesestatus), Sortierung
-  nach Titel, Datum oder Reihe; Autoren- und Reihenübersicht
+- **Stöbern:** Suche, Filter (Lesestatus, mehrere Genres mit „alle“ oder „eins reicht“,
+  Sprache, Erscheinungsjahr, eigene Bewertung), Sortierung nach Titel, Autor, Datum,
+  Reihe, Fortschritt, Bewertung oder Länge, Reihen zusammenfassen, Kartengröße,
+  zufälliges Buch; Autoren- und Reihenübersicht. Jede Liste merkt sich ihre Ansicht
+- **Startseite** nach Wunsch: Weiterlesen, Weiterhören, Neu im Archiv, Zuletzt
+  beendet, Merkliste, Zufallsfunde, Regale sowie eigene Reihen je Bibliothek oder
+  Regal; ein- und ausschalten und per Ziehen ordnen
+- **Buchseite:** eigene Bewertung, „Mehr aus der Reihe“, ähnliche Bücher, Verlauf der
+  Lesesitzungen, Merkliste
 - **Lesen und Hören:** Datei-Download und Streaming mit Spulen, Comic-Seiten einzeln,
-  Lesefortschritt und Lesestatus je Benutzer
+  Lesefortschritt und Lesestatus je Benutzer. Der Hörbuch-Player zeigt auf großen
+  Bildschirmen die Kapitel daneben und spielt beim Stöbern weiter (Wiedergabeleiste)
 - **Notizen:** Lesezeichen, Markierungen und Notizen, Notizbuch über alle Bücher mit
   Export als Markdown, eigene Bewertung und Rezension
 - **Regale:** von Hand gefüllt oder als **intelligentes Regal** mit Regeln
   (z. B. „Autor enthält Fontane und ungelesen“)
 - **Statistiken:** Lese- und Hörzeit je Tag, gelesene Bücher, Umfang der Bibliothek
 - **Metadaten bearbeiten:** einzeln oder für viele Bücher auf einmal, Cover hochladen,
-  Angaben von **Open Library** oder **Google Books** übernehmen. Bearbeitete Bücher
-  werden gesperrt, damit der nächste Scan nichts überschreibt
+  Angaben von **Open Library**, **Google Books**, **Hardcover** oder **Comic Vine**
+  übernehmen, mit Cover-Vorschau, je Feld oder „nur fehlende“. Bearbeitete Bücher
+  werden gesperrt, damit der nächste Scan nichts überschreibt; einzelne Felder lassen
+  sich zusätzlich dauerhaft sperren
+- **Namen aufräumen:** Autoren, Reihen und Genres umbenennen oder zusammenführen.
+  Englische Genre-Angaben aus den Dateien werden beim Einlesen eingedeutscht, und
+  umbenannte Genres gelten auch für Bücher, die später dazukommen
 - **In Dateien schreiben:** Metadaten auf Wunsch in EPUB-Dateien und Hörbuch-Tags
   übernehmen. Sicher: Erst entsteht eine Kopie, sie wird geprüft, erst dann wird das
   Original ersetzt
@@ -55,8 +68,11 @@
 - **eReader:** OPDS-Katalog für eReader-Apps und Fortschrittsabgleich mit KOReader,
   mit eigenem Gerätepasswort
 - **E-Mail:** Bücher per E-Mail verschicken, z. B. an die Kindle-Adresse
-- **Verwaltung:** doppelte Bücher finden, Protokoll der Verwaltungsaktionen,
-  Übersicht laufender Scans
+- **Verwaltung:** doppelte und fehlende Bücher finden, Protokoll der
+  Verwaltungsaktionen, Übersicht laufender Scans, gesperrte Genres je Benutzer
+  (z. B. für Kinderkonten)
+- **Sicherung:** Der Server sichert seine Datenbank jede Nacht und nach Änderungen
+  (je Art die letzten 7) unter `data/backups`; Zurückspielen über die Einstellungen
 - **Eigene Schriften** für den EPUB-Reader der App
 
 ## Installieren
