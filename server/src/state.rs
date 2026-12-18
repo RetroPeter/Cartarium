@@ -57,6 +57,9 @@ impl AppState {
             // Im WAL-Modus sicher und deutlich schneller als FULL
             .synchronous(SqliteSynchronous::Normal)
             .foreign_keys(true)
+            // Zwischendaten im Speicher: im Container ist das Dateisystem schreibgeschützt,
+            // SQLite fände sonst kein Temp-Verzeichnis (Fehler 6410 bei großen Änderungen)
+            .pragma("temp_store", "memory")
             .busy_timeout(Duration::from_secs(5));
         let mut db = SqlitePool::connect_with(opts.clone()).await?;
         if crate::backup::apply_pending(&db, &cfg).await? {

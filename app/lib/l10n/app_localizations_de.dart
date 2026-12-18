@@ -1758,11 +1758,10 @@ class LDe extends L {
 
   @override
   String get settingsSourcesHint =>
-      'Welche Quellen bei „Metadaten suchen“ zur Wahl stehen. Hardcover und Comic Vine brauchen einen kostenlosen Schlüssel von der jeweiligen Website; für Google Books ist er freiwillig und hebt die Abrufgrenze an.';
+      'Welche Quellen bei „Metadaten suchen“ zur Wahl stehen. Open Library, Deutsche Nationalbibliothek und Audible brauchen keinen Schlüssel. Hardcover und Comic Vine brauchen einen kostenlosen Schlüssel von der jeweiligen Website; für Google Books ist er freiwillig, ohne findet Google aber oft nichts.';
 
   @override
-  String get settingHardcover =>
-      'Hardcover-Token (hardcover.app → Einstellungen → API)';
+  String get settingHardcover => 'Hardcover-Token (hardcover.app/account/api)';
 
   @override
   String get settingComicVine =>
@@ -2223,4 +2222,64 @@ class LDe extends L {
 
   @override
   String get coverPresent => 'vorhanden';
+
+  @override
+  String unsavedFields(String title, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'sind $count Felder',
+      one: 'ist 1 Feld',
+    );
+    return 'An „$title“ $_temp0 geändert. Speichern oder verwerfen?';
+  }
+
+  @override
+  String fieldsChanged(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Felder geändert',
+      one: '1 Feld geändert',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String matchSourceFailed(String name) {
+    return '$name · nicht erreichbar';
+  }
+
+  @override
+  String get coverEnlarge => 'Vergrößern';
+
+  @override
+  String get settingsWriteFiles => 'In Dateien schreiben';
+
+  @override
+  String get settingsWriteFilesHint =>
+      'Beim Speichern die Angaben auch direkt in die Buchdatei schreiben (EPUB und Hörbücher). Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.';
+
+  @override
+  String get settingWriteOnSave => 'Beim Speichern auch in die Datei schreiben';
+
+  @override
+  String get err_saved_not_written =>
+      'Gespeichert, aber nicht in die Datei geschrieben.';
+
+  @override
+  String get publisher => 'Verlag';
+
+  @override
+  String get tagPresent => 'Schon vorhanden';
+
+  @override
+  String tagRestore(String tag) {
+    return '„$tag“ wieder aufnehmen';
+  }
+
+  @override
+  String tagRemove(String tag) {
+    return '„$tag“ nicht übernehmen';
+  }
 }

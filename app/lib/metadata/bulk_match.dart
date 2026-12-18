@@ -83,9 +83,18 @@ class _BulkMatchState extends State<BulkMatch> {
             ? target.isbn!
             : target.query;
         try {
-          r.hits = await searchAll(repo, target, query, _providers);
+          final sources = [
+            for (final p in _providers)
+              if (!target.offByDefault.contains(p)) p,
+          ];
+          r.hits = (await searchAll(repo, target, query, sources)).hits;
           if (r.hits!.isEmpty && query != target.query) {
-            r.hits = await searchAll(repo, target, target.query, _providers);
+            r.hits = (await searchAll(
+              repo,
+              target,
+              target.query,
+              sources,
+            )).hits;
           }
           _choose(r, r.hits!.firstOrNull);
         } catch (e) {
@@ -125,18 +134,29 @@ class _BulkMatchState extends State<BulkMatch> {
     final plan = [
       for (final r in _rows)
         if (r.take && r.chosen != null && r.fields.isNotEmpty)
-          Planned(r.book, editFromHit(r.chosen!.result, r.fields), [
-            for (final f in r.fields)
-              (
-                field: f,
-                before: f == 'cover'
-                    ? (r.book.hasCover ? context.l.coverPresent : '')
-                    : matchCurrentOf(r.book).values[f] ?? '',
-                after: f == 'cover'
-                    ? context.l.matchNewCover
-                    : hitValue(r.chosen!.result, f) ?? '',
-              ),
-          ]),
+          Planned(
+            r.book,
+            editFromHit(
+              r.chosen!.result,
+              r.fields,
+              series: r.book.series,
+              tags: r.book.tags,
+            ),
+            [
+              for (final f in r.fields)
+                (
+                  field: f,
+                  before: f == 'cover'
+                      ? (r.book.hasCover ? context.l.coverPresent : '')
+                      : matchCurrentOf(r.book).values[f] ?? '',
+                  after: f == 'cover'
+                      ? context.l.matchNewCover
+                      : f == 'tags'
+                      ? mergeTags(r.book.tags, r.chosen!.result.tags).join(', ')
+                      : hitValue(r.chosen!.result, f) ?? '',
+                ),
+            ],
+          ),
     ];
     final saved = await previewAndApply(context, plan, total: _rows.length);
     if (!saved) return;

@@ -12,7 +12,8 @@ use crate::{names, now, scan};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -41,6 +42,7 @@ pub struct BookEdit {
     language: Option<String>,
     published: Option<String>,
     isbn: Option<String>,
+    publisher: Option<String>,
     /// Ersetzt alle Reihen; die erste ist die Hauptreihe, leere Liste = keine Reihe.
     series: Option<Vec<SeriesEntry>>,
     tags: Option<Vec<String>>,
@@ -62,6 +64,7 @@ pub const LOCKABLE: &[&str] = &[
     "language",
     "published",
     "isbn",
+    "publisher",
     "cover",
 ];
 
@@ -99,7 +102,39 @@ impl BookEdit {
         }
     }
 
-    pub(crate) fn validate(&self) -> ApiResult<()> {
+    /// Steuerzeichen aus kopiertem Text entfernen, Zeitstempel zu Datum; danach prüfen.
+    pub(crate) fn validate(&mut self) -> ApiResult<()> {
+        use crate::media::text::{clean, date};
+        let clean_list = |v: &mut Option<Vec<String>>| {
+            if let Some(list) = v {
+                for s in list.iter_mut() {
+                    *s = clean(s);
+                }
+            }
+        };
+        for s in [
+            &mut self.title,
+            &mut self.description,
+            &mut self.language,
+            &mut self.isbn,
+            &mut self.publisher,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            *s = clean(s);
+        }
+        if let Some(p) = &mut self.published {
+            *p = date(&clean(p));
+        }
+        clean_list(&mut self.tags);
+        clean_list(&mut self.authors);
+        clean_list(&mut self.narrators);
+        if let Some(series) = &mut self.series {
+            for s in series.iter_mut() {
+                s.name = clean(&s.name);
+            }
+        }
         let names_ok = |p: &Option<Vec<String>>, max: usize| {
             p.as_ref().is_none_or(|v| {
                 v.len() <= max && v.iter().all(|n| !too_long(Some(n), MAX_FIELD_LEN))
@@ -115,7 +150,7 @@ impl BookEdit {
         let invalid = self.title.as_ref().is_some_and(|t| t.trim().is_empty())
             || too_long(self.title.as_ref(), MAX_TITLE_LEN)
             || too_long(self.description.as_ref(), MAX_DESCRIPTION_LEN)
-            || [&self.language, &self.published, &self.isbn]
+            || [&self.language, &self.published, &self.isbn, &self.publisher]
                 .iter()
                 .any(|f| too_long(f.as_ref(), MAX_FIELD_LEN))
             || !series_ok
@@ -156,6 +191,7 @@ pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> Ap
         ("language", &edit.language),
         ("published", &edit.published),
         ("isbn", &edit.isbn),
+        ("publisher", &edit.publisher),
     ] {
         if let Some(v) = opt(value) {
             // Spaltenname stammt aus der festen Liste oben, nie aus der Anfrage.
@@ -218,7 +254,7 @@ pub async fn edit(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<i64>,
-    Json(req): Json<BookEdit>,
+    Json(mut req): Json<BookEdit>,
 ) -> ApiResult<StatusCode> {
     require_edit(&user)?;
     require_visible(&state.db, &user, id).await?;
@@ -228,6 +264,12 @@ pub async fn edit(
     }
     apply(&state, id, &req).await?;
     audit(&state.db, user.id, "metadata_edit", format!("Buch {id}")).await;
+    if write_on_save(&state).await? {
+        // Die Angaben sind gespeichert; die App meldet nur, dass die Datei nicht mitkam.
+        write_after_save(&state, id)
+            .await
+            .map_err(|_| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "saved_not_written"))?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -242,7 +284,7 @@ pub struct BulkEdit {
 pub async fn bulk_edit(
     State(state): State<AppState>,
     user: CurrentUser,
-    Json(req): Json<BulkEdit>,
+    Json(mut req): Json<BulkEdit>,
 ) -> ApiResult<StatusCode> {
     require_edit(&user)?;
     if req.ids.is_empty()
@@ -258,6 +300,17 @@ pub async fn bulk_edit(
     }
     for id in &req.ids {
         apply(&state, *id, &req.changes).await?;
+    }
+    if write_on_save(&state).await? {
+        // Viele Dateien schreiben dauert; nacheinander im Hintergrund
+        let (state, ids) = (state.clone(), req.ids.clone());
+        tokio::spawn(async move {
+            for id in ids {
+                if let Err(e) = write_after_save(&state, id).await {
+                    tracing::warn!("Buch {id} nicht in die Datei geschrieben: {}", e.code);
+                }
+            }
+        });
     }
     audit(
         &state.db,
@@ -308,6 +361,9 @@ pub async fn refresh(
 pub struct SearchQuery {
     provider: Provider,
     q: String,
+    /// Titel und Autor getrennt, falls bekannt; genauere Suche bei Google, DNB, Audible
+    title: Option<String>,
+    author: Option<String>,
 }
 
 async fn provider_enabled(state: &AppState, p: Provider) -> ApiResult<bool> {
@@ -374,8 +430,20 @@ pub async fn search(
     Query(q): Query<SearchQuery>,
 ) -> ApiResult<Json<Vec<Candidate>>> {
     require_edit(&user)?;
-    let query = q.q.trim();
-    if query.is_empty() || query.chars().count() > MAX_FIELD_LEN {
+    fn field(v: &Option<String>) -> Option<&str> {
+        v.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+    let query = providers::Query {
+        text: q.q.trim(),
+        title: field(&q.title),
+        author: field(&q.author),
+    };
+    if query.text.is_empty()
+        || [Some(query.text), query.title, query.author]
+            .into_iter()
+            .flatten()
+            .any(|v| v.chars().count() > MAX_FIELD_LEN)
+    {
         return Err(ApiError::bad_request("invalid_query"));
     }
     if !provider_enabled(&state, q.provider).await? {
@@ -388,13 +456,53 @@ pub async fn search(
     if q.provider.needs_key() && key.is_none() {
         return Err(ApiError::bad_request("provider_not_configured"));
     }
-    providers::search(q.provider, query, key.as_deref())
+    let mut found = providers::search(q.provider, &query, key.as_deref())
         .await
-        .map(Json)
         .map_err(|e| {
             tracing::warn!("Metadatenquelle nicht erreichbar: {e}");
             ApiError::new(StatusCode::BAD_GATEWAY, "provider_unavailable")
-        })
+        })?;
+    // Englische Genres („Mystery“) wie beim Einlesen über die Genre-Zuordnung eindeutschen
+    for c in &mut found {
+        for tag in &mut c.tags {
+            let alias: Option<String> =
+                sqlx::query_scalar("SELECT to_name FROM tag_aliases WHERE from_name = ?")
+                    .bind(&*tag)
+                    .fetch_optional(&state.db)
+                    .await?;
+            if let Some(alias) = alias {
+                *tag = alias;
+            }
+        }
+        c.tags.dedup();
+    }
+    Ok(Json(found))
+}
+
+#[derive(Deserialize)]
+pub struct CoverQuery {
+    url: String,
+}
+
+/// Vorschau eines Treffer-Covers über den Server. Browser laden fremde Cover oft nicht
+/// (z. B. die DNB wegen Chromes ORB-Sperre), und so spricht nur der Server die Quellen an.
+/// Dieselben Grenzen wie beim Übernehmen: nur erlaubte Rechner, begrenzte Größe.
+pub async fn cover_preview(user: CurrentUser, Query(q): Query<CoverQuery>) -> ApiResult<Response> {
+    require_edit(&user)?;
+    let bytes = providers::download_cover(&q.url)
+        .await
+        .map_err(ApiError::bad_request)?;
+    let mime = image::guess_format(&bytes)
+        .map_err(|_| ApiError::bad_request("invalid_image"))?
+        .to_mime_type();
+    Ok((
+        [
+            (header::CONTENT_TYPE, mime),
+            (header::CACHE_CONTROL, "private, max-age=3600"),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 #[derive(sqlx::FromRow)]
@@ -403,6 +511,7 @@ struct StoredMeta {
     description: Option<String>,
     language: Option<String>,
     published: Option<String>,
+    publisher: Option<String>,
 }
 
 /// Schreibt die aktuellen Angaben in die Datei(en) des Buchs (EPUB und Hörbücher).
@@ -413,11 +522,39 @@ pub async fn write_to_file(
 ) -> ApiResult<StatusCode> {
     require_edit(&user)?;
     require_visible(&state.db, &user, id).await?;
-    let row: StoredMeta =
-        sqlx::query_as("SELECT title, description, language, published FROM books WHERE id = ?")
-            .bind(id)
-            .fetch_one(&state.db)
-            .await?;
+    write_file(&state, id).await?;
+    audit(
+        &state.db,
+        user.id,
+        "metadata_written_to_file",
+        format!("Buch {id}"),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Ist „beim Speichern auch in die Datei schreiben“ eingeschaltet?
+async fn write_on_save(state: &AppState) -> ApiResult<bool> {
+    Ok(setting(&state.db, "write_on_save").await?.as_deref() == Some("true"))
+}
+
+/// Schreibt nach dem Speichern in die Datei, falls eingeschaltet. Formate ohne
+/// Schreibunterstützung (PDF, Comics) bleiben still unverändert.
+async fn write_after_save(state: &AppState, id: i64) -> ApiResult<()> {
+    match write_file(state, id).await {
+        Err(e) if e.code == "unsupported_format" => Ok(()),
+        other => other,
+    }
+}
+
+/// Angaben aus der Datenbank in die Buchdatei(en) schreiben.
+pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
+    let row: StoredMeta = sqlx::query_as(
+        "SELECT title, description, language, published, publisher FROM books WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
     let fields = Fields {
         title: row.title,
         authors: people(&state.db, id, "author").await?,
@@ -425,6 +562,7 @@ pub async fn write_to_file(
         description: row.description,
         language: row.language,
         published: row.published,
+        publisher: row.publisher,
         series: names::series_of(&state.db, id).await?,
         tags: names::tags_of(&state.db, id).await?,
     };
@@ -477,14 +615,7 @@ pub async fn write_to_file(
             .await?;
         }
     }
-    audit(
-        &state.db,
-        user.id,
-        "metadata_written_to_file",
-        format!("Buch {id}"),
-    )
-    .await;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 #[derive(Serialize)]

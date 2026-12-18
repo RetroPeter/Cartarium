@@ -26,6 +26,8 @@ pub struct Fields {
     pub description: Option<String>,
     pub language: Option<String>,
     pub published: Option<String>,
+    /// Nur geschrieben, wenn bekannt; ein unbekannter Verlag löscht keinen vorhandenen
+    pub publisher: Option<String>,
     /// Hauptreihe zuerst
     pub series: Vec<super::SeriesEntry>,
     pub tags: Vec<String>,
@@ -59,7 +61,7 @@ pub(crate) fn finish(
 // ---------- EPUB ----------
 
 /// Ist dieses Element in `<metadata>` eines, das wir neu schreiben?
-fn replaced(e: &BytesStart) -> bool {
+fn replaced(e: &BytesStart, publisher: bool) -> bool {
     let attr = |key: &[u8]| {
         e.attributes()
             .flatten()
@@ -68,6 +70,7 @@ fn replaced(e: &BytesStart) -> bool {
     };
     match e.local_name().as_ref() {
         b"title" | b"creator" | b"description" | b"language" | b"date" | b"subject" => true,
+        b"publisher" => publisher,
         b"meta" => {
             matches!(attr(b"name").as_deref(), Some("calibre:series" | "calibre:series_index"))
                 || matches!(attr(b"property").as_deref(), Some("belongs-to-collection" | "group-position"))
@@ -114,6 +117,9 @@ fn write_fields<W: Write>(w: &mut Writer<W>, f: &Fields) -> std::io::Result<()> 
     }
     if let Some(p) = &f.published {
         write_text(w, BytesStart::new("dc:date"), p)?;
+    }
+    if let Some(p) = &f.publisher {
+        write_text(w, BytesStart::new("dc:publisher"), p)?;
     }
     for t in &f.tags {
         write_text(w, BytesStart::new("dc:subject"), t)?;
@@ -182,11 +188,11 @@ fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
         }
         match &event {
             Event::Start(e) if e.local_name().as_ref() == b"metadata" => in_metadata = true,
-            Event::Start(e) if in_metadata && replaced(e) => {
+            Event::Start(e) if in_metadata && replaced(e, f.publisher.is_some()) => {
                 skip_depth = 1;
                 continue;
             }
-            Event::Empty(e) if in_metadata && replaced(e) => continue,
+            Event::Empty(e) if in_metadata && replaced(e, f.publisher.is_some()) => continue,
             Event::End(e) if e.local_name().as_ref() == b"metadata" => {
                 write_fields(&mut writer, f)?;
                 in_metadata = false;
@@ -249,6 +255,9 @@ fn set_tags(tag: &mut Tag, f: &Fields) {
     set(ItemKey::Language, f.language.clone());
     set(ItemKey::Year, f.published.clone());
     set(ItemKey::Genre, Some(f.tags.join("; ")));
+    if let Some(p) = f.publisher.clone().filter(|p| !p.is_empty()) {
+        tag.insert_text(ItemKey::Publisher, p);
+    }
 }
 
 /// Schreibt die Angaben in alle Dateien eines Hörbuchs. Erst wenn alle Kopien geprüft sind, wird ersetzt.
@@ -312,9 +321,11 @@ mod tests {
                 },
             ],
             tags: vec!["Roman".into()],
+            publisher: Some("Reclam".into()),
             ..Fields::default()
         };
         let out = String::from_utf8(rewrite_opf(opf, &f).unwrap()).unwrap();
+        assert!(out.contains("<dc:publisher>Reclam</dc:publisher>"), "{out}");
         assert!(
             out.contains("<dc:title>Effi Briest &amp; Co</dc:title>"),
             "{out}"
@@ -361,10 +372,12 @@ mod tests {
             authors: vec!["R. L. Stevenson".into(), "Zweiter Autor".into()],
             narrators: vec!["Sprecher".into()],
             tags: vec!["Abenteuer".into(), "Klassiker".into()],
+            publisher: Some("Hörverlag".into()),
             ..Fields::default()
         };
         write_audio(&files, &f).unwrap();
         let meta = super::super::audio::read(&files).unwrap();
+        assert_eq!(meta.publisher.as_deref(), Some("Hörverlag"));
         assert_eq!(meta.title.as_deref(), Some("Die Schatzinsel"));
         assert_eq!(meta.authors, ["R. L. Stevenson", "Zweiter Autor"]);
         assert_eq!(meta.tags, ["Abenteuer", "Klassiker"]);

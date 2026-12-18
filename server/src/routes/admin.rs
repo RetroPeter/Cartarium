@@ -33,6 +33,8 @@ const SETTINGS: &[(&str, bool)] = &[
     ("comicvine_api_key", true),
     // Kommagetrennt: abgeschaltete Metadatenquellen, z. B. „google,comic_vine“
     ("providers_disabled", false),
+    // „true“: Speichern im Metadaten-Editor schreibt auch in die Datei (EPUB, Hörbuch)
+    ("write_on_save", false),
     // Größte Datei beim Hochladen in MB (Standard 2048)
     ("max_upload_mb", false),
 ];

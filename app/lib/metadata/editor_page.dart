@@ -4,12 +4,13 @@ import '../core/models.dart';
 import '../core/repository.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
-import '../l10n/app_localizations.dart';
 import '../pages/shell.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
+import 'match_panel.dart' show displayDate;
 import 'book_panel.dart';
+import 'edit_guard.dart';
 import 'bulk_panel.dart';
 
 /// Höchstens so viele Bücher auf einmal bearbeiten (wie der Server bei `ids`)
@@ -23,18 +24,9 @@ const missingFields = [
   'published',
   'description',
   'isbn',
+  'publisher',
   'tags',
 ];
-
-String missingLabel(L l, String field) => switch (field) {
-  'series' => l.series,
-  'cover' => l.cover,
-  'language' => l.language,
-  'published' => l.published,
-  'description' => l.description,
-  'isbn' => l.isbn,
-  _ => l.tags,
-};
 
 /// Öffnet den Editor: auf breiten Bildschirmen als Bereich der Seitenleiste, auf dem
 /// Handy als eigene Seite. [ids]: nur diese Bücher (Auswahl aus der Bibliothek).
@@ -91,6 +83,7 @@ class _MetadataEditorPageState extends State<MetadataEditorPage> {
 
   @override
   void dispose() {
+    _guard.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -145,8 +138,12 @@ class _MetadataEditorPageState extends State<MetadataEditorPage> {
     }
   }
 
+  /// Offene Änderungen im geöffneten Buch; der Editor fragt vor jedem Wechsel
+  final _guard = EditGuard();
+
   /// Alle Treffer laden und anhaken (höchstens [maxSelection])
   Future<void> _selectAll() async {
+    if (!await confirmLeave(context, _guard)) return;
     while (_cursor != null && _books.length < maxSelection && mounted) {
       await _more();
     }
@@ -159,21 +156,27 @@ class _MetadataEditorPageState extends State<MetadataEditorPage> {
     });
   }
 
-  void _toggle(int id) => setState(() {
-    if (!_selected.remove(id) && _selected.length < maxSelection) {
-      _selected.add(id);
-    }
-    // Ab zwei angehakten Büchern rechts die Sammelbearbeitung
-    if (_selected.length >= 2) _open = null;
-  });
+  Future<void> _toggle(int id) async {
+    final closes =
+        _open != null && !_selected.contains(id) && _selected.isNotEmpty;
+    if (closes && !await confirmLeave(context, _guard)) return;
+    setState(() {
+      if (!_selected.remove(id) && _selected.length < maxSelection) {
+        _selected.add(id);
+      }
+      // Ab zwei angehakten Büchern rechts die Sammelbearbeitung
+      if (_selected.length >= 2) _open = null;
+    });
+  }
 
   List<BookDetail> get _selectedBooks => [
     for (final b in _books)
       if (_selected.contains(b.id)) b,
   ];
 
-  void _openBook(int id, {required bool wide}) {
+  Future<void> _openBook(int id, {required bool wide}) async {
     if (wide) {
+      if (id != _open && !await confirmLeave(context, _guard)) return;
       setState(() => _open = id);
       return;
     }
@@ -218,6 +221,7 @@ class _MetadataEditorPageState extends State<MetadataEditorPage> {
             key: ValueKey('book${open.id}${open.updatedAt}'),
             books: _books,
             index: _books.indexOf(open),
+            guard: _guard,
             onNavigate: (b) => setState(() => _open = b.id),
             onClose: () => setState(() => _open = null),
             onSaved: _reload,
@@ -338,7 +342,7 @@ class _MetadataEditorPageState extends State<MetadataEditorPage> {
               ),
               for (final f in missingFields)
                 ChoiceChip(
-                  label: Text(l.metadataMissing(missingLabel(l, f))),
+                  label: Text(l.metadataMissing(changeLabel(l, f))),
                   selected: _missing.contains(f),
                   onSelected: (on) {
                     setState(() => on ? _missing.add(f) : _missing.remove(f));
@@ -544,7 +548,7 @@ class _BookTable extends StatelessWidget {
           head(l.seriesIndexShort, width: 44),
           if (!compact) ...[
             head(l.language, width: 64),
-            head(l.published, width: 64),
+            head(l.published, width: 80),
             head(l.tags),
           ],
         ],
@@ -653,7 +657,12 @@ class _BookTable extends StatelessWidget {
                               ),
                               if (!compact) ...[
                                 cell(b.language, width: 64),
-                                cell(b.published, width: 64),
+                                cell(
+                                  b.published == null
+                                      ? null
+                                      : displayDate(b.published!),
+                                  width: 80,
+                                ),
                                 cell(b.tags.join(', ')),
                               ],
                             ],

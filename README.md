@@ -61,7 +61,8 @@
   Druck oder Rechtsklick
 - **Statistiken:** Lese- und Hörzeit je Tag, gelesene Bücher, Umfang der Bibliothek
 - **Metadaten bearbeiten:** einzeln oder für viele Bücher auf einmal, Cover hochladen,
-  Angaben von **Open Library**, **Google Books**, **Hardcover** oder **Comic Vine**
+  Angaben von **Open Library**, **Google Books**, der **Deutschen Nationalbibliothek**,
+  **Audible** (Hörbücher: Sprecher, Reihe, Genres), **Hardcover** oder **Comic Vine**
   übernehmen, mit Cover-Vorschau, je Feld oder „nur fehlende“. Bearbeitete Bücher
   werden gesperrt, damit der nächste Scan nichts überschreibt; einzelne Felder lassen
   sich zusätzlich dauerhaft sperren
@@ -73,13 +74,21 @@
 - **Online-Abgleich:** alle Quellen gleichzeitig durchsuchen, gleiche Ausgaben werden
   zusammengefasst und nach Übereinstimmung bewertet. Ein Vergleich zeigt aktuelle und
   neue Werte Feld für Feld. Der Sammelabgleich sucht für bis zu 50 Bücher den besten
-  Treffer; sichere Treffer ab 80 % sind vorausgewählt, unsichere prüft man selbst
+  Treffer; sichere Treffer ab 80 % sind vorausgewählt, unsichere prüft man selbst.
+  Antwortet eine Quelle nicht, steht das direkt an der Quelle. Treffer liefern auch Reihe
+  mit Band, Verlag und Genres; Genres kommen zu den vorhandenen hinzu und lassen sich
+  einzeln abwählen. Cover der Treffer lädt der Server, der Browser spricht keine
+  fremden Rechner an
+- **Speichern-Leiste:** Sobald etwas geändert ist, erscheint unten eine Leiste mit
+  Speichern und Verwerfen (Strg+S bzw. Cmd+S). Wer mit offenen Änderungen das Buch
+  wechselt oder schließt, wird gefragt
 - **Namen aufräumen:** Autoren, Reihen und Genres umbenennen oder zusammenführen.
   Englische Genre-Angaben aus den Dateien werden beim Einlesen eingedeutscht, und
   umbenannte Genres gelten auch für Bücher, die später dazukommen
 - **In Dateien schreiben:** Metadaten auf Wunsch in EPUB-Dateien und Hörbuch-Tags
   übernehmen. Sicher: Erst entsteht eine Kopie, sie wird geprüft, erst dann wird das
-  Original ersetzt
+  Original ersetzt. Wahlweise geschieht das bei jedem Speichern automatisch
+  (Einstellungen → Metadaten, standardmäßig aus)
 - **Eingangsordner und Hochladen:** neue Dateien prüfen und nach eigenem Namensmuster
   (z. B. `{author}/{series} {series_index} - {title}`) in eine Bibliothek übernehmen
 - **eReader:** OPDS-Katalog für eReader-Apps und Fortschrittsabgleich mit KOReader,
@@ -181,9 +190,12 @@ die Einstellungen sowie zwischengespeicherte und offline gespeicherte Bücher.
 **Der Server** sammelt keine Daten für Dritte und sendet nur auf ausdrückliche Aktion
 etwas nach außen:
 
-- Die Metadatensuche schickt den Suchbegriff an Open Library, Google Books, Hardcover
-  oder Comic Vine (die beiden letzten nur mit eigenem Schlüssel) und lädt Cover von
-  dort und von archive.org.
+- Die Metadatensuche schickt den Suchbegriff an Open Library, Google Books, die
+  Deutsche Nationalbibliothek, Audible, Hardcover oder Comic Vine (die beiden letzten
+  nur mit eigenem Schlüssel) und lädt Cover von dort und von archive.org. Google Books
+  findet ohne eigenen Schlüssel oft nichts, weil sich alle Nutzer ohne Schlüssel ein
+  Tageskontingent teilen; ein kostenloser Schlüssel lässt sich in den Einstellungen eintragen.
+  Jede Quelle lässt sich dort auch abschalten.
 - Der E-Mail-Versand nutzt den eingestellten Mailserver, die Anmeldung per OIDC den
   eingestellten Identity-Provider.
 
@@ -245,7 +257,7 @@ server/src/scan.rs      Einlesen der Bibliotheken
 server/src/media/       Lesen und sicheres Schreiben von EPUB, Comics, Hörbüchern
 server/src/routes/      Endpunkte je Thema (Bücher, Regale, Notizen, Verwaltung …)
 server/src/inbox.rs     Eingangsordner und Namensmuster
-server/src/providers.rs Metadatenquellen (Open Library, Google Books)
+server/src/providers.rs Metadatenquellen (Open Library, Google Books, DNB, Audible, …)
 server/src/oidc.rs      Anmeldung per OIDC
 server/migrations/      Datenbankstruktur
 server/tests/           Tests der API (Anmeldung, Rechte, Scan, Verwaltung, Geräte)

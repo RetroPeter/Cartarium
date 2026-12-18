@@ -323,8 +323,8 @@ async fn save(
     // Metadaten nur bei neuen Büchern und bei nicht gesperrten (= nicht von Hand bearbeiteten) Büchern übernehmen.
     let (book_id, locked): (i64, bool) = sqlx::query_as(
         "INSERT INTO books (id, library_id, kind, title, sort_title, description, language, published, isbn,
-                            duration_ms, page_count, added_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            publisher, duration_ms, page_count, added_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, duration_ms = excluded.duration_ms,
             page_count = excluded.page_count, updated_at = excluded.updated_at
          RETURNING id, locked",
@@ -338,6 +338,7 @@ async fn save(
     .bind(&meta.language)
     .bind(&meta.published)
     .bind(&meta.isbn)
+    .bind(&meta.publisher)
     .bind(meta.duration_ms)
     .bind(meta.page_count)
     .bind(t)
@@ -418,6 +419,7 @@ async fn apply_metadata(
         ("description", &meta.description),
         ("language", &meta.language),
         ("published", &meta.published),
+        ("publisher", &meta.publisher),
         ("isbn", &meta.isbn),
     ] {
         if take(column) {

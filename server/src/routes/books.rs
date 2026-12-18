@@ -413,6 +413,7 @@ fn push_missing(qb: &mut QueryBuilder<'_, Sqlite>, fields: &str) {
             "language" => Some("COALESCE(b.language, '') = ''"),
             "published" => Some("COALESCE(b.published, '') = ''"),
             "isbn" => Some("COALESCE(b.isbn, '') = ''"),
+            "publisher" => Some("COALESCE(b.publisher, '') = ''"),
             _ => None,
         })
         .collect();
@@ -567,6 +568,7 @@ pub struct BookDetail {
     language: Option<String>,
     published: Option<String>,
     isbn: Option<String>,
+    publisher: Option<String>,
     has_cover: bool,
     duration_ms: Option<i64>,
     page_count: Option<i64>,
@@ -608,7 +610,7 @@ pub async fn get_one(
 /// Alle Angaben zu einem Buch; die Sichtbarkeit prüft der Aufrufer.
 pub async fn detail(db: &SqlitePool, user_id: i64, id: i64) -> ApiResult<BookDetail> {
     let mut book: BookDetail = sqlx::query_as(
-        "SELECT id, library_id, kind, title, description, language, published, isbn, has_cover, duration_ms,
+        "SELECT id, library_id, kind, title, description, language, published, isbn, publisher, has_cover, duration_ms,
                 page_count, added_at, updated_at, locked_fields
          FROM books WHERE id = ?",
     )

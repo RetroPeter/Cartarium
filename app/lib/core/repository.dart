@@ -144,6 +144,7 @@ class BookEdit {
     this.language,
     this.published,
     this.isbn,
+    this.publisher,
     this.coverUrl,
     this.lockedFields,
   });
@@ -157,6 +158,7 @@ class BookEdit {
   final String? language;
   final String? published;
   final String? isbn;
+  final String? publisher;
   final String? coverUrl;
 
   /// Felder, die der Abgleich aus der Datei nicht überschreibt
@@ -172,6 +174,7 @@ class BookEdit {
     if (language != null) 'language': language,
     if (published != null) 'published': published,
     if (isbn != null) 'isbn': isbn,
+    if (publisher != null) 'publisher': publisher,
     if (coverUrl != null) 'cover_url': coverUrl,
     if (lockedFields != null) 'locked_fields': lockedFields!.toList(),
   };
@@ -202,6 +205,10 @@ class Repository {
       BookDetail.fromJson(await _api.get<Json>('/books/$id'));
 
   Future<List<int>> cover(int id) => _api.bytes('/books/$id/cover');
+
+  /// Cover eines Abgleich-Treffers, über den Server geladen
+  Future<List<int>> metadataCover(String url) =>
+      _api.bytes('/metadata/cover', {'url': url});
 
   Future<List<int>> file(int id, {int position = 0}) =>
       _api.bytes('/books/$id/file?position=$position');
@@ -484,13 +491,18 @@ class Repository {
       ((p as Json)['id'] as String, p['usable'] as bool),
   ];
 
+  /// [title]/[author]: getrennt bekannt, damit Quellen mit Suchfeldern genauer treffen
   Future<List<MetadataResult>> searchMetadata(
     String provider,
-    String q,
-  ) async => [
+    String q, {
+    String? title,
+    String? author,
+  }) async => [
     for (final r in await _api.get<List<dynamic>>('/metadata/search', {
       'provider': provider,
       'q': q,
+      'title': ?title,
+      'author': ?author,
     }))
       MetadataResult.fromJson(r as Json),
   ];

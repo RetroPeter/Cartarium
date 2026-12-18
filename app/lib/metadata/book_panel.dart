@@ -7,6 +7,7 @@ import '../pages/metadata_form.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
+import 'edit_guard.dart';
 import 'match.dart';
 import 'match_panel.dart';
 
@@ -20,7 +21,12 @@ class BookPanel extends StatefulWidget {
     required this.onSaved,
     this.onNavigate,
     this.onClose,
+    this.guard,
   });
+
+  /// Gemeinsam mit dem Editor, damit er vor einem Wechsel fragen kann;
+  /// ohne legt das Feld einen eigenen an (Handy, eigene Seite)
+  final EditGuard? guard;
 
   final List<BookDetail> books;
   final int index;
@@ -36,6 +42,17 @@ class BookPanel extends StatefulWidget {
 
 class _BookPanelState extends State<BookPanel> {
   late int _index = widget.index;
+  late final _guard = widget.guard ?? EditGuard();
+
+  @override
+  void dispose() {
+    if (widget.guard == null) _guard.dispose();
+    super.dispose();
+  }
+
+  Future<void> _close() async {
+    if (await confirmLeave(context, _guard)) widget.onClose?.call();
+  }
 
   /// Nach dem Speichern frisch vom Server
   final _fresh = <int, BookDetail>{};
@@ -45,7 +62,8 @@ class _BookPanelState extends State<BookPanel> {
     return _fresh[b.id] ?? b;
   }
 
-  void _go(int i) {
+  Future<void> _go(int i) async {
+    if (!await confirmLeave(context, _guard) || !mounted) return;
     final b = widget.books[i];
     if (widget.onNavigate != null) return widget.onNavigate!(b);
     setState(() => _index = i);
@@ -63,7 +81,10 @@ class _BookPanelState extends State<BookPanel> {
   Future<void> _applyHit(MetadataResult hit, Set<String> fields) async {
     final ok = await run(
       context,
-      () => context.repo.editBook(_book.id, editFromHit(hit, fields)),
+      () => context.repo.editBook(
+        _book.id,
+        editFromHit(hit, fields, series: _book.series, tags: _book.tags),
+      ),
       success: context.l.saved,
     );
     if (ok) {
@@ -78,7 +99,7 @@ class _BookPanelState extends State<BookPanel> {
     final skin = context.skin;
     final b = _book;
     final format = b.files.firstOrNull?.format.toUpperCase();
-    return DefaultTabController(
+    final panel = DefaultTabController(
       length: 2,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
@@ -107,7 +128,7 @@ class _BookPanelState extends State<BookPanel> {
                 if (widget.onClose != null)
                   IconButton(
                     tooltip: l.close,
-                    onPressed: widget.onClose,
+                    onPressed: _close,
                     icon: const Icon(Icons.close),
                   ),
               ],
@@ -166,6 +187,7 @@ class _BookPanelState extends State<BookPanel> {
                     child: MetadataForm(
                       key: ValueKey('${b.id}-${b.updatedAt}'),
                       book: b,
+                      guard: _guard,
                       onSaved: ({bool coverChanged = false}) {
                         if (coverChanged) forgetCover(b.id);
                         _refresh();
@@ -187,6 +209,27 @@ class _BookPanelState extends State<BookPanel> {
           ],
         ),
       ),
+    );
+    final body = Column(
+      children: [
+        Expanded(child: panel),
+        SaveBar(guard: _guard),
+      ],
+    );
+    // Eigene Seite (Handy): Zurück fragt bei offenen Änderungen
+    if (widget.onClose != null) return body;
+    return ListenableBuilder(
+      listenable: _guard,
+      builder: (context, child) => PopScope(
+        canPop: !_guard.dirty,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          final navigator = Navigator.of(context);
+          if (await confirmLeave(context, _guard)) navigator.pop();
+        },
+        child: child!,
+      ),
+      child: body,
     );
   }
 }

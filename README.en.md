@@ -61,14 +61,29 @@
   or right-click
 - **Statistics:** reading and listening time per day, finished books, library size
 - **Metadata editing:** single books or many at once, cover upload, data from
-  **Open Library**, **Google Books**, **Hardcover** or **Comic Vine** with cover
+  **Open Library**, **Google Books**, the **German National Library**, **Audible**
+  (audiobooks: narrators, series, genres), **Hardcover** or **Comic Vine** with cover
   preview, field by field or "missing only". Edited books are locked so the next scan
   does not overwrite them; single fields can also be locked permanently
+- **Metadata editor:** all books as a table, filter by missing details (cover, series,
+  language, ISBN …), tick books and change them together: authors, series with
+  sequential numbers, add or remove genres, find and replace. Every bulk change shows
+  a preview first. Selected books can be opened in the editor straight from the library
+- **Online matching:** all sources at once, identical editions merged and scored by
+  how well they fit. A comparison shows current and new values field by field. Bulk
+  matching finds the best hit for up to 50 books; confident hits from 80 % are
+  preselected. A source that does not answer is marked as unavailable. Hits also carry
+  series with volume, publisher and genres; genres are added to the existing ones and
+  can be deselected one by one. Hit covers are loaded by the server, the browser never
+  contacts other hosts
+- **Save bar:** as soon as something changes, a bar with Save and Discard appears at
+  the bottom (Ctrl+S or Cmd+S). Switching or closing a book with unsaved changes asks first
 - **Tidying names:** rename or merge authors, series and genres. English genre names
   from the files are translated to German on import, and renamed genres also apply to
   books added later
 - **Writing to files:** optionally write metadata into EPUB files and audiobook tags.
-  Safely: a copy is created and verified first, only then is the original replaced
+  Safely: a copy is created and verified first, only then is the original replaced.
+  Optionally on every save (Settings → Metadata, off by default)
 - **Inbox and uploads:** review new files and move them into a library using your
   own naming pattern (e.g. `{author}/{series} {series_index} - {title}`)
 - **E-readers:** OPDS catalog for e-reader apps and progress sync with KOReader,
@@ -169,9 +184,11 @@ offline books.
 **The server** collects no data for third parties and only sends something outside on
 an explicit action:
 
-- The metadata search sends the search term to Open Library, Google Books, Hardcover
-  or Comic Vine (the last two only with your own key) and loads covers from there and
-  from archive.org.
+- The metadata search sends the search term to Open Library, Google Books, the German
+  National Library, Audible, Hardcover or Comic Vine (the last two only with your own
+  key) and loads covers from there and from archive.org. Without its own key Google Books
+  often finds nothing, because all keyless users share one daily quota; a free key can be
+  entered in the settings. Each source can be switched off there.
 - Sending by email uses the configured mail server, OIDC sign-in the configured
   identity provider.
 
@@ -231,7 +248,7 @@ server/src/scan.rs      library scanning
 server/src/media/       reading and safely writing EPUB, comics, audiobooks
 server/src/routes/      endpoints per topic (books, shelves, notes, administration …)
 server/src/inbox.rs     inbox and naming pattern
-server/src/providers.rs metadata sources (Open Library, Google Books)
+server/src/providers.rs metadata sources (Open Library, Google Books, DNB, Audible, …)
 server/src/oidc.rs      OIDC sign-in
 server/migrations/      database schema
 server/tests/           API tests (sign-in, permissions, scan, administration, devices)

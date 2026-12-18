@@ -60,6 +60,7 @@ pub struct Meta {
     pub language: Option<String>,
     pub published: Option<String>,
     pub isbn: Option<String>,
+    pub publisher: Option<String>,
     /// Reihen mit Nummer; die erste ist die Hauptreihe.
     pub series: Vec<SeriesEntry>,
     /// Schlagwörter bzw. Genres
@@ -152,6 +153,11 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
         .description
         .map(|d| text::plain(&d))
         .filter(|d| !d.is_empty());
+    meta.title = meta.title.map(|t| text::clean(&t));
+    meta.published = meta
+        .published
+        .map(|p| text::date(&text::clean(&p)))
+        .filter(|p| !p.is_empty());
     if kind != Kind::Audiobook {
         meta.file_hashes = files.iter().map(|f| koreader_hash(f)).collect();
     }

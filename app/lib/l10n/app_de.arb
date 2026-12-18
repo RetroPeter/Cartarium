@@ -808,8 +808,8 @@
     }
   },
   "settingsSources": "Metadatenquellen",
-  "settingsSourcesHint": "Welche Quellen bei „Metadaten suchen“ zur Wahl stehen. Hardcover und Comic Vine brauchen einen kostenlosen Schlüssel von der jeweiligen Website; für Google Books ist er freiwillig und hebt die Abrufgrenze an.",
-  "settingHardcover": "Hardcover-Token (hardcover.app → Einstellungen → API)",
+  "settingsSourcesHint": "Welche Quellen bei „Metadaten suchen“ zur Wahl stehen. Open Library, Deutsche Nationalbibliothek und Audible brauchen keinen Schlüssel. Hardcover und Comic Vine brauchen einen kostenlosen Schlüssel von der jeweiligen Website; für Google Books ist er freiwillig, ohne findet Google aber oft nichts.",
+  "settingHardcover": "Hardcover-Token (hardcover.app/account/api)",
   "settingComicVine": "Comic-Vine-Schlüssel (comicvine.gamespot.com/api)",
   "settingGoogleKey": "Google-Books-Schlüssel (freiwillig)",
   "statistics": "Statistik",
@@ -1181,5 +1181,55 @@
   },
   "matchCheck": "Prüfen",
   "matchSearch": "Suchen",
-  "coverPresent": "vorhanden"
+  "coverPresent": "vorhanden",
+  "unsavedFields": "An „{title}“ {count, plural, =1{ist 1 Feld} other{sind {count} Felder}} geändert. Speichern oder verwerfen?",
+  "@unsavedFields": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fieldsChanged": "{count, plural, =1{1 Feld geändert} other{{count} Felder geändert}}",
+  "@fieldsChanged": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "matchSourceFailed": "{name} · nicht erreichbar",
+  "@matchSourceFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "coverEnlarge": "Vergrößern",
+  "settingsWriteFiles": "In Dateien schreiben",
+  "settingsWriteFilesHint": "Beim Speichern die Angaben auch direkt in die Buchdatei schreiben (EPUB und Hörbücher). Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.",
+  "settingWriteOnSave": "Beim Speichern auch in die Datei schreiben",
+  "err_saved_not_written": "Gespeichert, aber nicht in die Datei geschrieben.",
+  "publisher": "Verlag",
+  "tagPresent": "Schon vorhanden",
+  "tagRestore": "„{tag}“ wieder aufnehmen",
+  "@tagRestore": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "tagRemove": "„{tag}“ nicht übernehmen",
+  "@tagRemove": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  }
 }

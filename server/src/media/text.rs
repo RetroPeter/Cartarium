@@ -5,7 +5,7 @@
 /// Reiner Text ohne `<` und `&` bleibt unverändert (bis auf Leerraum am Rand).
 pub fn plain(input: &str) -> String {
     if !input.contains(['<', '&']) {
-        return input.trim().to_owned();
+        return clean(input);
     }
     let mut out = String::with_capacity(input.len());
     let mut rest = input;
@@ -21,6 +21,44 @@ pub fn plain(input: &str) -> String {
     }
     out.push_str(rest);
     tidy(&out)
+}
+
+/// Steuerzeichen aus Dateien (Windows-Zeilenumbrüche, Tabulatoren) zu normalem Text;
+/// nur `\n` bleibt. Leerraum am Rand fällt weg.
+pub fn clean(input: &str) -> String {
+    input
+        .replace("\r\n", "\n")
+        .chars()
+        .filter_map(|c| match c {
+            '\n' => Some('\n'),
+            '\r' => Some('\n'),
+            c if c.is_whitespace() && c.is_control() => Some(' '),
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// „2009-01-25T23:00:00+00:00“ → „2009-01-25“; alles andere bleibt, wie es ist.
+pub fn date(input: &str) -> String {
+    let s = input.trim();
+    let b = s.as_bytes();
+    let is_date = b.len() > 10
+        && matches!(b[10], b'T' | b' ')
+        && b[..10].iter().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                *c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        });
+    if is_date {
+        s[..10].to_owned()
+    } else {
+        s.to_owned()
+    }
 }
 
 /// Verarbeitet ein Tag am Anfang von `s`; gibt die Länge zurück.
@@ -104,7 +142,23 @@ fn tidy(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::plain;
+    use super::{clean, date, plain};
+
+    #[test]
+    fn control_characters_become_plain_text() {
+        assert_eq!(
+            plain("Zeile eins\r\nZeile zwei\tweiter"),
+            "Zeile eins\nZeile zwei weiter"
+        );
+        assert_eq!(clean("a\u{0}b\rc"), "ab\nc");
+    }
+
+    #[test]
+    fn timestamps_become_dates() {
+        assert_eq!(date("2009-01-25T23:00:00+00:00"), "2009-01-25");
+        assert_eq!(date("2012-07-17"), "2012-07-17");
+        assert_eq!(date("1981"), "1981");
+    }
 
     #[test]
     fn ampersand_before_umlauts_does_not_panic() {

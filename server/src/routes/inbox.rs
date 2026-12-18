@@ -114,7 +114,7 @@ pub struct Imported {
 pub async fn import(
     State(state): State<AppState>,
     user: CurrentUser,
-    Json(req): Json<ImportRequest>,
+    Json(mut req): Json<ImportRequest>,
 ) -> ApiResult<Json<Imported>> {
     require_upload(&user)?;
     let root = inbox_root(&state).await?;
@@ -131,7 +131,7 @@ pub async fn import(
         return Err(ApiError::not_found("library_not_found"));
     }
     // Alles prüfen und laden, bevor die Datei bewegt wird.
-    let cover = match &req.metadata {
+    let cover = match &mut req.metadata {
         Some(edit) => {
             metadata::require_edit(&user)?;
             edit.validate()?;

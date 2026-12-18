@@ -1,6 +1,7 @@
 import 'package:cartarium/core/models.dart';
 import 'package:cartarium/metadata/match.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cartarium/metadata/match_panel.dart' show displayDate;
 
 MetadataResult hit(
   String provider,
@@ -87,5 +88,50 @@ void main() {
     expect(normalizeLanguage('ENG'), 'en');
     expect(normalizeLanguage('de'), 'de');
     expect(normalizeLanguage(' '), isNull);
+  });
+
+  test('Datum lesbar, Jahr bleibt', () {
+    expect(displayDate('2009-01-25'), '25.01.2009');
+    expect(displayDate('1981'), '1981');
+  });
+
+  test('Gleichstand: mehr Angaben zuerst, Genres ergänzen statt ersetzen', () {
+    const target = MatchTarget(
+      title: 'Die Schatzinsel',
+      authors: ['Stevenson'],
+    );
+    final hits = mergeHits(target, [
+      (
+        'open_library',
+        [
+          hit(
+            'open_library',
+            'Die Schatzinsel',
+            authors: ['R. L. Stevenson'],
+            published: '2020',
+          ),
+        ],
+      ),
+      (
+        'audible',
+        [
+          const MetadataResult(
+            provider: 'audible',
+            title: 'Die Schatzinsel',
+            authors: ['Robert Louis Stevenson'],
+            narrators: ['Max Urlacher'],
+            tags: ['Klassiker', 'Abenteuer'],
+            publisher: 'Der Audio Verlag',
+            coverUrl: 'https://m.media-amazon.com/x.jpg',
+          ),
+        ],
+      ),
+    ]);
+    expect(hits.first.sources, ['audible']);
+    expect(mergeTags(['klassiker', 'Krimi'], ['Klassiker', 'Abenteuer']), [
+      'klassiker',
+      'Krimi',
+      'Abenteuer',
+    ]);
   });
 }

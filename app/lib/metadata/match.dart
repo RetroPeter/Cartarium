@@ -8,18 +8,27 @@ class MatchTarget {
     this.authors = const [],
     this.isbn,
     this.published,
+    this.audiobook = false,
   });
 
   MatchTarget.of(BookDetail b)
     : title = b.title,
       authors = b.authors,
       isbn = b.isbn,
-      published = b.published;
+      published = b.published,
+      audiobook = b.kind == BookKind.audiobook;
 
   final String title;
   final List<String> authors;
   final String? isbn;
   final String? published;
+
+  /// Hörbuch: Audible passt. Sonst beschreibt Audible die Hörbuch-Ausgabe
+  /// (anderer Verlag, anderes Datum) und ist deshalb anfangs abgewählt.
+  final bool audiobook;
+
+  /// Quellen, die für dieses Buch anfangs abgewählt sind
+  Set<String> get offByDefault => audiobook ? const {} : const {'audible'};
 
   /// Suchtext für die Quellen: Titel und erster Autor
   String get query => [title, ?authors.firstOrNull].join(' ').trim();
@@ -145,6 +154,7 @@ List<MatchHit> mergeHits(
   }
   int filled(MetadataResult r) => [
     r.coverUrl,
+    r.publisher,
     r.description,
     r.isbn,
     r.published,
@@ -160,12 +170,18 @@ List<MatchHit> mergeHits(
             .map(f)
             .firstWhere((v) => v != null && v.isNotEmpty, orElse: () => null);
         final best = sorted.first;
+        List<String> firstList(List<String> Function(MetadataResult) f) =>
+            sorted
+                .map(f)
+                .firstWhere((a) => a.isNotEmpty, orElse: () => const []);
         final merged = MetadataResult(
           provider: best.provider,
           title: best.title,
-          authors: sorted
-              .map((r) => r.authors)
-              .firstWhere((a) => a.isNotEmpty, orElse: () => const []),
+          authors: firstList((r) => r.authors),
+          narrators: firstList((r) => r.narrators),
+          tags: firstList((r) => r.tags),
+          publisher: first((r) => r.publisher),
+          series: sorted.map((r) => r.series).nonNulls.firstOrNull,
           description: first((r) => r.description),
           published: first((r) => r.published),
           isbn: first((r) => r.isbn),
@@ -183,33 +199,59 @@ List<MatchHit> mergeHits(
         );
       }(),
   ];
-  return hits..sort((a, b) => b.score.compareTo(a.score));
+  // Gleich gut passend: der Treffer mit mehr Angaben (Cover, Sprecher, Genres …) zuerst
+  int rich(MatchHit h) {
+    final r = h.result;
+    return filled(r) +
+        [r.narrators, r.tags, r.authors].where((l) => l.isNotEmpty).length +
+        (r.series == null ? 0 : 1);
+  }
+
+  return hits..sort((a, b) {
+    final byScore = b.score.compareTo(a.score);
+    return byScore != 0 ? byScore : rich(b).compareTo(rich(a));
+  });
 }
 
+/// Vorhandene Genres bleiben, neue kommen dazu (Groß-/Kleinschreibung egal)
+List<String> mergeTags(List<String> current, List<String> offered) => [
+  ...current,
+  for (final t in offered)
+    if (!current.any((c) => c.toLowerCase() == t.toLowerCase())) t,
+];
+
+/// Ergebnis über alle Quellen; [failed]: Quellen, die nicht geantwortet haben
+typedef MatchSearch = ({List<MatchHit> hits, Set<String> failed});
+
 /// Fragt alle gewählten Quellen gleichzeitig. Fällt eine aus, zählen die übrigen;
-/// erst wenn alle scheitern, gibt es den Fehler der ersten.
-Future<List<MatchHit>> searchAll(
+/// erst wenn alle scheitern, gibt es den Fehler der ersten. Sucht [query] nach dem
+/// Buch selbst (Titel + Autor), bekommen die Quellen Titel und Autor getrennt.
+Future<MatchSearch> searchAll(
   Repository repo,
   MatchTarget target,
   String query,
   List<String> providers,
 ) async {
   Object? error;
-  var answered = false;
+  final failed = <String>{};
+  final ownBook = query == target.query;
   final perSource = await Future.wait([
     for (final p in providers)
       repo
-          .searchMetadata(p, query)
-          .then((r) {
-            answered = true;
-            return (p, r);
-          })
+          .searchMetadata(
+            p,
+            query,
+            title: ownBook ? target.title : null,
+            author: ownBook ? target.authors.firstOrNull : null,
+          )
+          .then((r) => (p, r))
           .catchError((Object e) {
             error ??= e;
+            failed.add(p);
             return (p, <MetadataResult>[]);
           }),
   ]);
   // Nur ein Fehler, wenn keine Quelle geantwortet hat; „nichts gefunden“ ist keiner
-  if (!answered && error != null) throw error!;
-  return mergeHits(target, perSource);
+  if (failed.length == providers.length && error != null) throw error!;
+  return (hits: mergeHits(target, perSource), failed: failed);
 }

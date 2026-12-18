@@ -27,6 +27,7 @@ enum ServerForm {
   ]),
   metadata([
     (title: _inbox, hint: _inboxHint, keys: ['inbox_path', 'naming_pattern']),
+    (title: _writing, hint: _writingHint, keys: ['write_on_save']),
     (
       title: _sources,
       hint: _sourcesHint,
@@ -82,6 +83,8 @@ String _email(L l) => l.settingsEmail;
 String _emailHint(L l) => l.settingsEmailHint;
 String _login(L l) => l.settingsLogin;
 String _sources(L l) => l.settingsSources;
+String _writing(L l) => l.settingsWriteFiles;
+String _writingHint(L l) => l.settingsWriteFilesHint;
 String _sourcesHint(L l) => l.settingsSourcesHint;
 String _loginHint(L l) => l.settingsLoginHint;
 
@@ -118,7 +121,14 @@ class _ProviderSwitches extends StatelessWidget {
 
   final TextEditingController controller;
 
-  static const _ids = ['open_library', 'google', 'hardcover', 'comic_vine'];
+  static const _ids = [
+    'open_library',
+    'google',
+    'dnb',
+    'audible',
+    'hardcover',
+    'comic_vine',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -315,7 +325,10 @@ class _ServerFormPageState extends State<ServerFormPage> {
                                       ),
                                     ),
                                   ),
-                                  if (!box.keys.contains('providers_disabled'))
+                                  if (!box.keys.contains(
+                                        'providers_disabled',
+                                      ) &&
+                                      !box.keys.contains('write_on_save'))
                                     _Status(
                                       on: (saved[box.keys.first] ?? '')
                                           .isNotEmpty,
@@ -331,6 +344,14 @@ class _ServerFormPageState extends State<ServerFormPage> {
                               for (final k in box.keys) ...[
                                 if (k == 'providers_disabled')
                                   _ProviderSwitches(_controllers[k]!)
+                                else if (k == 'write_on_save')
+                                  SwitchListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(l.settingWriteOnSave),
+                                    value: _controllers[k]!.text == 'true',
+                                    onChanged: (on) => _controllers[k]!.text =
+                                        on ? 'true' : '',
+                                  )
                                 else
                                   TextField(
                                     controller: _controllers[k],

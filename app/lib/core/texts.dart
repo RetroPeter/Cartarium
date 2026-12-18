@@ -53,6 +53,7 @@ String errorText(BuildContext context, Object error) {
     'provider_disabled' => l.err_provider_disabled,
     'provider_not_configured' => l.err_provider_not_configured,
     'delete_failed' => l.err_delete_failed,
+    'saved_not_written' => l.err_saved_not_written,
     'name_not_found' => l.err_name_not_found,
     final code => l.errorGeneric(code),
   };

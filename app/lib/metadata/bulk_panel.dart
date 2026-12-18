@@ -7,23 +7,15 @@ import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'bulk.dart';
+import 'match_panel.dart' show matchFieldLabel;
 import 'bulk_match.dart';
 
 List<String> splitList(String text) =>
     text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
 
-String changeLabel(L l, String field) => switch (field) {
-  'title' => l.title,
-  'authors' => l.authors,
-  'narrators' => l.narrators,
-  'series' => l.series,
-  'tags' => l.tags,
-  'language' => l.language,
-  'published' => l.published,
-  'isbn' => l.isbn,
-  'description' => l.description,
-  _ => l.cover,
-};
+/// Wie im Abgleich; bei Sammeländerungen geht es um alle Reihen, nicht nur die Hauptreihe
+String changeLabel(L l, String field) =>
+    field == 'series' ? l.series : matchFieldLabel(l, field);
 
 /// Vorschau vor dem Speichern; bei „Ändern“ werden die Bücher nacheinander gespeichert.
 /// `true`, wenn gespeichert wurde.

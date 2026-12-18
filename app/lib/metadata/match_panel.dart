@@ -7,13 +7,17 @@ import '../core/texts.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
-import '../widgets/cover.dart';
 import 'match.dart';
+import 'match_widgets.dart';
 
 /// Felder, die ein Treffer liefern kann, in der Reihenfolge der Anzeige
 const matchFields = [
   'title',
   'authors',
+  'narrators',
+  'series',
+  'publisher',
+  'tags',
   'published',
   'isbn',
   'language',
@@ -24,25 +28,43 @@ const matchFields = [
 String matchFieldLabel(L l, String field) => switch (field) {
   'title' => l.title,
   'authors' => l.authors,
+  'narrators' => l.narrators,
+  'series' => l.mainSeries,
+  'publisher' => l.publisher,
+  'tags' => l.tags,
   'published' => l.published,
   'isbn' => l.isbn,
   'language' => l.language,
   'description' => l.description,
-  _ => l.cover,
+  'cover' => l.cover,
+  // Unbekanntes Feld lieber roh zeigen als falsch benennen
+  _ => field,
 };
 
 String providerName(String id) => switch (id) {
   'open_library' => 'Open Library',
   'google' => 'Google Books',
+  'dnb' => 'Deutsche Nationalbibliothek',
+  'audible' => 'Audible',
   'hardcover' => 'Hardcover',
   'comic_vine' => 'Comic Vine',
   _ => id,
 };
 
+/// „2009-01-25“ → „25.01.2009“; Jahre und andere Angaben bleiben
+String displayDate(String value) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(value.trim());
+  return m == null ? value : '${m[3]}.${m[2]}.${m[1]}';
+}
+
 /// Wert eines Treffers für ein Feld, als Text wie im Formular
 String? hitValue(MetadataResult r, String field) => switch (field) {
   'title' => r.title,
   'authors' => r.authors.isEmpty ? null : r.authors.join(', '),
+  'narrators' => r.narrators.isEmpty ? null : r.narrators.join(', '),
+  'series' => r.series?.label,
+  'publisher' => r.publisher,
+  'tags' => r.tags.isEmpty ? null : r.tags.join(', '),
   'published' => r.published,
   'isbn' => r.isbn,
   'language' => r.language,
@@ -65,21 +87,41 @@ class MatchCurrent {
   final bool hasCover;
   final Set<String> locked;
 
+  /// Sprecher nur bei Hörbüchern (dann steht der Schlüssel in [values])
+  bool offers(String field) =>
+      field != 'narrators' || values.containsKey('narrators');
+
   bool isEmpty(String field) =>
       field == 'cover' ? !hasCover : (values[field] ?? '').trim().isEmpty;
 
   bool same(String field, String? offered) {
     if (field == 'cover' || offered == null) return false;
+    // Genres: gleich, wenn nichts Neues dazukäme
+    if (field == 'tags') {
+      final now = _tags(values['tags'] ?? '');
+      return _tags(
+        offered,
+      ).every((t) => now.any((n) => n.toLowerCase() == t.toLowerCase()));
+    }
     String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s\-]'), '');
     return norm(values[field] ?? '') == norm(offered);
   }
+
+  static List<String> _tags(String text) => [
+    for (final t in text.split(','))
+      if (t.trim().isNotEmpty) t.trim(),
+  ];
 
   /// Vorauswahl: angebotene Felder, die nicht gesperrt und nicht gleich sind;
   /// mit `onlyEmpty` nur die bisher leeren
   Set<String> preset(MetadataResult r, {required bool onlyEmpty}) => {
     for (final f in matchFields)
-      if (hitValue(r, f) case final v? when v.isNotEmpty)
-        if (!locked.contains(f) && !same(f, v) && (!onlyEmpty || isEmpty(f))) f,
+      if (hitValue(r, f) case final v? when v.isNotEmpty && offers(f))
+        if (!locked.contains(f) &&
+            !same(f, v) &&
+            // Genres kommen nur dazu, nichts wird überschrieben
+            (!onlyEmpty || isEmpty(f) || f == 'tags'))
+          f,
   };
 }
 
@@ -109,13 +151,38 @@ class _MatchPanelState extends State<MatchPanel> {
 
   /// (Kennung, nutzbar); nicht nutzbare Quellen erscheinen nur als Hinweis
   List<(String, bool)> _providers = const [];
-  final _off = <String>{};
-  Future<List<MatchHit>>? _hits;
+  late final _off = {...widget.target.offByDefault};
+  Future<MatchSearch>? _hits;
   List<MatchHit> _loaded = const [];
+  Set<String> _failed = const {};
 
   /// Index des verglichenen Treffers; `null` = Liste
   int? _open;
   Set<String> _take = {};
+
+  /// Genres, die man im Vergleich per × herausgenommen hat
+  final _dropTags = <String>{};
+
+  /// Treffer ohne die herausgenommenen Genres
+  MetadataResult _kept(MetadataResult r) => _dropTags.isEmpty
+      ? r
+      : MetadataResult(
+          provider: r.provider,
+          title: r.title,
+          authors: r.authors,
+          narrators: r.narrators,
+          series: r.series,
+          tags: [
+            for (final t in r.tags)
+              if (!_dropTags.contains(t)) t,
+          ],
+          publisher: r.publisher,
+          description: r.description,
+          published: r.published,
+          isbn: r.isbn,
+          language: r.language,
+          coverUrl: r.coverUrl,
+        );
   bool _onlyEmpty = true;
 
   @override
@@ -152,8 +219,13 @@ class _MatchPanelState extends State<MatchPanel> {
       _open = null;
       _hits = future;
     });
-    future.then((h) {
-      if (mounted) setState(() => _loaded = h);
+    future.then((r) {
+      if (mounted) {
+        setState(() {
+          _loaded = r.hits;
+          _failed = r.failed;
+        });
+      }
     }, onError: (_) {});
   }
 
@@ -163,6 +235,7 @@ class _MatchPanelState extends State<MatchPanel> {
     if (current == null) return widget.onApply(hit, matchFields.toSet());
     setState(() {
       _open = i;
+      _dropTags.clear();
       _take = current.preset(hit, onlyEmpty: _onlyEmpty);
     });
   }
@@ -222,11 +295,18 @@ class _MatchPanelState extends State<MatchPanel> {
             for (final (id, ok) in _providers)
               ok
                   ? ChoiceChip(
-                      avatar: _Dot(id),
+                      avatar: SourceDot(id),
                       label: Text(
-                        _loaded.isEmpty
+                        _failed.contains(id)
+                            ? l.matchSourceFailed(providerName(id))
+                            : _loaded.isEmpty || _off.contains(id)
                             ? providerName(id)
                             : '${providerName(id)} · ${_loaded.where((h) => h.sources.contains(id)).length}',
+                        style: _failed.contains(id)
+                            ? TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              )
+                            : null,
                       ),
                       selected: !_off.contains(id),
                       onSelected: (on) {
@@ -251,14 +331,14 @@ class _MatchPanelState extends State<MatchPanel> {
         Expanded(
           child: _hits == null
               ? EmptyView(l.matchNoSources)
-              : FutureBuilder<List<MatchHit>>(
+              : FutureBuilder<MatchSearch>(
                   future: _hits,
                   builder: (context, snap) {
                     if (snap.hasError) return ErrorView(snap.error!);
                     if (!snap.hasData) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    final hits = snap.data!;
+                    final hits = snap.data!.hits;
                     if (hits.isEmpty) return EmptyView(l.noResults);
                     final merged =
                         hits.fold(0, (n, h) => n + h.editions) - hits.length;
@@ -300,6 +380,7 @@ class _MatchPanelState extends State<MatchPanel> {
     });
     void go(int i) => setState(() {
       _open = i;
+      _dropTags.clear();
       _take = current.preset(_loaded[i].result, onlyEmpty: _onlyEmpty);
     });
     return Column(
@@ -318,8 +399,8 @@ class _MatchPanelState extends State<MatchPanel> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  for (final s in hit.sources) _SourceBadge(s),
-                  _Score(hit.score),
+                  for (final s in hit.sources) SourceBadge(s),
+                  ScoreBar(hit.score),
                 ],
               ),
             ),
@@ -345,7 +426,7 @@ class _MatchPanelState extends State<MatchPanel> {
           child: ListView(
             children: [
               if (r.coverUrl != null)
-                _CoverCompare(
+                CoverCompare(
                   current: current,
                   title: widget.target.title,
                   url: r.coverUrl!,
@@ -356,16 +437,30 @@ class _MatchPanelState extends State<MatchPanel> {
                   ),
                 ),
               for (final f in matchFields)
-                if (f != 'cover' && hitValue(r, f) != null)
+                if (f != 'cover' && hitValue(r, f) != null && current.offers(f))
                   _FieldRow(
                     label: matchFieldLabel(l, f),
-                    now: current.values[f] ?? '',
-                    offered: hitValue(r, f)!,
+                    now: f == 'published'
+                        ? displayDate(current.values[f] ?? '')
+                        : current.values[f] ?? '',
+                    offered: f == 'published'
+                        ? displayDate(hitValue(r, f)!)
+                        : hitValue(r, f)!,
                     same: current.same(f, hitValue(r, f)),
                     locked: current.locked.contains(f),
                     take: _take.contains(f),
                     onTake: (on) =>
                         setState(() => on ? _take.add(f) : _take.remove(f)),
+                    offeredChild: f == 'tags'
+                        ? TagChips(
+                            current: CurrentTags.of(current.values['tags']),
+                            offered: r.tags,
+                            dropped: _dropTags,
+                            onToggle: (t) => setState(
+                              () => _dropTags.remove(t) || _dropTags.add(t),
+                            ),
+                          )
+                        : null,
                   ),
             ],
           ),
@@ -390,142 +485,14 @@ class _MatchPanelState extends State<MatchPanel> {
             if (widget.onClose != null)
               TextButton(onPressed: widget.onClose, child: Text(l.cancel)),
             FilledButton(
-              onPressed: _take.isEmpty ? null : () => widget.onApply(r, _take),
+              onPressed: _take.isEmpty
+                  ? null
+                  : () => widget.onApply(_kept(r), _take),
               child: Text(l.matchApplyFields(_take.length)),
             ),
           ],
         ),
       ],
-    );
-  }
-}
-
-/// Farbpunkt je Quelle, damit man sie in Listen schnell auseinanderhält
-Color sourceColor(String id) => switch (id) {
-  'open_library' => const Color(0xFF7C9A6E),
-  'google' => const Color(0xFF6E8BB0),
-  'hardcover' => const Color(0xFFB07AA8),
-  _ => const Color(0xFFC0634B),
-};
-
-class _Dot extends StatelessWidget {
-  const _Dot(this.id);
-  final String id;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 8,
-    height: 8,
-    decoration: BoxDecoration(color: sourceColor(id), shape: BoxShape.circle),
-  );
-}
-
-class _SourceBadge extends StatelessWidget {
-  const _SourceBadge(this.id);
-  final String id;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = sourceColor(id);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _Dot(id),
-          const SizedBox(width: 5),
-          Text(
-            providerName(id),
-            style: TextStyle(
-              color: c,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Score extends StatelessWidget {
-  const _Score(this.score);
-  final int score;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = context.skin;
-    final c = score >= 80
-        ? const Color(0xFF7C9A6E)
-        : score >= 50
-        ? skin.accent
-        : skin.muted;
-    return Semantics(
-      label: context.l.matchScore(score),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 44,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: score / 100,
-                minHeight: 5,
-                color: c,
-                backgroundColor: skin.line,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '$score %',
-            style: TextStyle(
-              color: c,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HitCover extends StatelessWidget {
-  const _HitCover(this.url, {this.width = 40});
-  final String? url;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = context.skin;
-    final empty = Icon(Icons.image_not_supported_outlined, color: skin.muted);
-    return SizedBox(
-      width: width,
-      height: width * 1.5,
-      child: url == null
-          ? DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: skin.line),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: empty,
-            )
-          : ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: Image.network(
-                url!,
-                fit: BoxFit.cover,
-                // Im Browser als <img>: fremde Bildserver erlauben oft kein CORS
-                webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
-                errorBuilder: (_, _, _) => empty,
-              ),
-            ),
     );
   }
 }
@@ -565,7 +532,7 @@ class _BestCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _HitCover(r.coverUrl, width: 60),
+              HitCover(r.coverUrl, width: 60),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -601,8 +568,8 @@ class _BestCard extends StatelessWidget {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        for (final s in hit.sources) _SourceBadge(s),
-                        _Score(hit.score),
+                        for (final s in hit.sources) SourceBadge(s),
+                        ScoreBar(hit.score),
                       ],
                     ),
                   ],
@@ -637,7 +604,7 @@ class _HitRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         child: Row(
           children: [
-            _HitCover(r.coverUrl),
+            HitCover(r.coverUrl),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -661,7 +628,7 @@ class _HitRow extends StatelessWidget {
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      for (final s in hit.sources) _SourceBadge(s),
+                      for (final s in hit.sources) SourceBadge(s),
                       if (hit.editions > 1)
                         Text(
                           context.l.matchEditions(hit.editions),
@@ -673,7 +640,7 @@ class _HitRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            _Score(hit.score),
+            ScoreBar(hit.score),
           ],
         ),
       ),
@@ -690,8 +657,11 @@ class _FieldRow extends StatelessWidget {
     required this.locked,
     required this.take,
     required this.onTake,
+    this.offeredChild,
   });
 
+  /// Statt des Textes, z. B. Genres als einzeln abwählbare Chips
+  final Widget? offeredChild;
   final String label;
   final String now;
   final String offered;
@@ -720,7 +690,9 @@ class _FieldRow extends StatelessWidget {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           )
         : Text(now, maxLines: 3, overflow: TextOverflow.ellipsis);
-    final offeredText = same
+    final offeredText = offeredChild != null && !same && !locked
+        ? offeredChild!
+        : same
         ? Text(l.matchSame, style: TextStyle(color: skin.muted))
         : locked
         ? Text.rich(
@@ -807,90 +779,6 @@ class _FieldRow extends StatelessWidget {
   }
 }
 
-class _CoverCompare extends StatelessWidget {
-  const _CoverCompare({
-    required this.current,
-    required this.title,
-    required this.url,
-    required this.take,
-    required this.locked,
-    required this.onTake,
-  });
-
-  final MatchCurrent current;
-  final String title;
-  final String url;
-  final bool take;
-  final bool locked;
-  final ValueChanged<bool> onTake;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l;
-    final skin = context.skin;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Column(
-            children: [
-              BookCover(
-                bookId: current.bookId,
-                title: title,
-                author: '',
-                hasCover: current.hasCover,
-                width: 72,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                l.matchNow,
-                style: TextStyle(color: skin.muted, fontSize: 12),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 50),
-            child: Icon(Icons.arrow_forward, color: skin.muted),
-          ),
-          Column(
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: take ? skin.accent : Colors.transparent,
-                    width: 2,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: _HitCover(url, width: 72),
-                ),
-              ),
-              Row(
-                children: [
-                  locked
-                      ? Icon(Icons.lock, size: 16, color: skin.accent)
-                      : Checkbox(
-                          value: take,
-                          visualDensity: VisualDensity.compact,
-                          onChanged: (v) => onTake(v ?? false),
-                        ),
-                  Text(
-                    locked ? l.matchLocked : l.matchNewCover,
-                    style: TextStyle(color: skin.muted, fontSize: 12),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Dialog um [MatchPanel]; auf dem Handy bildschirmfüllend.
 Future<T?> showMatchDialog<T>(
   BuildContext context, {
@@ -958,6 +846,10 @@ MatchCurrent matchCurrentOf(BookDetail b, {Set<String>? locked}) =>
       values: {
         'title': b.title,
         'authors': b.authors.join(', '),
+        if (b.kind == BookKind.audiobook) 'narrators': b.narrators.join(', '),
+        'series': b.series.firstOrNull?.label ?? '',
+        'publisher': b.publisher ?? '',
+        'tags': b.tags.join(', '),
         'published': b.published ?? '',
         'isbn': b.isbn ?? '',
         'language': b.language ?? '',
@@ -965,11 +857,27 @@ MatchCurrent matchCurrentOf(BookDetail b, {Set<String>? locked}) =>
       },
     );
 
-/// Übernommene Felder als Änderung für den Server
-BookEdit editFromHit(MetadataResult r, Set<String> fields) => BookEdit(
+/// Übernommene Felder als Änderung für den Server. Eine übernommene Reihe ersetzt
+/// die Hauptreihe; weitere Reihen aus [series] bleiben.
+BookEdit editFromHit(
+  MetadataResult r,
+  Set<String> fields, {
+  required List<SeriesRef> series,
+  required List<String> tags,
+}) => BookEdit(
+  publisher: fields.contains('publisher') ? r.publisher : null,
+  tags: fields.contains('tags') && r.tags.isNotEmpty
+      ? mergeTags(tags, r.tags)
+      : null,
   title: fields.contains('title') ? r.title : null,
   authors: fields.contains('authors') && r.authors.isNotEmpty
       ? r.authors
+      : null,
+  narrators: fields.contains('narrators') && r.narrators.isNotEmpty
+      ? r.narrators
+      : null,
+  series: fields.contains('series') && r.series != null
+      ? [r.series!, ...series.skip(1)]
       : null,
   published: fields.contains('published') ? r.published : null,
   isbn: fields.contains('isbn') ? r.isbn : null,

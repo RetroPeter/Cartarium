@@ -46,6 +46,7 @@ pub fn read(files: &[PathBuf]) -> ReadResult {
             meta.tags = split_list(text(&ItemKey::Genre));
             meta.description = text(&ItemKey::Description).or_else(|| text(&ItemKey::Comment));
             meta.published = text(&ItemKey::Year).or_else(|| text(&ItemKey::RecordingDate));
+            meta.publisher = text(&ItemKey::Publisher).or_else(|| text(&ItemKey::Label));
             meta.language = text(&ItemKey::Language);
             meta.cover = tag.pictures().first().map(|p| p.data().to_vec());
         }

@@ -1751,11 +1751,10 @@ class LEn extends L {
 
   @override
   String get settingsSourcesHint =>
-      'Which sources are offered under “Search metadata”. Hardcover and Comic Vine need a free key from their website; for Google Books it is optional and raises the request limit.';
+      'Which sources are offered under “Search metadata”. Open Library, the German National Library and Audible need no key. Hardcover and Comic Vine need a free key from their website; for Google Books it is optional, but without one Google often finds nothing.';
 
   @override
-  String get settingHardcover =>
-      'Hardcover token (hardcover.app → Settings → API)';
+  String get settingHardcover => 'Hardcover token (hardcover.app/account/api)';
 
   @override
   String get settingComicVine => 'Comic Vine key (comicvine.gamespot.com/api)';
@@ -2204,4 +2203,63 @@ class LEn extends L {
 
   @override
   String get coverPresent => 'present';
+
+  @override
+  String unsavedFields(String title, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fields',
+      one: '1 field',
+    );
+    return '$_temp0 changed in “$title”. Save or discard?';
+  }
+
+  @override
+  String fieldsChanged(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count fields changed',
+      one: '1 field changed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String matchSourceFailed(String name) {
+    return '$name · unavailable';
+  }
+
+  @override
+  String get coverEnlarge => 'Enlarge';
+
+  @override
+  String get settingsWriteFiles => 'Write to files';
+
+  @override
+  String get settingsWriteFilesHint =>
+      'Also write the details straight into the book file when saving (EPUB and audiobooks). When off, the file stays unchanged until you choose “Write to file”.';
+
+  @override
+  String get settingWriteOnSave => 'Also write to the file when saving';
+
+  @override
+  String get err_saved_not_written => 'Saved, but not written to the file.';
+
+  @override
+  String get publisher => 'Publisher';
+
+  @override
+  String get tagPresent => 'Already there';
+
+  @override
+  String tagRestore(String tag) {
+    return 'Add “$tag” again';
+  }
+
+  @override
+  String tagRemove(String tag) {
+    return 'Don’t add “$tag”';
+  }
 }

@@ -756,6 +756,34 @@ async fn metadata_editor_lists_details_and_filters_missing_fields() {
     )
     .await;
     assert!(!missing(&v).contains(&id));
+    // Verlag: speichern, lesen, Filter „fehlt“
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/books/{id}"),
+        Some(&token),
+        Some(serde_json::json!({"publisher": "Reclam\t"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{id}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(v["publisher"], "Reclam");
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/metadata/books?missing=publisher",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert!(!missing(&v).contains(&id));
     // Effi hat Reihen aus der Datei
     let (_, v) = call(
         &ctx,
@@ -795,4 +823,32 @@ async fn metadata_editor_lists_details_and_filters_missing_fields() {
     )
     .await;
     assert!(missing(&v).contains(&id));
+}
+
+#[tokio::test]
+async fn cover_preview_only_from_allowed_hosts() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    // Kein Abruf von Adressen im Heimnetz über den Server
+    for url in [
+        "https://192.168.1.1/admin",
+        "http://covers.openlibrary.org/b/id/1-L.jpg",
+        "https://evil.example/x.jpg",
+    ] {
+        let (s, v) = call(
+            &ctx,
+            "GET",
+            &format!(
+                "/api/v1/metadata/cover?url={}",
+                url.replace(':', "%3A").replace('/', "%2F")
+            ),
+            Some(&token),
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{url}");
+        assert_eq!(v["code"], "cover_host_not_allowed");
+    }
+    let (s, _) = call(&ctx, "GET", "/api/v1/metadata/cover?url=x", None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
 }

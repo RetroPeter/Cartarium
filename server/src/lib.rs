@@ -88,6 +88,7 @@ pub fn app(state: state::AppState) -> Router {
         .route("/books/{id}/write-file", post(metadata::write_to_file))
         .route("/metadata/books", get(metadata::books))
         .route("/metadata/search", get(metadata::search))
+        .route("/metadata/cover", get(metadata::cover_preview))
         .route("/metadata/providers", get(metadata::providers_list))
         .route(
             "/settings",

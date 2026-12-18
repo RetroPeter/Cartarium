@@ -232,6 +232,7 @@ fn apply_element(
         "description" if meta.description.is_none() => meta.description = Some(value),
         "language" if meta.language.is_none() => meta.language = Some(value),
         "date" if meta.published.is_none() => meta.published = Some(value),
+        "publisher" if meta.publisher.is_none() => meta.publisher = Some(value),
         "identifier" if meta.isbn.is_none() => meta.isbn = looks_like_isbn(&value),
         "subject" => {
             if !meta.tags.iter().any(|t| t.eq_ignore_ascii_case(&value)) {

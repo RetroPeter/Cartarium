@@ -8,6 +8,8 @@ import '../core/repository.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
 import '../l10n/app_localizations.dart';
+import '../metadata/edit_guard.dart';
+import '../metadata/match_panel.dart' show displayDate;
 import '../theme/skin.dart';
 import '../audio/audiobook_page.dart';
 import '../offline/offline_page.dart';
@@ -35,6 +37,13 @@ class BookPage extends StatefulWidget {
 class _BookPageState extends State<BookPage> {
   late Future<BookDetail> _future = context.repo.book(widget.bookId);
   bool _changed = false;
+  final _guard = EditGuard();
+
+  @override
+  void dispose() {
+    _guard.dispose();
+    super.dispose();
+  }
 
   void _reload({bool coverChanged = false}) {
     if (coverChanged) forgetCover(widget.bookId);
@@ -47,8 +56,10 @@ class _BookPageState extends State<BookPage> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: false,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) Navigator.of(context).pop(_changed);
+    onPopInvokedWithResult: (didPop, _) async {
+      if (didPop) return;
+      final navigator = Navigator.of(context);
+      if (await confirmLeave(context, _guard)) navigator.pop(_changed);
     },
     child: Scaffold(
       appBar: AppBar(),
@@ -59,7 +70,7 @@ class _BookPageState extends State<BookPage> {
             return ErrorView(snap.error!, onRetry: () => _reload());
           if (!snap.hasData)
             return const Center(child: CircularProgressIndicator());
-          return _BookView(book: snap.data!, onChanged: _reload);
+          return _BookView(book: snap.data!, onChanged: _reload, guard: _guard);
         },
       ),
     ),
@@ -67,9 +78,14 @@ class _BookPageState extends State<BookPage> {
 }
 
 class _BookView extends StatelessWidget {
-  const _BookView({required this.book, required this.onChanged});
+  const _BookView({
+    required this.book,
+    required this.onChanged,
+    required this.guard,
+  });
 
   final BookDetail book;
+  final EditGuard guard;
   final void Function({bool coverChanged}) onChanged;
 
   @override
@@ -116,83 +132,103 @@ class _BookView extends StatelessWidget {
     final tabs = [
       (l.tabOverview, _Overview(book: book)),
       if (canEdit)
-        (l.tabMetadata, MetadataForm(book: book, onSaved: onChanged)),
+        (
+          l.tabMetadata,
+          MetadataForm(book: book, onSaved: onChanged, guard: guard),
+        ),
       (l.tabFiles, _Files(book: book, onChanged: onChanged)),
       (l.tabHistory, _History(book: book)),
     ];
-    return DefaultTabController(
-      length: tabs.length,
-      child: NestedScrollView(
-        headerSliverBuilder: (context, _) => [
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(wide ? 40 : 20, 8, wide ? 40 : 20, 0),
-            sliver: SliverToBoxAdapter(
-              child: Flex(
-                direction: wide ? Axis.horizontal : Axis.vertical,
-                crossAxisAlignment: wide
-                    ? CrossAxisAlignment.start
-                    : CrossAxisAlignment.center,
-                children: [
-                  cover,
-                  SizedBox(width: wide ? 40 : 0, height: wide ? 0 : 20),
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: Column(
+    return Column(
+      children: [
+        Expanded(
+          child: DefaultTabController(
+            length: tabs.length,
+            child: NestedScrollView(
+              headerSliverBuilder: (context, _) => [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    wide ? 40 : 20,
+                    8,
+                    wide ? 40 : 20,
+                    0,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Flex(
+                      direction: wide ? Axis.horizontal : Axis.vertical,
                       crossAxisAlignment: wide
                           ? CrossAxisAlignment.start
-                          : CrossAxisAlignment.stretch,
+                          : CrossAxisAlignment.center,
                       children: [
-                        heading,
-                        const SizedBox(height: 18),
-                        BookActions(book: book, onChanged: onChanged),
+                        cover,
+                        SizedBox(width: wide ? 40 : 0, height: wide ? 0 : 20),
+                        Flexible(
+                          fit: FlexFit.loose,
+                          child: Column(
+                            crossAxisAlignment: wide
+                                ? CrossAxisAlignment.start
+                                : CrossAxisAlignment.stretch,
+                            children: [
+                              heading,
+                              const SizedBox(height: 18),
+                              BookActions(book: book, onChanged: onChanged),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      wide ? 40 : 8,
+                      16,
+                      wide ? 40 : 8,
+                      0,
+                    ),
+                    child: TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      labelColor: skin.accent,
+                      unselectedLabelColor: skin.muted,
+                      indicatorColor: skin.accent,
+                      dividerColor: skin.line,
+                      labelStyle: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        fontFamily: 'Inter',
+                      ),
+                      tabs: [for (final t in tabs) Tab(text: t.$1)],
+                    ),
+                  ),
+                ),
+              ],
+              body: TabBarView(
+                children: [
+                  for (final t in tabs)
+                    SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        wide ? 40 : 20,
+                        20,
+                        wide ? 40 : 20,
+                        40,
+                      ),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 900),
+                          child: t.$2,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(wide ? 40 : 8, 16, wide ? 40 : 8, 0),
-              child: TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                labelColor: skin.accent,
-                unselectedLabelColor: skin.muted,
-                indicatorColor: skin.accent,
-                dividerColor: skin.line,
-                labelStyle: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                  fontFamily: 'Inter',
-                ),
-                tabs: [for (final t in tabs) Tab(text: t.$1)],
-              ),
-            ),
-          ),
-        ],
-        body: TabBarView(
-          children: [
-            for (final t in tabs)
-              SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  wide ? 40 : 20,
-                  20,
-                  wide ? 40 : 20,
-                  40,
-                ),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 900),
-                    child: t.$2,
-                  ),
-                ),
-              ),
-          ],
         ),
-      ),
+        SaveBar(guard: guard),
+      ],
     );
   }
 }
@@ -356,7 +392,8 @@ String safeFileName(String name) =>
 List<(String, String)> bookFacts(L l, BookDetail book) => [
   if (book.format != null) (l.format, book.format!),
   if (book.language != null) (l.language, book.language!),
-  if (book.published != null) (l.published, book.published!),
+  if (book.published != null) (l.published, displayDate(book.published!)),
+  if (book.publisher != null) (l.publisher, book.publisher!),
   if (book.pageCount != null) (l.pages, '${book.pageCount}'),
   if (book.durationMs != null)
     (l.duration, formatDuration(Duration(milliseconds: book.durationMs!))),
@@ -667,7 +704,7 @@ class _History extends StatelessWidget {
                   [
                     formatDuration(s.length),
                     if (s.from != null && s.to != null)
-                      '${s.from!.round()} % → ${s.to!.round()} %',
+                      '${s.from!.round()} % – ${s.to!.round()} %',
                   ].join(' · '),
                   style: TextStyle(color: skin.muted),
                 ),

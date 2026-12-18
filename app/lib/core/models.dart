@@ -217,6 +217,7 @@ class BookDetail {
       language = j['language'] as String?,
       published = j['published'] as String?,
       isbn = j['isbn'] as String?,
+      publisher = j['publisher'] as String?,
       series = [
         for (final s in j['series'] as List) SeriesRef.fromJson(s as Json),
       ],
@@ -252,6 +253,7 @@ class BookDetail {
   final String? language;
   final String? published;
   final String? isbn;
+  final String? publisher;
   final List<SeriesRef> series;
 
   /// Kennungen der Reihen in derselben Reihenfolge
@@ -382,6 +384,10 @@ class MetadataResult {
     required this.provider,
     required this.title,
     this.authors = const [],
+    this.narrators = const [],
+    this.series,
+    this.tags = const [],
+    this.publisher,
     this.description,
     this.published,
     this.isbn,
@@ -393,6 +399,12 @@ class MetadataResult {
     : provider = j['provider'] as String,
       title = j['title'] as String,
       authors = _strings(j['authors']),
+      narrators = _strings(j['narrators']),
+      tags = _strings(j['tags']),
+      publisher = j['publisher'] as String?,
+      series = j['series'] == null
+          ? null
+          : SeriesRef.fromJson(j['series'] as Json),
       description = j['description'] as String?,
       published = j['published'] as String?,
       isbn = j['isbn'] as String?,
@@ -402,6 +414,14 @@ class MetadataResult {
   final String provider;
   final String title;
   final List<String> authors;
+
+  /// Sprecher (Hörbücher, z. B. von Audible)
+  final List<String> narrators;
+  final SeriesRef? series;
+
+  /// Genres der Quelle; beim Übernehmen kommen sie zu den vorhandenen hinzu
+  final List<String> tags;
+  final String? publisher;
   final String? description;
   final String? published;
   final String? isbn;
@@ -412,9 +432,13 @@ class MetadataResult {
   Json toEdit() => {
     'title': title,
     if (authors.isNotEmpty) 'authors': authors,
+    if (narrators.isNotEmpty) 'narrators': narrators,
+    if (series != null) 'series': [series!.toJson()],
     'description': ?description,
     'published': ?published,
     'isbn': ?isbn,
+    if (tags.isNotEmpty) 'tags': tags,
+    'publisher': ?publisher,
     'language': ?language,
     'cover_url': ?coverUrl,
   };

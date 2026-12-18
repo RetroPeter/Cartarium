@@ -235,8 +235,8 @@ class Api {
   }
 
   /// Rohdaten, z. B. für Cover und Comicseiten
-  Future<List<int>> bytes(String path) =>
-      request<List<int>>('GET', path, type: ResponseType.bytes);
+  Future<List<int>> bytes(String path, [Map<String, Object?>? query]) =>
+      request<List<int>>('GET', path, query: query, type: ResponseType.bytes);
 
   static ApiException _toApiException(DioException e) {
     final data = e.response?.data;

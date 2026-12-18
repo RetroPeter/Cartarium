@@ -3235,13 +3235,13 @@ abstract class L {
   /// No description provided for @settingsSourcesHint.
   ///
   /// In de, this message translates to:
-  /// **'Welche Quellen bei „Metadaten suchen“ zur Wahl stehen. Hardcover und Comic Vine brauchen einen kostenlosen Schlüssel von der jeweiligen Website; für Google Books ist er freiwillig und hebt die Abrufgrenze an.'**
+  /// **'Welche Quellen bei „Metadaten suchen“ zur Wahl stehen. Open Library, Deutsche Nationalbibliothek und Audible brauchen keinen Schlüssel. Hardcover und Comic Vine brauchen einen kostenlosen Schlüssel von der jeweiligen Website; für Google Books ist er freiwillig, ohne findet Google aber oft nichts.'**
   String get settingsSourcesHint;
 
   /// No description provided for @settingHardcover.
   ///
   /// In de, this message translates to:
-  /// **'Hardcover-Token (hardcover.app → Einstellungen → API)'**
+  /// **'Hardcover-Token (hardcover.app/account/api)'**
   String get settingHardcover;
 
   /// No description provided for @settingComicVine.
@@ -3915,6 +3915,78 @@ abstract class L {
   /// In de, this message translates to:
   /// **'vorhanden'**
   String get coverPresent;
+
+  /// No description provided for @unsavedFields.
+  ///
+  /// In de, this message translates to:
+  /// **'An „{title}“ {count, plural, =1{ist 1 Feld} other{sind {count} Felder}} geändert. Speichern oder verwerfen?'**
+  String unsavedFields(String title, int count);
+
+  /// No description provided for @fieldsChanged.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Feld geändert} other{{count} Felder geändert}}'**
+  String fieldsChanged(int count);
+
+  /// No description provided for @matchSourceFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} · nicht erreichbar'**
+  String matchSourceFailed(String name);
+
+  /// No description provided for @coverEnlarge.
+  ///
+  /// In de, this message translates to:
+  /// **'Vergrößern'**
+  String get coverEnlarge;
+
+  /// No description provided for @settingsWriteFiles.
+  ///
+  /// In de, this message translates to:
+  /// **'In Dateien schreiben'**
+  String get settingsWriteFiles;
+
+  /// No description provided for @settingsWriteFilesHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Beim Speichern die Angaben auch direkt in die Buchdatei schreiben (EPUB und Hörbücher). Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.'**
+  String get settingsWriteFilesHint;
+
+  /// No description provided for @settingWriteOnSave.
+  ///
+  /// In de, this message translates to:
+  /// **'Beim Speichern auch in die Datei schreiben'**
+  String get settingWriteOnSave;
+
+  /// No description provided for @err_saved_not_written.
+  ///
+  /// In de, this message translates to:
+  /// **'Gespeichert, aber nicht in die Datei geschrieben.'**
+  String get err_saved_not_written;
+
+  /// No description provided for @publisher.
+  ///
+  /// In de, this message translates to:
+  /// **'Verlag'**
+  String get publisher;
+
+  /// No description provided for @tagPresent.
+  ///
+  /// In de, this message translates to:
+  /// **'Schon vorhanden'**
+  String get tagPresent;
+
+  /// No description provided for @tagRestore.
+  ///
+  /// In de, this message translates to:
+  /// **'„{tag}“ wieder aufnehmen'**
+  String tagRestore(String tag);
+
+  /// No description provided for @tagRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'„{tag}“ nicht übernehmen'**
+  String tagRemove(String tag);
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {
