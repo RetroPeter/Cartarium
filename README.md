@@ -101,7 +101,11 @@ Voraussetzung: DSM 7.2 oder neuer mit **Container Manager**.
 3. **Projekt anlegen:** Container Manager → Projekt → Erstellen. Als Pfad
    `docker/cartarium` wählen, als Quelle „docker-compose.yml erstellen“ und den
    Inhalt von [`docker-compose.yml`](docker-compose.yml) einfügen. Den Bücherordner
-   (`/volume1/ebooks`) bei Bedarf anpassen.
+   (`/volume1/ebooks`) bei Bedarf anpassen. Wichtig ist nur die rechte Seite:
+   Im Container muss der Bücherordner unter `/books` liegen, also z. B.
+   `/volume1/eBooks:/books`. Wer einen anderen Pfad im Container möchte
+   (z. B. `/volume1/eBooks:/eBooks`), setzt zusätzlich `CARTARIUM_BOOKS=/eBooks`
+   unter `environment`. Sonst meldet die Ordnerauswahl „Der Bücherordner des Servers wurde nicht gefunden“.
 4. **Starten:** Danach zeigt `http://<NAS-IP>:6060/api/v1/system` die Version an.
 5. **Einrichten:** Im Browser `http://<NAS-IP>:6060` öffnen (oder in der
    Cartarium-App diese Adresse eingeben), den ersten Benutzer (Administrator) anlegen und

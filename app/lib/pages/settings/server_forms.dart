@@ -5,6 +5,7 @@ import '../../core/texts.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/skin.dart';
 import '../../widgets/common.dart';
+import '../book_dialogs.dart' show promptText;
 import '../metadata_form.dart' show providerName;
 import 'settings_page.dart';
 
@@ -224,6 +225,23 @@ class _ServerFormPageState extends State<ServerFormPage> {
     return ok;
   }
 
+  Future<void> _sendTestMail() async {
+    final l = context.l;
+    final to = await promptText(
+      context,
+      l.sendTestMail,
+      l.recipient,
+      initial: context.app.session.user?.email ?? '',
+    );
+    if (to == null || !mounted) return;
+    final api = context.app.session.api;
+    await run(
+      context,
+      () => api.post<void>('/email/test', {'to': to}),
+      success: l.testMailSent,
+    );
+  }
+
   /// `true` = darf weg
   Future<bool> _leave() async {
     if (!_dirty) return true;
@@ -323,6 +341,23 @@ class _ServerFormPageState extends State<ServerFormPage> {
                                   ),
                                 const SizedBox(height: 14),
                               ],
+                              if (box.keys.contains('smtp_host'))
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: OutlinedButton.icon(
+                                    icon: const Icon(
+                                      Icons.outgoing_mail,
+                                      size: 18,
+                                    ),
+                                    label: Text(l.sendTestMail),
+                                    // Prüft die gespeicherten Werte, nicht die getippten
+                                    onPressed:
+                                        _dirty ||
+                                            (saved['smtp_host'] ?? '').isEmpty
+                                        ? null
+                                        : _sendTestMail,
+                                  ),
+                                ),
                             ],
                           ),
                         ),

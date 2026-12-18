@@ -430,59 +430,75 @@ class _Sidebar extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(12, 0, 0, 24),
               child: Align(alignment: Alignment.centerLeft, child: LogoQuer()),
             ),
-            for (final a in orderedAreas(context.app.settings.sidebarOrder))
-              ...switch (a) {
-                Area.library => [
-                  item(
-                    Area.library,
-                    Icons.auto_stories_outlined,
-                    l.navLibrary,
-                    trailing: expandable
-                        ? IconButton(
-                            tooltip: librariesOpen
-                                ? l.collapseLibraries
-                                : l.expandLibraries,
-                            visualDensity: VisualDensity.compact,
-                            iconSize: 20,
-                            onPressed: onToggleLibraries,
-                            icon: AnimatedRotation(
-                              turns: librariesOpen ? 0.25 : 0,
-                              duration: const Duration(milliseconds: 150),
-                              child: Icon(
-                                Icons.chevron_right,
-                                color: skin.muted,
-                              ),
-                            ),
-                          )
-                        : null,
-                  ),
-                  if (expandable && librariesOpen)
-                    for (final lib in libraries)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 20),
-                        child: entry(
-                          active:
-                              current == Area.library && libraryId == lib.id,
-                          onTap: () => onLibrary(lib.id),
-                          leading: Icon(
-                            Icons.folder_outlined,
-                            size: 18,
-                            color:
-                                current == Area.library && libraryId == lib.id
-                                ? skin.accent
-                                : skin.muted,
+            // Viele Bibliotheken aufgeklappt: die Mitte scrollt, Logo und Benutzer bleiben stehen
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final a in orderedAreas(
+                      context.app.settings.sidebarOrder,
+                    ))
+                      ...switch (a) {
+                        Area.library => [
+                          item(
+                            Area.library,
+                            Icons.auto_stories_outlined,
+                            l.navLibrary,
+                            trailing: expandable
+                                ? IconButton(
+                                    tooltip: librariesOpen
+                                        ? l.collapseLibraries
+                                        : l.expandLibraries,
+                                    visualDensity: VisualDensity.compact,
+                                    iconSize: 20,
+                                    onPressed: onToggleLibraries,
+                                    icon: AnimatedRotation(
+                                      turns: librariesOpen ? 0.25 : 0,
+                                      duration: const Duration(
+                                        milliseconds: 150,
+                                      ),
+                                      child: Icon(
+                                        Icons.chevron_right,
+                                        color: skin.muted,
+                                      ),
+                                    ),
+                                  )
+                                : null,
                           ),
-                          label: lib.name,
-                        ),
-                      ),
-                ],
-                Area.audiobooks when !shown(Area.audiobooks) =>
-                  const <Widget>[],
-                _ => [item(a, areaIcon(a), areaLabel(l, a))],
-              },
-            const SizedBox(height: 18),
-            item(Area.settings, Icons.settings_outlined, l.navSettings),
-            const Spacer(),
+                          if (expandable && librariesOpen)
+                            for (final lib in libraries)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 20),
+                                child: entry(
+                                  active:
+                                      current == Area.library &&
+                                      libraryId == lib.id,
+                                  onTap: () => onLibrary(lib.id),
+                                  leading: Icon(
+                                    Icons.folder_outlined,
+                                    size: 18,
+                                    color:
+                                        current == Area.library &&
+                                            libraryId == lib.id
+                                        ? skin.accent
+                                        : skin.muted,
+                                  ),
+                                  label: lib.name,
+                                ),
+                              ),
+                        ],
+                        Area.audiobooks when !shown(Area.audiobooks) =>
+                          const <Widget>[],
+                        _ => [item(a, areaIcon(a), areaLabel(l, a))],
+                      },
+                    const SizedBox(height: 18),
+                    item(Area.settings, Icons.settings_outlined, l.navSettings),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
             InkWell(
               borderRadius: BorderRadius.circular(10),
               onTap: () => onSelect(Area.settings),

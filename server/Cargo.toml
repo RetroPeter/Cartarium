@@ -1,6 +1,6 @@
 [package]
 name = "cartarium-server"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 license = "AGPL-3.0-only"
 authors = ["Peter Schäfer (RetroPeter) <info@retropeter.de>"]
@@ -34,6 +34,9 @@ futures-util = "0.3"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 http-body-util = "0.1"

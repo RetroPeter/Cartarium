@@ -538,6 +538,12 @@ abstract class L {
   /// **'Dieses Format wird nicht unterstützt.'**
   String get err_unsupported_file;
 
+  /// No description provided for @err_email_failed.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Mail ging nicht raus. Prüfe SMTP-Server, Port, Benutzer und Passwort.'**
+  String get err_email_failed;
+
   /// No description provided for @err_email_not_configured.
   ///
   /// In de, this message translates to:
@@ -1792,17 +1798,41 @@ abstract class L {
   /// **'Inhalte'**
   String get contentSection;
 
-  /// No description provided for @showComics.
+  /// No description provided for @sendTestMail.
   ///
   /// In de, this message translates to:
-  /// **'Comics anzeigen'**
-  String get showComics;
+  /// **'Test-Mail senden'**
+  String get sendTestMail;
 
-  /// No description provided for @showAudiobooks.
+  /// No description provided for @testMailSent.
   ///
   /// In de, this message translates to:
-  /// **'Hörbücher anzeigen'**
-  String get showAudiobooks;
+  /// **'Test-Mail verschickt. Schau in dein Postfach.'**
+  String get testMailSent;
+
+  /// No description provided for @hideEbooks.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Books ausblenden'**
+  String get hideEbooks;
+
+  /// No description provided for @hideComics.
+  ///
+  /// In de, this message translates to:
+  /// **'Comics ausblenden'**
+  String get hideComics;
+
+  /// No description provided for @hideAudiobooks.
+  ///
+  /// In de, this message translates to:
+  /// **'Hörbücher ausblenden'**
+  String get hideAudiobooks;
+
+  /// No description provided for @hideKindsLast.
+  ///
+  /// In de, this message translates to:
+  /// **'Eine Art bleibt immer sichtbar. PDFs zählen zu den E-Books.'**
+  String get hideKindsLast;
 
   /// No description provided for @expandLibraries.
   ///

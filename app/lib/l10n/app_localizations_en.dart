@@ -253,6 +253,10 @@ class LEn extends L {
   String get err_unsupported_file => 'This format is not supported.';
 
   @override
+  String get err_email_failed =>
+      'The mail could not be sent. Check SMTP server, port, user and password.';
+
+  @override
   String get err_email_not_configured => 'E-mail is not set up on the server.';
 
   @override
@@ -946,10 +950,23 @@ class LEn extends L {
   String get contentSection => 'Content';
 
   @override
-  String get showComics => 'Show comics';
+  String get sendTestMail => 'Send test mail';
 
   @override
-  String get showAudiobooks => 'Show audiobooks';
+  String get testMailSent => 'Test mail sent. Check your inbox.';
+
+  @override
+  String get hideEbooks => 'Hide e-books';
+
+  @override
+  String get hideComics => 'Hide comics';
+
+  @override
+  String get hideAudiobooks => 'Hide audiobooks';
+
+  @override
+  String get hideKindsLast =>
+      'One kind always stays visible. PDFs count as e-books.';
 
   @override
   String get expandLibraries => 'Show libraries';

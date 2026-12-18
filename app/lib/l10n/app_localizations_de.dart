@@ -255,6 +255,10 @@ class LDe extends L {
   String get err_unsupported_file => 'Dieses Format wird nicht unterstützt.';
 
   @override
+  String get err_email_failed =>
+      'Die Mail ging nicht raus. Prüfe SMTP-Server, Port, Benutzer und Passwort.';
+
+  @override
   String get err_email_not_configured =>
       'E-Mail ist auf dem Server nicht eingerichtet.';
 
@@ -950,10 +954,23 @@ class LDe extends L {
   String get contentSection => 'Inhalte';
 
   @override
-  String get showComics => 'Comics anzeigen';
+  String get sendTestMail => 'Test-Mail senden';
 
   @override
-  String get showAudiobooks => 'Hörbücher anzeigen';
+  String get testMailSent => 'Test-Mail verschickt. Schau in dein Postfach.';
+
+  @override
+  String get hideEbooks => 'E-Books ausblenden';
+
+  @override
+  String get hideComics => 'Comics ausblenden';
+
+  @override
+  String get hideAudiobooks => 'Hörbücher ausblenden';
+
+  @override
+  String get hideKindsLast =>
+      'Eine Art bleibt immer sichtbar. PDFs zählen zu den E-Books.';
 
   @override
   String get expandLibraries => 'Bibliotheken zeigen';

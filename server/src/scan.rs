@@ -149,6 +149,16 @@ pub async fn scan_library(state: AppState, library_id: i64) {
         Err(e) => tracing::error!("Scan von Bibliothek {library_id} fehlgeschlagen: {e}"),
     }
     unlock(&state, library_id);
+    release_memory();
+}
+
+/// glibc behält freigegebenen Heap nach großen Scans; malloc_trim gibt ihn ans System zurück.
+fn release_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim hat keine Vorbedingungen und ist threadsicher.
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }
 
 async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {

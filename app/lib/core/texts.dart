@@ -34,6 +34,7 @@ String errorText(BuildContext context, Object error) {
     'write_failed' => l.err_write_failed,
     'unsupported_file' || 'unsupported_format' => l.err_unsupported_file,
     'email_not_configured' => l.err_email_not_configured,
+    'email_failed' => l.err_email_failed,
     'oidc_failed' ||
     'oidc_state_invalid' ||
     'invalid_code' => l.err_oidc_failed,

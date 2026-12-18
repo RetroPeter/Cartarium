@@ -92,6 +92,7 @@ pub fn app(state: state::AppState) -> Router {
             "/settings",
             get(admin::get_settings).patch(admin::update_settings),
         )
+        .route("/email/test", post(email::test))
         .route("/audit-log", get(admin::audit_log))
         .route("/jobs", get(admin::jobs))
         .route("/backups", get(admin::backups).post(admin::create_backup))

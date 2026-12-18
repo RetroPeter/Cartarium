@@ -259,6 +259,20 @@ async fn email_checks_before_sending() {
         (s, v["code"].as_str()),
         (StatusCode::BAD_GATEWAY, Some("email_failed"))
     );
+
+    // Test-Mail aus den Einstellungen nimmt denselben Weg
+    let (s, v) = call(
+        &ctx,
+        "POST",
+        "/api/v1/email/test",
+        Some(&token),
+        Some(json!({"to": "admin@example.com"})),
+    )
+    .await;
+    assert_eq!(
+        (s, v["code"].as_str()),
+        (StatusCode::BAD_GATEWAY, Some("email_failed"))
+    );
 }
 
 #[tokio::test]

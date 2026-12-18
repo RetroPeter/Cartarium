@@ -184,15 +184,22 @@ class ViewPage extends StatelessWidget {
         const SizedBox(height: 20),
         SectionHeading(l.contentSection),
         for (final (kind, label) in [
-          (BookKind.comic, l.showComics),
-          (BookKind.audiobook, l.showAudiobooks),
+          (BookKind.ebook, l.hideEbooks),
+          (BookKind.comic, l.hideComics),
+          (BookKind.audiobook, l.hideAudiobooks),
         ])
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(label),
-            value: !settings.hiddenKinds.contains(kind),
-            onChanged: (on) => settings.setKindShown(kind, on),
+            value: settings.hiddenKinds.contains(kind),
+            // Eine Art bleibt immer sichtbar, sonst wäre die Bibliothek leer
+            onChanged:
+                settings.hiddenKinds.contains(kind) ||
+                    settings.hiddenKinds.length < BookKind.values.length - 1
+                ? (hide) => settings.setKindShown(kind, !hide)
+                : null,
           ),
+        Text(l.hideKindsLast, style: TextStyle(color: context.skin.muted)),
         const SizedBox(height: 20),
         SectionHeading(l.autoReadSection),
         for (final audio in [false, true])

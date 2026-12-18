@@ -99,7 +99,11 @@ Requirement: DSM 7.2 or later with **Container Manager**.
 3. **Create the project:** Container Manager → Project → Create. Choose
    `docker/cartarium` as the path, "Create docker-compose.yml" as the source and
    paste the content of [`docker-compose.yml`](docker-compose.yml). Adjust the books
-   folder (`/volume1/ebooks`) if needed.
+   folder (`/volume1/ebooks`) if needed. Only the right-hand side matters: inside
+   the container the book folder must be at `/books`, e.g. `/volume1/eBooks:/books`.
+   If you prefer another path in the container (e.g. `/volume1/eBooks:/eBooks`),
+   also set `CARTARIUM_BOOKS=/eBooks` under `environment`. Otherwise the folder
+   picker reports “The server's books folder was not found”.
 4. **Start:** afterwards `http://<NAS-IP>:6060/api/v1/system` shows the version.
 5. **Set up:** open `http://<NAS-IP>:6060` in the browser (or enter this address in
    the Cartarium app), create the first

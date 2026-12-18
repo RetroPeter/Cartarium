@@ -1,6 +1,6 @@
 //! Bücher per E-Mail verschicken (z. B. an die Kindle-Adresse). SMTP stellt der Admin in den Einstellungen ein.
 
-use crate::auth::CurrentUser;
+use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
 use crate::routes::admin::{audit, setting};
 use crate::routes::books::require_visible;
@@ -64,12 +64,7 @@ pub async fn send(
     Json(req): Json<SendRequest>,
 ) -> ApiResult<StatusCode> {
     require_visible(&state.db, &user, id).await?;
-    // Genau ein Empfänger, keine Listen
-    let to: Mailbox = req
-        .to
-        .trim()
-        .parse()
-        .map_err(|_| ApiError::bad_request("invalid_email"))?;
+    let to = recipient(&req.to)?;
     let smtp = smtp(&state).await?;
     let (title, kind, path, format, size): (String, String, String, String, i64) = sqlx::query_as(
         "SELECT b.title, b.kind, f.path, f.format, f.size FROM books b JOIN book_files f ON f.book_id = b.id
@@ -104,7 +99,7 @@ pub async fn send(
         ContentType::parse(crate::media::mime(&format)).map_err(|_| ApiError::INTERNAL)?;
 
     let message = Message::builder()
-        .from(smtp.from)
+        .from(smtp.from.clone())
         .to(to.clone())
         .subject(&title)
         .multipart(
@@ -118,7 +113,46 @@ pub async fn send(
                 ),
         )
         .map_err(|_| ApiError::INTERNAL)?;
+    deliver(smtp, message).await?;
+    audit(
+        &state.db,
+        user.id,
+        "book_sent",
+        format!("Buch {id} an {to}"),
+    )
+    .await;
+    Ok(StatusCode::NO_CONTENT)
+}
 
+/// Prüft die SMTP-Einstellungen mit einer kurzen Mail ohne Anhang.
+pub async fn test(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Json(req): Json<SendRequest>,
+) -> ApiResult<StatusCode> {
+    let to = recipient(&req.to)?;
+    let smtp = smtp(&state).await?;
+    let message = Message::builder()
+        .from(smtp.from.clone())
+        .to(to.clone())
+        .subject("Cartarium: Test-Mail")
+        .singlepart(SinglePart::plain(
+            "Die E-Mail-Einstellungen deines Cartarium Servers funktionieren.".to_owned(),
+        ))
+        .map_err(|_| ApiError::INTERNAL)?;
+    deliver(smtp, message).await?;
+    audit(&state.db, user.id, "email_test", format!("an {to}")).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Genau ein Empfänger, keine Listen
+fn recipient(to: &str) -> ApiResult<Mailbox> {
+    to.trim()
+        .parse()
+        .map_err(|_| ApiError::bad_request("invalid_email"))
+}
+
+async fn deliver(smtp: Smtp, message: Message) -> ApiResult<()> {
     // Port 465: TLS von Anfang an; sonst STARTTLS, das verschlüsselt sein muss.
     let builder = if smtp.port == 465 {
         AsyncSmtpTransport::<Tokio1Executor>::relay(&smtp.host)
@@ -138,12 +172,5 @@ pub async fn send(
         tracing::warn!("E-Mail-Versand fehlgeschlagen: {e}");
         ApiError::new(StatusCode::BAD_GATEWAY, "email_failed")
     })?;
-    audit(
-        &state.db,
-        user.id,
-        "book_sent",
-        format!("Buch {id} an {to}"),
-    )
-    .await;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
