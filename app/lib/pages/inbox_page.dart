@@ -7,7 +7,8 @@ import '../core/texts.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'book_page.dart' show formatBytes;
-import 'metadata_form.dart' show searchMetadataDialog;
+import '../metadata/match.dart';
+import '../metadata/match_panel.dart';
 
 /// Eingangsordner: neue Dateien hochladen, Metadaten suchen und in eine Bibliothek übernehmen.
 class InboxPage extends StatefulWidget {
@@ -72,11 +73,14 @@ class _InboxPageState extends State<InboxPage> {
   }
 
   Future<void> _search(InboxItem item) async {
-    final initial = [
-      item.title ?? item.path.split('/').last,
-      item.authors.firstOrNull ?? '',
-    ].join(' ').trim();
-    final result = await searchMetadataDialog(context, initial);
+    final result = await showMatchDialog<MetadataResult>(
+      context,
+      target: MatchTarget(
+        title: item.title ?? item.path.split('/').last,
+        authors: item.authors,
+      ),
+      result: (hit, _) => hit,
+    );
     if (result != null && mounted) {
       setState(() => _chosen[item.path] = result);
     }

@@ -11,6 +11,7 @@ import '../core/texts.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
+import '../metadata/editor_page.dart';
 import 'catalog_page.dart';
 import 'home_page.dart';
 import 'library_page.dart';
@@ -25,6 +26,7 @@ enum Area {
   audiobooks,
   shelves,
   search,
+  metadata,
   settings,
 }
 
@@ -55,6 +57,9 @@ class ShellState extends State<Shell> {
   int? _libraryId;
   List<Library> _libraries = const [];
   bool _librariesOpen = false;
+
+  /// Bücher, mit denen der Metadaten-Editor geöffnet wurde; `null` = alle
+  List<int>? _metadataIds;
 
   /// Ohne Hörbücher in den sichtbaren Bibliotheken gibt es den Bereich nicht
   bool _hasAudiobooks = false;
@@ -90,6 +95,8 @@ class ShellState extends State<Shell> {
   }
 
   bool _shown(Area tab) => switch (tab) {
+    Area.metadata =>
+      context.app.session.user!.isAdmin || context.app.session.user!.canEdit,
     Area.audiobooks =>
       _hasAudiobooks &&
           !context.app.settings.hiddenKinds.contains(BookKind.audiobook),
@@ -103,6 +110,15 @@ class ShellState extends State<Shell> {
       _navigators[Area.library] = GlobalKey<NavigatorState>();
     });
     select(Area.library);
+  }
+
+  /// Metadaten-Editor öffnen, wahlweise nur mit diesen Büchern
+  void openMetadata(List<int>? ids) {
+    setState(() {
+      _metadataIds = ids;
+      _navigators[Area.metadata] = GlobalKey<NavigatorState>();
+    });
+    select(Area.metadata);
   }
 
   void select(Area tab) {
@@ -133,6 +149,10 @@ class ShellState extends State<Shell> {
     Area.search => const LibraryPage(
       key: ValueKey('search'),
       searchFirst: true,
+    ),
+    Area.metadata => MetadataEditorPage(
+      key: ValueKey('metadata$_metadataIds'),
+      ids: _metadataIds,
     ),
     Area.settings => const SettingsPage(),
   };
@@ -285,6 +305,7 @@ IconData areaIcon(Area a) => switch (a) {
   Area.audiobooks => Icons.headphones_outlined,
   Area.shelves => Icons.collections_bookmark_outlined,
   Area.search => Icons.search,
+  Area.metadata => Icons.edit_note,
   Area.settings => Icons.settings_outlined,
 };
 
@@ -296,6 +317,7 @@ String areaLabel(L l, Area a) => switch (a) {
   Area.audiobooks => l.navAudiobooks,
   Area.shelves => l.navShelves,
   Area.search => l.navSearch,
+  Area.metadata => l.navMetadata,
   Area.settings => l.navSettings,
 };
 
@@ -492,6 +514,8 @@ class _Sidebar extends StatelessWidget {
                           const <Widget>[],
                         _ => [item(a, areaIcon(a), areaLabel(l, a))],
                       },
+                    if (shown(Area.metadata))
+                      item(Area.metadata, Icons.edit_note, l.navMetadata),
                     const SizedBox(height: 18),
                     item(Area.settings, Icons.settings_outlined, l.navSettings),
                   ],

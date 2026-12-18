@@ -16,6 +16,8 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 const MAX_PAGE: i64 = 200;
+/// Höchstens so viele Bücher in `ids`, passend zur Sammelbearbeitung
+const MAX_IDS: usize = 500;
 
 #[derive(Serialize)]
 pub struct Progress {
@@ -88,6 +90,10 @@ pub struct ListQuery {
     /// Nur Bücher auf der eigenen Merkliste
     #[serde(default)]
     pub wishlist: bool,
+    /// Nur diese Bücher, z. B. „4,8,15“ (Auswahl aus der Bibliothek im Metadaten-Editor)
+    pub ids: Option<String>,
+    /// Nur Bücher, denen eines dieser Felder fehlt, z. B. „series,cover“ (Metadaten-Editor)
+    pub missing: Option<String>,
     /// Für OPDS: Hörbücher (mehrere Dateien) passen nicht in einen Katalog für eReader
     #[serde(skip)]
     pub without_audiobooks: bool,
@@ -321,6 +327,20 @@ pub async fn find(
         }
         None => {}
     }
+    push_missing(&mut qb, q.missing.as_deref().unwrap_or_default());
+    if let Some(ids) = q.ids.as_deref() {
+        let ids: Vec<i64> = ids
+            .split(',')
+            .filter_map(|id| id.trim().parse().ok())
+            .take(MAX_IDS)
+            .collect();
+        // Leere oder ungültige Liste: kein Buch statt aller Bücher
+        qb.push(" AND b.id IN (-1");
+        for id in ids {
+            qb.push(", ").push_bind(id);
+        }
+        qb.push(")");
+    }
     if q.without_audiobooks {
         qb.push(" AND b.kind != 'audiobook'");
     }
@@ -378,6 +398,27 @@ pub async fn find(
         item.authors = authors.remove(&item.id).unwrap_or_default();
     }
     Ok(Page { items, next_cursor })
+}
+
+/// Bedingung je Feld für „fehlt“; unbekannte Namen werden ignoriert, mehrere genügen einzeln (oder).
+fn push_missing(qb: &mut QueryBuilder<'_, Sqlite>, fields: &str) {
+    let conditions: Vec<&str> = fields
+        .split(',')
+        .filter_map(|f| match f.trim() {
+            "series" => Some("NOT EXISTS (SELECT 1 FROM book_series m WHERE m.book_id = b.id)"),
+            "authors" => Some("NOT EXISTS (SELECT 1 FROM book_authors m WHERE m.book_id = b.id AND m.role = 'author')"),
+            "tags" => Some("NOT EXISTS (SELECT 1 FROM book_tags m WHERE m.book_id = b.id)"),
+            "cover" => Some("b.has_cover = 0"),
+            "description" => Some("COALESCE(b.description, '') = ''"),
+            "language" => Some("COALESCE(b.language, '') = ''"),
+            "published" => Some("COALESCE(b.published, '') = ''"),
+            "isbn" => Some("COALESCE(b.isbn, '') = ''"),
+            _ => None,
+        })
+        .collect();
+    if !conditions.is_empty() {
+        qb.push(" AND (").push(conditions.join(" OR ")).push(")");
+    }
 }
 
 /// Ab diesem Wert gilt ein Buch als ähnlich: ein gemeinsamer Autor genügt, ein seltenes
@@ -561,36 +602,41 @@ pub async fn get_one(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<BookDetail>> {
     require_visible(&state.db, &user, id).await?;
+    detail(&state.db, user.id, id).await.map(Json)
+}
+
+/// Alle Angaben zu einem Buch; die Sichtbarkeit prüft der Aufrufer.
+pub async fn detail(db: &SqlitePool, user_id: i64, id: i64) -> ApiResult<BookDetail> {
     let mut book: BookDetail = sqlx::query_as(
         "SELECT id, library_id, kind, title, description, language, published, isbn, has_cover, duration_ms,
                 page_count, added_at, updated_at, locked_fields
          FROM books WHERE id = ?",
     )
     .bind(id)
-    .fetch_one(&state.db)
+    .fetch_one(db)
     .await?;
-    book.authors = people(&state.db, id, "author").await?;
-    book.narrators = people(&state.db, id, "narrator").await?;
+    book.authors = people(db, id, "author").await?;
+    book.narrators = people(db, id, "narrator").await?;
     book.on_wishlist = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM wishlist WHERE user_id = ? AND book_id = ?)",
     )
-    .bind(user.id)
+    .bind(user_id)
     .bind(id)
-    .fetch_one(&state.db)
+    .fetch_one(db)
     .await?;
-    book.series = names::series_of(&state.db, id).await?;
+    book.series = names::series_of(db, id).await?;
     book.series_ids =
         sqlx::query_scalar("SELECT series_id FROM book_series WHERE book_id = ? ORDER BY position")
             .bind(id)
-            .fetch_all(&state.db)
+            .fetch_all(db)
             .await?;
-    book.tags = names::tags_of(&state.db, id).await?;
+    book.tags = names::tags_of(db, id).await?;
     book.files = sqlx::query_as("SELECT position, format, size, duration_ms, chapters FROM book_files WHERE book_id = ? ORDER BY position")
         .bind(id)
-        .fetch_all(&state.db)
+        .fetch_all(db)
         .await?;
-    book.progress = load_progress(&state.db, user.id, id).await?;
-    Ok(Json(book))
+    book.progress = load_progress(db, user_id, id).await?;
+    Ok(book)
 }
 
 /// Liefert eine Datei mit Range-Unterstützung (Spulen, Fortsetzen von Downloads).

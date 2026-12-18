@@ -1890,4 +1890,337 @@ class LDe extends L {
 
   @override
   String get scanWaiting => 'Wartet';
+
+  @override
+  String get matchTitle => 'Online abgleichen';
+
+  @override
+  String get matchByTitle => 'Titel + Autor';
+
+  @override
+  String matchSourceNoKey(String name) {
+    return '$name · Schlüssel fehlt';
+  }
+
+  @override
+  String get matchNoSources =>
+      'Keine Metadatenquelle eingerichtet oder ausgewählt.';
+
+  @override
+  String matchSummary(int hits, int sources, int merged) {
+    return '$hits Treffer aus $sources Quellen, $merged doppelte zusammengefasst';
+  }
+
+  @override
+  String get back => 'Zurück';
+
+  @override
+  String get previous => 'Vorheriger';
+
+  @override
+  String get next => 'Nächster';
+
+  @override
+  String matchHitOf(int n, int total) {
+    return 'Treffer $n von $total';
+  }
+
+  @override
+  String matchApplyFields(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Felder übernehmen',
+      one: '1 Feld übernehmen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String matchScore(int score) {
+    return 'passt zu $score Prozent';
+  }
+
+  @override
+  String get matchBest => 'Bester Treffer';
+
+  @override
+  String matchFillsEmpty(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'füllt $count leere Felder',
+      one: 'füllt 1 leeres Feld',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get matchCompare => 'Vergleichen';
+
+  @override
+  String matchEditions(int count) {
+    return '$count Ausgaben zusammengefasst';
+  }
+
+  @override
+  String get fieldMissing => 'fehlt';
+
+  @override
+  String get matchSame => 'gleich';
+
+  @override
+  String get matchNow => 'Jetzt';
+
+  @override
+  String get matchNewCover => 'Neues Cover';
+
+  @override
+  String get matchLocked => 'gesperrt';
+
+  @override
+  String get navMetadata => 'Metadaten';
+
+  @override
+  String get metadataEditorHint =>
+      'Angaben vieler Bücher prüfen und bearbeiten: suchen, filtern, anhaken, gemeinsam ändern';
+
+  @override
+  String get metadataAllLibraries => 'Alle Bibliotheken';
+
+  @override
+  String metadataMissing(String field) {
+    return 'Fehlt: $field';
+  }
+
+  @override
+  String metadataOnlySelection(int count) {
+    return '$count aus der Bibliothek';
+  }
+
+  @override
+  String metadataCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bücher',
+      one: '1 Buch',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String metadataCountMore(int count) {
+    return '$count Bücher geladen, weitere vorhanden';
+  }
+
+  @override
+  String selectedCount(int count) {
+    return '$count ausgewählt';
+  }
+
+  @override
+  String get selectAllResults => 'Alle Treffer auswählen';
+
+  @override
+  String get selectAll => 'Alle auswählen';
+
+  @override
+  String get clearSelection => 'Auswahl aufheben';
+
+  @override
+  String get select => 'Auswählen';
+
+  @override
+  String get openInMetadata => 'In Metadaten öffnen';
+
+  @override
+  String get seriesIndexShort => 'Nr.';
+
+  @override
+  String metadataBookOf(int n, int total) {
+    return 'Buch $n von $total';
+  }
+
+  @override
+  String get metadataDetails => 'Angaben';
+
+  @override
+  String get matchTab => 'Abgleich';
+
+  @override
+  String bulkTitle(int count) {
+    return '$count Bücher bearbeiten';
+  }
+
+  @override
+  String get bulkHint =>
+      'Angehakte Felder gelten für alle ausgewählten Bücher.';
+
+  @override
+  String get bulkFields => 'Felder';
+
+  @override
+  String get replaceTab => 'Suchen und ersetzen';
+
+  @override
+  String bulkChange(String field) {
+    return '$field ändern';
+  }
+
+  @override
+  String get bulkMixed => 'Gemischt – bleibt, wie es ist';
+
+  @override
+  String get numbersSequential => 'Fortlaufend';
+
+  @override
+  String get numbersFrom => 'ab';
+
+  @override
+  String get numbersClear => 'Nummer entfernen';
+
+  @override
+  String get numbersOrderHint => 'in der Reihenfolge der Tabelle';
+
+  @override
+  String get tagsAdd => 'Hinzufügen';
+
+  @override
+  String get tagsRemove => 'Entfernen';
+
+  @override
+  String get tagsReplace => 'Ersetzen';
+
+  @override
+  String get tagsReplaceFrom => 'Diese Genres …';
+
+  @override
+  String get tagsReplaceTo => '… ersetzen durch';
+
+  @override
+  String get bulkLockHint =>
+      'Geänderte Bücher werden gesperrt, damit der nächste Scan nichts überschreibt.';
+
+  @override
+  String get preview => 'Vorschau';
+
+  @override
+  String get previewTitle => 'Änderungen prüfen';
+
+  @override
+  String get previewNothing =>
+      'Nichts zu ändern: die Bücher haben diese Angaben schon.';
+
+  @override
+  String previewSummary(int changed, int same) {
+    String _temp0 = intl.Intl.pluralLogic(
+      changed,
+      locale: localeName,
+      other: '$changed Bücher werden geändert',
+      one: '1 Buch wird geändert',
+    );
+    return '$_temp0, $same bleiben gleich.';
+  }
+
+  @override
+  String previewApply(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bücher ändern',
+      one: '1 Buch ändern',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String saving(int n, int total) {
+    return 'Speichere $n von $total …';
+  }
+
+  @override
+  String savedBooks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bücher gespeichert',
+      one: '1 Buch gespeichert',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get replaceField => 'Feld';
+
+  @override
+  String get replaceFind => 'Suchen nach';
+
+  @override
+  String get replaceWith => 'Ersetzen durch';
+
+  @override
+  String get replaceWhole => 'Ganzer Eintrag muss passen';
+
+  @override
+  String get replaceCase => 'Groß- und Kleinschreibung beachten';
+
+  @override
+  String get replaceNoMatch => 'Trifft auf keines der ausgewählten Bücher zu.';
+
+  @override
+  String replaceMatches(int count, int total, String example) {
+    return 'Trifft $count von $total Büchern, z. B. „$example“';
+  }
+
+  @override
+  String bulkMatchHint(int score) {
+    return 'Pro Buch wird der beste Treffer aller Quellen gesucht. Ab $score % ist er vorausgewählt; unsichere prüfst du selbst.';
+  }
+
+  @override
+  String bulkMatchLimit(int max, int total) {
+    return 'Online-Abgleich für die ersten $max von $total Büchern.';
+  }
+
+  @override
+  String get bulkMatchOnlyEmpty => 'Nur leere Felder füllen';
+
+  @override
+  String get bulkMatchReplaceCover => 'Vorhandene Cover ersetzen';
+
+  @override
+  String bulkMatchStart(int count) {
+    return '$count Bücher online abgleichen';
+  }
+
+  @override
+  String bulkMatchRunning(int n, int total) {
+    return '$n von $total gesucht';
+  }
+
+  @override
+  String bulkMatchApply(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bücher aktualisieren',
+      one: '1 Buch aktualisieren',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bulkMatchFills(String fields) {
+    return 'füllt: $fields';
+  }
+
+  @override
+  String get matchCheck => 'Prüfen';
+
+  @override
+  String get matchSearch => 'Suchen';
+
+  @override
+  String get coverPresent => 'vorhanden';
 }

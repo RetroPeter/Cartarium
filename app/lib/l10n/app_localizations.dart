@@ -3447,6 +3447,474 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Wartet'**
   String get scanWaiting;
+
+  /// No description provided for @matchTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Online abgleichen'**
+  String get matchTitle;
+
+  /// No description provided for @matchByTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Titel + Autor'**
+  String get matchByTitle;
+
+  /// No description provided for @matchSourceNoKey.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} · Schlüssel fehlt'**
+  String matchSourceNoKey(String name);
+
+  /// No description provided for @matchNoSources.
+  ///
+  /// In de, this message translates to:
+  /// **'Keine Metadatenquelle eingerichtet oder ausgewählt.'**
+  String get matchNoSources;
+
+  /// No description provided for @matchSummary.
+  ///
+  /// In de, this message translates to:
+  /// **'{hits} Treffer aus {sources} Quellen, {merged} doppelte zusammengefasst'**
+  String matchSummary(int hits, int sources, int merged);
+
+  /// No description provided for @back.
+  ///
+  /// In de, this message translates to:
+  /// **'Zurück'**
+  String get back;
+
+  /// No description provided for @previous.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorheriger'**
+  String get previous;
+
+  /// No description provided for @next.
+  ///
+  /// In de, this message translates to:
+  /// **'Nächster'**
+  String get next;
+
+  /// No description provided for @matchHitOf.
+  ///
+  /// In de, this message translates to:
+  /// **'Treffer {n} von {total}'**
+  String matchHitOf(int n, int total);
+
+  /// No description provided for @matchApplyFields.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Feld übernehmen} other{{count} Felder übernehmen}}'**
+  String matchApplyFields(int count);
+
+  /// No description provided for @matchScore.
+  ///
+  /// In de, this message translates to:
+  /// **'passt zu {score} Prozent'**
+  String matchScore(int score);
+
+  /// No description provided for @matchBest.
+  ///
+  /// In de, this message translates to:
+  /// **'Bester Treffer'**
+  String get matchBest;
+
+  /// No description provided for @matchFillsEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{füllt 1 leeres Feld} other{füllt {count} leere Felder}}'**
+  String matchFillsEmpty(int count);
+
+  /// No description provided for @matchCompare.
+  ///
+  /// In de, this message translates to:
+  /// **'Vergleichen'**
+  String get matchCompare;
+
+  /// No description provided for @matchEditions.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} Ausgaben zusammengefasst'**
+  String matchEditions(int count);
+
+  /// No description provided for @fieldMissing.
+  ///
+  /// In de, this message translates to:
+  /// **'fehlt'**
+  String get fieldMissing;
+
+  /// No description provided for @matchSame.
+  ///
+  /// In de, this message translates to:
+  /// **'gleich'**
+  String get matchSame;
+
+  /// No description provided for @matchNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt'**
+  String get matchNow;
+
+  /// No description provided for @matchNewCover.
+  ///
+  /// In de, this message translates to:
+  /// **'Neues Cover'**
+  String get matchNewCover;
+
+  /// No description provided for @matchLocked.
+  ///
+  /// In de, this message translates to:
+  /// **'gesperrt'**
+  String get matchLocked;
+
+  /// No description provided for @navMetadata.
+  ///
+  /// In de, this message translates to:
+  /// **'Metadaten'**
+  String get navMetadata;
+
+  /// No description provided for @metadataEditorHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Angaben vieler Bücher prüfen und bearbeiten: suchen, filtern, anhaken, gemeinsam ändern'**
+  String get metadataEditorHint;
+
+  /// No description provided for @metadataAllLibraries.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Bibliotheken'**
+  String get metadataAllLibraries;
+
+  /// No description provided for @metadataMissing.
+  ///
+  /// In de, this message translates to:
+  /// **'Fehlt: {field}'**
+  String metadataMissing(String field);
+
+  /// No description provided for @metadataOnlySelection.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} aus der Bibliothek'**
+  String metadataOnlySelection(int count);
+
+  /// No description provided for @metadataCount.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Buch} other{{count} Bücher}}'**
+  String metadataCount(int count);
+
+  /// No description provided for @metadataCountMore.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} Bücher geladen, weitere vorhanden'**
+  String metadataCountMore(int count);
+
+  /// No description provided for @selectedCount.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} ausgewählt'**
+  String selectedCount(int count);
+
+  /// No description provided for @selectAllResults.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Treffer auswählen'**
+  String get selectAllResults;
+
+  /// No description provided for @selectAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle auswählen'**
+  String get selectAll;
+
+  /// No description provided for @clearSelection.
+  ///
+  /// In de, this message translates to:
+  /// **'Auswahl aufheben'**
+  String get clearSelection;
+
+  /// No description provided for @select.
+  ///
+  /// In de, this message translates to:
+  /// **'Auswählen'**
+  String get select;
+
+  /// No description provided for @openInMetadata.
+  ///
+  /// In de, this message translates to:
+  /// **'In Metadaten öffnen'**
+  String get openInMetadata;
+
+  /// No description provided for @seriesIndexShort.
+  ///
+  /// In de, this message translates to:
+  /// **'Nr.'**
+  String get seriesIndexShort;
+
+  /// No description provided for @metadataBookOf.
+  ///
+  /// In de, this message translates to:
+  /// **'Buch {n} von {total}'**
+  String metadataBookOf(int n, int total);
+
+  /// No description provided for @metadataDetails.
+  ///
+  /// In de, this message translates to:
+  /// **'Angaben'**
+  String get metadataDetails;
+
+  /// No description provided for @matchTab.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich'**
+  String get matchTab;
+
+  /// No description provided for @bulkTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} Bücher bearbeiten'**
+  String bulkTitle(int count);
+
+  /// No description provided for @bulkHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Angehakte Felder gelten für alle ausgewählten Bücher.'**
+  String get bulkHint;
+
+  /// No description provided for @bulkFields.
+  ///
+  /// In de, this message translates to:
+  /// **'Felder'**
+  String get bulkFields;
+
+  /// No description provided for @replaceTab.
+  ///
+  /// In de, this message translates to:
+  /// **'Suchen und ersetzen'**
+  String get replaceTab;
+
+  /// No description provided for @bulkChange.
+  ///
+  /// In de, this message translates to:
+  /// **'{field} ändern'**
+  String bulkChange(String field);
+
+  /// No description provided for @bulkMixed.
+  ///
+  /// In de, this message translates to:
+  /// **'Gemischt – bleibt, wie es ist'**
+  String get bulkMixed;
+
+  /// No description provided for @numbersSequential.
+  ///
+  /// In de, this message translates to:
+  /// **'Fortlaufend'**
+  String get numbersSequential;
+
+  /// No description provided for @numbersFrom.
+  ///
+  /// In de, this message translates to:
+  /// **'ab'**
+  String get numbersFrom;
+
+  /// No description provided for @numbersClear.
+  ///
+  /// In de, this message translates to:
+  /// **'Nummer entfernen'**
+  String get numbersClear;
+
+  /// No description provided for @numbersOrderHint.
+  ///
+  /// In de, this message translates to:
+  /// **'in der Reihenfolge der Tabelle'**
+  String get numbersOrderHint;
+
+  /// No description provided for @tagsAdd.
+  ///
+  /// In de, this message translates to:
+  /// **'Hinzufügen'**
+  String get tagsAdd;
+
+  /// No description provided for @tagsRemove.
+  ///
+  /// In de, this message translates to:
+  /// **'Entfernen'**
+  String get tagsRemove;
+
+  /// No description provided for @tagsReplace.
+  ///
+  /// In de, this message translates to:
+  /// **'Ersetzen'**
+  String get tagsReplace;
+
+  /// No description provided for @tagsReplaceFrom.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Genres …'**
+  String get tagsReplaceFrom;
+
+  /// No description provided for @tagsReplaceTo.
+  ///
+  /// In de, this message translates to:
+  /// **'… ersetzen durch'**
+  String get tagsReplaceTo;
+
+  /// No description provided for @bulkLockHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Geänderte Bücher werden gesperrt, damit der nächste Scan nichts überschreibt.'**
+  String get bulkLockHint;
+
+  /// No description provided for @preview.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorschau'**
+  String get preview;
+
+  /// No description provided for @previewTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Änderungen prüfen'**
+  String get previewTitle;
+
+  /// No description provided for @previewNothing.
+  ///
+  /// In de, this message translates to:
+  /// **'Nichts zu ändern: die Bücher haben diese Angaben schon.'**
+  String get previewNothing;
+
+  /// No description provided for @previewSummary.
+  ///
+  /// In de, this message translates to:
+  /// **'{changed, plural, =1{1 Buch wird geändert} other{{changed} Bücher werden geändert}}, {same} bleiben gleich.'**
+  String previewSummary(int changed, int same);
+
+  /// No description provided for @previewApply.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Buch ändern} other{{count} Bücher ändern}}'**
+  String previewApply(int count);
+
+  /// No description provided for @saving.
+  ///
+  /// In de, this message translates to:
+  /// **'Speichere {n} von {total} …'**
+  String saving(int n, int total);
+
+  /// No description provided for @savedBooks.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Buch gespeichert} other{{count} Bücher gespeichert}}'**
+  String savedBooks(int count);
+
+  /// No description provided for @replaceField.
+  ///
+  /// In de, this message translates to:
+  /// **'Feld'**
+  String get replaceField;
+
+  /// No description provided for @replaceFind.
+  ///
+  /// In de, this message translates to:
+  /// **'Suchen nach'**
+  String get replaceFind;
+
+  /// No description provided for @replaceWith.
+  ///
+  /// In de, this message translates to:
+  /// **'Ersetzen durch'**
+  String get replaceWith;
+
+  /// No description provided for @replaceWhole.
+  ///
+  /// In de, this message translates to:
+  /// **'Ganzer Eintrag muss passen'**
+  String get replaceWhole;
+
+  /// No description provided for @replaceCase.
+  ///
+  /// In de, this message translates to:
+  /// **'Groß- und Kleinschreibung beachten'**
+  String get replaceCase;
+
+  /// No description provided for @replaceNoMatch.
+  ///
+  /// In de, this message translates to:
+  /// **'Trifft auf keines der ausgewählten Bücher zu.'**
+  String get replaceNoMatch;
+
+  /// No description provided for @replaceMatches.
+  ///
+  /// In de, this message translates to:
+  /// **'Trifft {count} von {total} Büchern, z. B. „{example}“'**
+  String replaceMatches(int count, int total, String example);
+
+  /// No description provided for @bulkMatchHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Pro Buch wird der beste Treffer aller Quellen gesucht. Ab {score} % ist er vorausgewählt; unsichere prüfst du selbst.'**
+  String bulkMatchHint(int score);
+
+  /// No description provided for @bulkMatchLimit.
+  ///
+  /// In de, this message translates to:
+  /// **'Online-Abgleich für die ersten {max} von {total} Büchern.'**
+  String bulkMatchLimit(int max, int total);
+
+  /// No description provided for @bulkMatchOnlyEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur leere Felder füllen'**
+  String get bulkMatchOnlyEmpty;
+
+  /// No description provided for @bulkMatchReplaceCover.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorhandene Cover ersetzen'**
+  String get bulkMatchReplaceCover;
+
+  /// No description provided for @bulkMatchStart.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} Bücher online abgleichen'**
+  String bulkMatchStart(int count);
+
+  /// No description provided for @bulkMatchRunning.
+  ///
+  /// In de, this message translates to:
+  /// **'{n} von {total} gesucht'**
+  String bulkMatchRunning(int n, int total);
+
+  /// No description provided for @bulkMatchApply.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Buch aktualisieren} other{{count} Bücher aktualisieren}}'**
+  String bulkMatchApply(int count);
+
+  /// No description provided for @bulkMatchFills.
+  ///
+  /// In de, this message translates to:
+  /// **'füllt: {fields}'**
+  String bulkMatchFills(String fields);
+
+  /// No description provided for @matchCheck.
+  ///
+  /// In de, this message translates to:
+  /// **'Prüfen'**
+  String get matchCheck;
+
+  /// No description provided for @matchSearch.
+  ///
+  /// In de, this message translates to:
+  /// **'Suchen'**
+  String get matchSearch;
+
+  /// No description provided for @coverPresent.
+  ///
+  /// In de, this message translates to:
+  /// **'vorhanden'**
+  String get coverPresent;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

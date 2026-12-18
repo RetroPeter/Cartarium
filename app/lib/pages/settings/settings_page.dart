@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../../core/scope.dart';
 import '../../core/texts.dart';
 import '../../l10n/app_localizations.dart';
+import '../../metadata/editor_page.dart';
 import '../../theme/skin.dart';
 import '../admin_users.dart';
 import '../inbox_page.dart';
@@ -29,6 +30,7 @@ enum SettingsSection {
   stats(SettingsGroup.personal, Icons.insights_outlined),
   device(SettingsGroup.personal, Icons.smartphone_outlined),
   libraries(SettingsGroup.library, Icons.local_library_outlined),
+  editor(SettingsGroup.library, Icons.edit_note),
   inbox(SettingsGroup.library, Icons.move_to_inbox_outlined),
   duplicates(SettingsGroup.library, Icons.content_copy_outlined),
   names(SettingsGroup.library, Icons.label_outline),
@@ -46,6 +48,7 @@ enum SettingsSection {
 
   bool visibleTo(User user) => switch (this) {
     inbox => user.isAdmin || user.canUpload,
+    editor => user.isAdmin || user.canEdit,
     _ when group == SettingsGroup.library || group == SettingsGroup.server =>
       user.isAdmin,
     _ => true,
@@ -59,6 +62,7 @@ enum SettingsSection {
     stats => l.statistics,
     device => l.sectionDevice,
     libraries => l.libraries,
+    editor => l.navMetadata,
     inbox => l.inbox,
     duplicates => l.sectionDuplicates,
     names => l.sectionNames,
@@ -79,6 +83,7 @@ enum SettingsSection {
     stats => l.statisticsHint,
     device => l.sectionDeviceHint,
     libraries => l.sectionLibrariesHint,
+    editor => l.metadataEditorHint,
     inbox => l.inboxHint,
     duplicates => l.sectionDuplicatesHint,
     names => l.sectionNamesHint,
@@ -100,6 +105,7 @@ enum SettingsSection {
     stats => const StatsPage(),
     device => const DevicePage(),
     libraries => const LibrariesPage(),
+    editor => const MetadataEditorPage(),
     inbox => const InboxPage(),
     duplicates => const DuplicatesPage(),
     names => const NamesPage(),
@@ -253,7 +259,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 status: snap.data?[s],
                 selected: wide && s == _current,
                 wide: wide,
-                onTap: () => wide ? _select(s) : _open(s),
+                onTap: () => s == SettingsSection.editor
+                    ? openMetadataEditor(context)
+                    : wide
+                    ? _select(s)
+                    : _open(s),
               ),
             ),
           ],

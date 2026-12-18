@@ -378,6 +378,17 @@ class LibraryStats {
 
 /// Ein Treffer der Metadatensuche (Open Library, Google Books).
 class MetadataResult {
+  const MetadataResult({
+    required this.provider,
+    required this.title,
+    this.authors = const [],
+    this.description,
+    this.published,
+    this.isbn,
+    this.language,
+    this.coverUrl,
+  });
+
   MetadataResult.fromJson(Json j)
     : provider = j['provider'] as String,
       title = j['title'] as String,

@@ -18,8 +18,8 @@ const COVER_HOSTS: &[&str] = &[
     "assets.hardcover.app",
     "comicvine.gamespot.com",
 ];
-/// Open Library leitet Cover an archive.org weiter.
-const REDIRECT_SUFFIX: &str = ".archive.org";
+/// Open Library leitet Cover an archive.org oder dessen Unterdomains weiter.
+const REDIRECT_HOST: &str = "archive.org";
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -76,9 +76,12 @@ pub struct Candidate {
 
 fn allowed(url: &Url) -> bool {
     url.scheme() == "https"
-        && url
-            .host_str()
-            .is_some_and(|h| COVER_HOSTS.contains(&h) || h.ends_with(REDIRECT_SUFFIX))
+        && url.host_str().is_some_and(|h| {
+            COVER_HOSTS.contains(&h)
+                || h == REDIRECT_HOST
+                || h.strip_suffix(REDIRECT_HOST)
+                    .is_some_and(|sub| sub.ends_with('.'))
+        })
 }
 
 fn client() -> reqwest::Result<Client> {
@@ -382,6 +385,9 @@ mod tests {
         let ok = |u: &str| allowed(&Url::parse(u).unwrap());
         assert!(ok("https://covers.openlibrary.org/b/id/1-L.jpg"));
         assert!(ok("https://ia800100.us.archive.org/x.jpg"));
+        assert!(ok(
+            "https://archive.org/download/olcovers99/olcovers99-L.zip/1-L.jpg"
+        ));
         assert!(!ok("http://covers.openlibrary.org/b/id/1-L.jpg"));
         assert!(!ok("https://192.168.1.1/admin"));
         assert!(!ok("https://evilarchive.org/x"));

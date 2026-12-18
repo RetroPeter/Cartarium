@@ -12,6 +12,7 @@ import '../theme/skin.dart';
 import '../widgets/book_tiles.dart';
 import '../widgets/common.dart';
 import '../widgets/pager.dart';
+import '../metadata/editor_page.dart';
 import 'catalog_page.dart';
 import 'list_filter_sheet.dart';
 import 'shell.dart';
@@ -46,6 +47,45 @@ class LibraryPage extends StatefulWidget {
 class _LibraryPageState extends State<LibraryPage> {
   late final _settings = context.app.settings;
 
+  /// Auswahl für den Metadaten-Editor
+  bool _picking = false;
+  final _picked = <int>{};
+
+  Widget _pickable(Book b, Widget child) {
+    if (!_picking) return child;
+    final on = _picked.contains(b.id);
+    void toggle() => setState(() {
+      if (!_picked.remove(b.id) && _picked.length < maxSelection) {
+        _picked.add(b.id);
+      }
+    });
+    return Stack(
+      children: [
+        child,
+        Positioned.fill(
+          child: Semantics(
+            checked: on,
+            label: b.title,
+            child: Material(
+              color: on
+                  ? context.skin.accent.withValues(alpha: 0.12)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: toggle,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: Checkbox(value: on, onChanged: (_) => toggle()),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   /// Unter diesem Namen merkt sich das Gerät Sortierung und Ansicht; `null` = gar nicht
   late final String? _layoutKey = switch (widget) {
     LibraryPage(kind: BookKind.audiobook) => 'audiobooks',
@@ -54,6 +94,9 @@ class _LibraryPageState extends State<LibraryPage> {
     LibraryPage(query: BookQuery(shelfId: final int id)) => 'shelf-$id',
     _ => null,
   };
+  late final bool _canEdit =
+      context.app.session.user!.isAdmin || context.app.session.user!.canEdit;
+
   late ListLayout _layout = _layoutKey == null
       ? const ListLayout()
       : _settings.listLayout(_layoutKey);
@@ -274,6 +317,18 @@ class _LibraryPageState extends State<LibraryPage> {
                       ),
                     ),
                   ),
+              if (_canEdit)
+                IconButton(
+                  tooltip: l.select,
+                  onPressed: () => setState(() {
+                    _picking = !_picking;
+                    _picked.clear();
+                  }),
+                  icon: Icon(
+                    Icons.checklist,
+                    color: _picking ? skin.accent : skin.muted,
+                  ),
+                ),
               Badge(
                 isLabelVisible: _query.filter.count > 0,
                 label: Text('${_query.filter.count}'),
@@ -380,11 +435,14 @@ class _LibraryPageState extends State<LibraryPage> {
                     for (final b in row)
                       SizedBox(
                         width: tile,
-                        child: BookTile(
-                          book: b,
-                          frame: square ? 1 : 2 / 3,
-                          onChanged: () => _reset(_query),
-                          onRemove: _remover(b),
+                        child: _pickable(
+                          b,
+                          BookTile(
+                            book: b,
+                            frame: square ? 1 : 2 / 3,
+                            onChanged: () => _reset(_query),
+                            onRemove: _remover(b),
+                          ),
                         ),
                       ),
                   ],
@@ -399,10 +457,13 @@ class _LibraryPageState extends State<LibraryPage> {
         controller: _scroll,
         padding: EdgeInsets.fromLTRB(pad, 4, pad, 32),
         itemCount: books.length,
-        itemBuilder: (context, i) => BookRow(
-          book: books[i],
-          onChanged: () => _reset(_query),
-          onRemove: _remover(books[i]),
+        itemBuilder: (context, i) => _pickable(
+          books[i],
+          BookRow(
+            book: books[i],
+            onChanged: () => _reset(_query),
+            onRemove: _remover(books[i]),
+          ),
         ),
       );
     }
@@ -438,6 +499,63 @@ class _LibraryPageState extends State<LibraryPage> {
           Expanded(child: body),
           if (_pager.loading && books.isNotEmpty)
             const LinearProgressIndicator(minHeight: 2),
+          if (_picking)
+            SafeArea(
+              top: false,
+              child: Container(
+                margin: EdgeInsets.fromLTRB(pad, 6, pad, 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: skin.panel,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: skin.line),
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      l.selectedCount(_picked.length),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(
+                        () => _picked.addAll(
+                          books.take(maxSelection).map((b) => b.id),
+                        ),
+                      ),
+                      child: Text(l.selectAll),
+                    ),
+                    FilledButton.icon(
+                      onPressed: _picked.isEmpty
+                          ? null
+                          : () {
+                              final ids = _picked.toList();
+                              setState(() {
+                                _picking = false;
+                                _picked.clear();
+                              });
+                              openMetadataEditor(context, ids: ids);
+                            },
+                      icon: const Icon(Icons.edit_note),
+                      label: Text(l.openInMetadata),
+                    ),
+                    IconButton(
+                      tooltip: l.close,
+                      onPressed: () => setState(() {
+                        _picking = false;
+                        _picked.clear();
+                      }),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

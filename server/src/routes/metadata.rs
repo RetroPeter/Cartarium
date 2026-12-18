@@ -6,7 +6,7 @@ use crate::media::SeriesEntry;
 use crate::media::write::{self, Fields};
 use crate::providers::{self, Candidate, Provider};
 use crate::routes::admin::{audit, setting};
-use crate::routes::books::{people, require_visible};
+use crate::routes::books::{BookDetail, ListQuery, Page, detail, find, people, require_visible};
 use crate::state::AppState;
 use crate::{names, now, scan};
 use axum::Json;
@@ -327,6 +327,25 @@ pub struct ProviderInfo {
 }
 
 /// Welche Metadatenquellen es gibt und welche gerade nutzbar sind
+/// Bücher für den Metadaten-Editor: dieselben Filter wie die Bücherliste (dazu `missing`),
+/// aber mit allen bearbeitbaren Angaben je Buch.
+pub async fn books(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(q): Query<ListQuery>,
+) -> ApiResult<Json<Page<BookDetail>>> {
+    require_edit(&user)?;
+    let page = find(&state, &user, q).await?;
+    let mut items = Vec::with_capacity(page.items.len());
+    for book in &page.items {
+        items.push(detail(&state.db, user.id, book.id).await?);
+    }
+    Ok(Json(Page {
+        items,
+        next_cursor: page.next_cursor,
+    }))
+}
+
 pub async fn providers_list(
     State(state): State<AppState>,
     user: CurrentUser,

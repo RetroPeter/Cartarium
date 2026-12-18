@@ -65,6 +65,15 @@
   übernehmen, mit Cover-Vorschau, je Feld oder „nur fehlende“. Bearbeitete Bücher
   werden gesperrt, damit der nächste Scan nichts überschreibt; einzelne Felder lassen
   sich zusätzlich dauerhaft sperren
+- **Metadaten-Editor:** alle Bücher als Tabelle, filtern nach fehlenden Angaben
+  (Cover, Reihe, Sprache, ISBN …), Bücher anhaken und gemeinsam ändern: Autoren,
+  Reihe mit fortlaufender Nummer, Genres hinzufügen oder entfernen, Suchen und
+  Ersetzen. Jede Sammeländerung zeigt vorher eine Vorschau. Aus der Bibliothek lassen
+  sich ausgewählte Bücher direkt im Editor öffnen
+- **Online-Abgleich:** alle Quellen gleichzeitig durchsuchen, gleiche Ausgaben werden
+  zusammengefasst und nach Übereinstimmung bewertet. Ein Vergleich zeigt aktuelle und
+  neue Werte Feld für Feld. Der Sammelabgleich sucht für bis zu 50 Bücher den besten
+  Treffer; sichere Treffer ab 80 % sind vorausgewählt, unsichere prüft man selbst
 - **Namen aufräumen:** Autoren, Reihen und Genres umbenennen oder zusammenführen.
   Englische Genre-Angaben aus den Dateien werden beim Einlesen eingedeutscht, und
   umbenannte Genres gelten auch für Bücher, die später dazukommen

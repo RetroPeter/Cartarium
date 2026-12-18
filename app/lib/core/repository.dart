@@ -459,6 +459,25 @@ class Repository {
     );
   }
 
+  /// Bücher für den Metadaten-Editor mit allen Angaben. [missing]: nur Bücher, denen eines
+  /// dieser Felder fehlt (`series`, `cover`, …); [ids]: nur diese Bücher.
+  Future<Page<BookDetail>> metadataBooks(
+    BookQuery q, {
+    Set<String> missing = const {},
+    List<int>? ids,
+    String? cursor,
+    int limit = 100,
+  }) async => Page.fromJson(
+    await _api.get<Json>('/metadata/books', {
+      ...q.toQuery(),
+      if (missing.isNotEmpty) 'missing': missing.join(','),
+      if (ids != null) 'ids': ids.join(','),
+      'cursor': cursor,
+      'limit': limit,
+    }),
+    BookDetail.fromJson,
+  );
+
   /// Metadatenquellen: (Kennung, nutzbar)
   Future<List<(String, bool)>> metadataProviders() async => [
     for (final p in await _api.get<List<dynamic>>('/metadata/providers'))

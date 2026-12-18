@@ -6,7 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/skin.dart';
 import '../../widgets/common.dart';
 import '../book_dialogs.dart' show promptText;
-import '../metadata_form.dart' show providerName;
+import '../../metadata/match_panel.dart' show providerName;
 import 'settings_page.dart';
 
 /// Ein Kasten im Formular: Überschrift, Erklärung, Felder (Schlüssel beim Server)
@@ -132,7 +132,7 @@ class _ProviderSwitches extends StatelessWidget {
       runSpacing: 8,
       children: [
         for (final id in _ids)
-          FilterChip(
+          ChoiceChip(
             label: Text(providerName(id)),
             selected: !off.contains(id),
             onSelected: (on) {

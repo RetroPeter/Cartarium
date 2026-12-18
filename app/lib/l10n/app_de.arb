@@ -891,5 +891,295 @@
       }
     }
   },
-  "scanWaiting": "Wartet"
+  "scanWaiting": "Wartet",
+  "matchTitle": "Online abgleichen",
+  "matchByTitle": "Titel + Autor",
+  "matchSourceNoKey": "{name} · Schlüssel fehlt",
+  "@matchSourceNoKey": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "matchNoSources": "Keine Metadatenquelle eingerichtet oder ausgewählt.",
+  "matchSummary": "{hits} Treffer aus {sources} Quellen, {merged} doppelte zusammengefasst",
+  "@matchSummary": {
+    "placeholders": {
+      "hits": {
+        "type": "int"
+      },
+      "sources": {
+        "type": "int"
+      },
+      "merged": {
+        "type": "int"
+      }
+    }
+  },
+  "back": "Zurück",
+  "previous": "Vorheriger",
+  "next": "Nächster",
+  "matchHitOf": "Treffer {n} von {total}",
+  "@matchHitOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "matchApplyFields": "{count, plural, =1{1 Feld übernehmen} other{{count} Felder übernehmen}}",
+  "@matchApplyFields": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "matchScore": "passt zu {score} Prozent",
+  "@matchScore": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "matchBest": "Bester Treffer",
+  "matchFillsEmpty": "{count, plural, =1{füllt 1 leeres Feld} other{füllt {count} leere Felder}}",
+  "@matchFillsEmpty": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "matchCompare": "Vergleichen",
+  "matchEditions": "{count} Ausgaben zusammengefasst",
+  "@matchEditions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "fieldMissing": "fehlt",
+  "matchSame": "gleich",
+  "matchNow": "Jetzt",
+  "matchNewCover": "Neues Cover",
+  "matchLocked": "gesperrt",
+  "navMetadata": "Metadaten",
+  "metadataEditorHint": "Angaben vieler Bücher prüfen und bearbeiten: suchen, filtern, anhaken, gemeinsam ändern",
+  "metadataAllLibraries": "Alle Bibliotheken",
+  "metadataMissing": "Fehlt: {field}",
+  "@metadataMissing": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "metadataOnlySelection": "{count} aus der Bibliothek",
+  "@metadataOnlySelection": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "metadataCount": "{count, plural, =1{1 Buch} other{{count} Bücher}}",
+  "@metadataCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "metadataCountMore": "{count} Bücher geladen, weitere vorhanden",
+  "@metadataCountMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectedCount": "{count} ausgewählt",
+  "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectAllResults": "Alle Treffer auswählen",
+  "selectAll": "Alle auswählen",
+  "clearSelection": "Auswahl aufheben",
+  "select": "Auswählen",
+  "openInMetadata": "In Metadaten öffnen",
+  "seriesIndexShort": "Nr.",
+  "metadataBookOf": "Buch {n} von {total}",
+  "@metadataBookOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "metadataDetails": "Angaben",
+  "matchTab": "Abgleich",
+  "bulkTitle": "{count} Bücher bearbeiten",
+  "@bulkTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkHint": "Angehakte Felder gelten für alle ausgewählten Bücher.",
+  "bulkFields": "Felder",
+  "replaceTab": "Suchen und ersetzen",
+  "bulkChange": "{field} ändern",
+  "@bulkChange": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "bulkMixed": "Gemischt – bleibt, wie es ist",
+  "numbersSequential": "Fortlaufend",
+  "numbersFrom": "ab",
+  "numbersClear": "Nummer entfernen",
+  "numbersOrderHint": "in der Reihenfolge der Tabelle",
+  "tagsAdd": "Hinzufügen",
+  "tagsRemove": "Entfernen",
+  "tagsReplace": "Ersetzen",
+  "tagsReplaceFrom": "Diese Genres …",
+  "tagsReplaceTo": "… ersetzen durch",
+  "bulkLockHint": "Geänderte Bücher werden gesperrt, damit der nächste Scan nichts überschreibt.",
+  "preview": "Vorschau",
+  "previewTitle": "Änderungen prüfen",
+  "previewNothing": "Nichts zu ändern: die Bücher haben diese Angaben schon.",
+  "previewSummary": "{changed, plural, =1{1 Buch wird geändert} other{{changed} Bücher werden geändert}}, {same} bleiben gleich.",
+  "@previewSummary": {
+    "placeholders": {
+      "changed": {
+        "type": "int"
+      },
+      "same": {
+        "type": "int"
+      }
+    }
+  },
+  "previewApply": "{count, plural, =1{1 Buch ändern} other{{count} Bücher ändern}}",
+  "@previewApply": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "saving": "Speichere {n} von {total} …",
+  "@saving": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "savedBooks": "{count, plural, =1{1 Buch gespeichert} other{{count} Bücher gespeichert}}",
+  "@savedBooks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "replaceField": "Feld",
+  "replaceFind": "Suchen nach",
+  "replaceWith": "Ersetzen durch",
+  "replaceWhole": "Ganzer Eintrag muss passen",
+  "replaceCase": "Groß- und Kleinschreibung beachten",
+  "replaceNoMatch": "Trifft auf keines der ausgewählten Bücher zu.",
+  "replaceMatches": "Trifft {count} von {total} Büchern, z. B. „{example}“",
+  "@replaceMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "bulkMatchHint": "Pro Buch wird der beste Treffer aller Quellen gesucht. Ab {score} % ist er vorausgewählt; unsichere prüfst du selbst.",
+  "@bulkMatchHint": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkMatchLimit": "Online-Abgleich für die ersten {max} von {total} Büchern.",
+  "@bulkMatchLimit": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkMatchOnlyEmpty": "Nur leere Felder füllen",
+  "bulkMatchReplaceCover": "Vorhandene Cover ersetzen",
+  "bulkMatchStart": "{count} Bücher online abgleichen",
+  "@bulkMatchStart": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkMatchRunning": "{n} von {total} gesucht",
+  "@bulkMatchRunning": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkMatchApply": "{count, plural, =1{1 Buch aktualisieren} other{{count} Bücher aktualisieren}}",
+  "@bulkMatchApply": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bulkMatchFills": "füllt: {fields}",
+  "@bulkMatchFills": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "matchCheck": "Prüfen",
+  "matchSearch": "Suchen",
+  "coverPresent": "vorhanden"
 }

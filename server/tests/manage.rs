@@ -697,3 +697,102 @@ async fn scans_run_one_after_another() {
         .collect();
     assert!(counts.iter().sum::<i64>() > 0, "{counts:?}");
 }
+
+#[tokio::test]
+async fn metadata_editor_lists_details_and_filters_missing_fields() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let id = effi_id(&ctx, &token).await;
+
+    let (s, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/metadata/books?q=effi",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let book = &v["items"][0];
+    assert_eq!(book["id"], id);
+    assert!(
+        book["authors"].is_array() && book["tags"].is_array() && book["locked_fields"].is_array()
+    );
+
+    let missing = |v: &serde_json::Value| -> Vec<i64> {
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["id"].as_i64().unwrap())
+            .collect()
+    };
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/metadata/books?missing=published,unbekannt",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert!(missing(&v).contains(&id));
+
+    let edit = json!({"published": "1896"});
+    call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/books/{id}"),
+        Some(&token),
+        Some(edit),
+    )
+    .await;
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/metadata/books?missing=published",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert!(!missing(&v).contains(&id));
+    // Effi hat Reihen aus der Datei
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/metadata/books?missing=series",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert!(!missing(&v).contains(&id));
+    // Auswahl aus der Bibliothek
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/metadata/books?ids={id},x"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(missing(&v), vec![id]);
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/metadata/books?ids=",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert!(missing(&v).is_empty());
+    // Unbekannte Felder filtern nichts
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/metadata/books?missing=unbekannt",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert!(missing(&v).contains(&id));
+}
