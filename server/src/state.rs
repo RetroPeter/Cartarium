@@ -15,6 +15,10 @@ pub struct AppState {
     pub cfg: Arc<Config>,
     /// Bibliotheken, die gerade eingelesen werden
     pub scanning: Arc<Mutex<HashSet<i64>>>,
+    /// Bibliotheken, die auf ihren Scan warten
+    pub scan_waiting: Arc<Mutex<HashSet<i64>>>,
+    /// Immer nur ein Scan zur Zeit: viele gleichzeitige Scans belegen alle Kerne und viel Speicher
+    pub scan_gate: Arc<tokio::sync::Semaphore>,
     pub limits: Arc<LoginLimits>,
     pub guard: Arc<NetGuard>,
     pub device_auth: Arc<DeviceAuth>,
@@ -64,6 +68,8 @@ impl AppState {
             db,
             cfg: Arc::new(cfg),
             scanning: Arc::default(),
+            scan_waiting: Arc::default(),
+            scan_gate: Arc::new(tokio::sync::Semaphore::new(1)),
             limits: Arc::default(),
             guard: Arc::new(guard),
             device_auth: Arc::default(),

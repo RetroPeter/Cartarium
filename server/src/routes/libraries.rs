@@ -15,6 +15,8 @@ pub struct Library {
     paths: Vec<String>,
     book_count: i64,
     scanning: bool,
+    /// Wartet in der Warteschlange auf ihren Scan
+    waiting: bool,
 }
 
 /// Darf der Benutzer diese Bibliothek sehen? Admins sehen alles.
@@ -44,12 +46,14 @@ async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
             .fetch_all(&state.db)
             .await?;
     let scanning = state.scanning.lock().is_ok_and(|s| s.contains(&id));
+    let waiting = state.scan_waiting.lock().is_ok_and(|w| w.contains(&id));
     Ok(Library {
         id,
         name,
         paths,
         book_count,
         scanning,
+        waiting,
     })
 }
 

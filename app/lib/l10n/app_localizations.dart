@@ -3375,6 +3375,48 @@ abstract class L {
   /// In de, this message translates to:
   /// **'{received} von {total}'**
   String readerLoaded(String received, String total);
+
+  /// No description provided for @pdfStripLabel.
+  ///
+  /// In de, this message translates to:
+  /// **'PDFs senkrecht scrollen'**
+  String get pdfStripLabel;
+
+  /// No description provided for @pdfStripHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Seiten untereinander statt seitenweise blättern'**
+  String get pdfStripHint;
+
+  /// No description provided for @libraryOverlapItem.
+  ///
+  /// In de, this message translates to:
+  /// **'„{folder}“ überschneidet sich mit „{library}“'**
+  String libraryOverlapItem(String folder, String library);
+
+  /// No description provided for @libraryOverlapConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Bücher in diesen Ordnern würden doppelt eingelesen, weil ein Ordner im anderen liegt:\n\n{list}\n\nTrotzdem anlegen?'**
+  String libraryOverlapConfirm(String list);
+
+  /// No description provided for @libraryOverlapAction.
+  ///
+  /// In de, this message translates to:
+  /// **'Trotzdem anlegen'**
+  String get libraryOverlapAction;
+
+  /// No description provided for @libraryOverlapCard.
+  ///
+  /// In de, this message translates to:
+  /// **'Überschneidet sich mit „{library}“: Bücher erscheinen doppelt'**
+  String libraryOverlapCard(String library);
+
+  /// No description provided for @scanWaiting.
+  ///
+  /// In de, this message translates to:
+  /// **'Wartet'**
+  String get scanWaiting;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

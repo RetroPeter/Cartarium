@@ -621,6 +621,14 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
               onChanged: (v) => set(p.copyWith(spreadCover: v)),
             ),
         ],
+        if (kinds.contains(ReaderKind.pdf))
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.pdfStripLabel),
+            subtitle: Text(l.pdfStripHint),
+            value: p.pdfStrip,
+            onChanged: (v) => set(p.copyWith(pdfStrip: v)),
+          ),
         if (kinds.contains(ReaderKind.comic)) ...[
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

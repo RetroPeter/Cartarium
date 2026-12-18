@@ -855,5 +855,36 @@
         "type": "String"
       }
     }
-  }
+  },
+  "pdfStripLabel": "PDFs senkrecht scrollen",
+  "pdfStripHint": "Alle Seiten untereinander statt seitenweise blättern",
+  "libraryOverlapItem": "„{folder}“ überschneidet sich mit „{library}“",
+  "libraryOverlapConfirm": "Bücher in diesen Ordnern würden doppelt eingelesen, weil ein Ordner im anderen liegt:\n\n{list}\n\nTrotzdem anlegen?",
+  "libraryOverlapAction": "Trotzdem anlegen",
+  "libraryOverlapCard": "Überschneidet sich mit „{library}“: Bücher erscheinen doppelt",
+  "@libraryOverlapItem": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      },
+      "library": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryOverlapConfirm": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "@libraryOverlapCard": {
+    "placeholders": {
+      "library": {
+        "type": "String"
+      }
+    }
+  },
+  "scanWaiting": "Wartet"
 }

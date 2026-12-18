@@ -2,7 +2,7 @@ name: cartarium
 description: Cartarium – App und Weboberfläche für den Cartarium Server.
 publish_to: 'none'
 # Version (Major.Minor.Patch) + Build-Nummer; ein Test prüft, dass app_info.dart dazu passt.
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ">=3.9.0 <4.0.0"
@@ -26,6 +26,7 @@ dependencies:
   webview_flutter: ^4.14.1
   path_provider: ^2.1.6
   wakelock_plus: ^1.8.2
+  pointer_interceptor: ^0.10.1+3
 
 dev_dependencies:
   flutter_test:

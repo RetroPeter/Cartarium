@@ -58,6 +58,13 @@ pub async fn scan_all(state: AppState) {
     }
 }
 
+/// Wird die Bibliothek gerade eingelesen oder wartet sie darauf?
+pub fn busy(state: &AppState, library_id: i64) -> bool {
+    [&state.scanning, &state.scan_waiting]
+        .iter()
+        .any(|set| set.lock().is_ok_and(|s| s.contains(&library_id)))
+}
+
 fn try_lock(state: &AppState, library_id: i64) -> bool {
     state
         .scanning
@@ -115,9 +122,23 @@ pub async fn add_entry(
 }
 
 pub async fn scan_library(state: AppState, library_id: i64) {
-    // Läuft für diese Bibliothek schon ein Scan, gibt es keinen zweiten.
-    if !try_lock(&state, library_id) {
+    // Läuft oder wartet für diese Bibliothek schon ein Scan, gibt es keinen zweiten.
+    let queued = state.scan_waiting.lock().is_ok_and(|mut w| {
+        !state.scanning.lock().is_ok_and(|s| s.contains(&library_id)) && w.insert(library_id)
+    });
+    if !queued {
         return;
+    }
+    // Warteschlange: ein Scan nach dem anderen
+    let Ok(_permit) = state.scan_gate.acquire().await else {
+        return;
+    };
+    if let Ok(mut w) = state.scan_waiting.lock() {
+        w.remove(&library_id);
+    }
+    // Nimmt der Eingang gerade ein einzelnes Buch auf, kurz warten
+    while !try_lock(&state, library_id) {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
     let started = std::time::Instant::now();
     match run(&state, library_id).await {

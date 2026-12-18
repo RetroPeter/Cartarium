@@ -1,5 +1,6 @@
 // Gesten für feste Seiten (Comics, PDF), wie sie die frühere App hatte:
-//  - zwei Finger zoomen (bis 5-fach) und verschieben dabei,
+//  - zwei Finger zoomen (bis 5-fach) und verschieben dabei; am PC ebenso zwei Finger auf
+//    dem Touchpad oder Strg + Mausrad, um die Stelle unter dem Mauszeiger,
 //  - ein Finger verschiebt, solange vergrößert ist oder die Seite in diese Richtung übersteht,
 //  - sonst blättert ein waagerechter Wisch; die Seite folgt dem Finger.
 // Die Schwellen fürs Blättern sind dieselben wie bei E-Books.
@@ -9,6 +10,7 @@ const TURN = 0.15 // Anteil der Breite, ab dem ein ruhiger Wisch blättert
 const FLICK = 0.3 // px/ms, ab hier blättert schon ein kurzer Schnipp
 const MAX_ZOOM = 5
 const SLIDE_MS = 220
+const WHEEL_SETTLE_MS = 150 // so lange nach dem letzten Mausrad-Schritt erst scharf zeichnen
 
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const nextFrame = () => new Promise(requestAnimationFrame)
@@ -171,12 +173,64 @@ export function fixedGestures({ host, turn, fitZoom, canSwipe }) {
     )
   }
 
-  /** Touch-Ereignisse eines Dokuments (Seitenrahmen oder Rand daneben) übernehmen */
+  // Zoomen am PC: Touchpad-Spreizen kommt als Mausrad mit Strg (Safari: eigene Gesten).
+  // Während der Geste wird nur vorgeschaut (wie beim Spreizen mit den Fingern),
+  // gezeichnet wird erst, wenn sie zur Ruhe kommt.
+  let pinch = null
+  let settle = 0
+
+  const pinchStart = event => {
+    if (zoom === 1) base = host.renderScale || 1
+    const rect = host.getBoundingClientRect()
+    const offset = screenOffset(event, event)
+    const at = { x: event.screenX, y: event.screenY }
+    pinch = {
+      zoom, scale: zoom, mid: at,
+      focus: { x: at.x - offset.x - rect.left, y: at.y - offset.y - rect.top },
+      left: host.scrollLeft, top: host.scrollTop,
+    }
+  }
+
+  const pinchTo = scale => {
+    pinch.scale = Math.min(MAX_ZOOM, Math.max(1, scale))
+    const { x, y } = pinch.focus
+    setOffset(0, 0, pinch.scale / pinch.zoom, `${x}px ${y}px`)
+  }
+
+  const pinchEnd = () => {
+    const t = pinch
+    pinch = null
+    if (t) commitZoom(t)
+  }
+
+  const onWheel = event => {
+    if (!event.ctrlKey || sliding) return
+    event.preventDefault()
+    if (!pinch) pinchStart(event)
+    pinchTo(pinch.scale * Math.exp(-event.deltaY * 0.01))
+    clearTimeout(settle)
+    settle = setTimeout(pinchEnd, WHEEL_SETTLE_MS)
+  }
+
+  const onGestureStart = event => {
+    event.preventDefault()
+    if (!sliding) pinchStart(event)
+  }
+  const onGestureChange = event => {
+    event.preventDefault()
+    if (pinch) pinchTo(pinch.zoom * event.scale)
+  }
+
+  /** Touch-, Mausrad- und Gesten-Ereignisse eines Dokuments (Seitenrahmen oder Rand daneben) übernehmen */
   const attach = target => {
     target.addEventListener('touchstart', onStart, { passive: true })
     target.addEventListener('touchmove', onMove, { passive: false })
     target.addEventListener('touchend', onEnd)
     target.addEventListener('touchcancel', onEnd)
+    target.addEventListener('wheel', onWheel, { passive: false })
+    target.addEventListener('gesturestart', onGestureStart)
+    target.addEventListener('gesturechange', onGestureChange)
+    target.addEventListener('gestureend', pinchEnd)
   }
 
   host.style.touchAction = 'none'
@@ -211,13 +265,24 @@ export function stripZoom(strip) {
     const [a, b] = event.touches
     if (!pinch || !b) return
     event.preventDefault()
-    const next = Math.min(MAX_ZOOM, Math.max(1, pinch.zoom * distance(a, b) / pinch.dist))
+    zoomTo(pinch.zoom * distance(a, b) / pinch.dist, pinch.x, pinch.y)
+  }, { passive: false })
+  strip.addEventListener('touchend', event => { if (event.touches.length < 2) pinch = null })
+  // Touchpad-Spreizen und Strg + Mausrad am PC, um die Stelle unter dem Mauszeiger
+  strip.addEventListener('wheel', event => {
+    if (!event.ctrlKey) return
+    event.preventDefault()
+    const rect = strip.getBoundingClientRect()
+    zoomTo(zoom * Math.exp(-event.deltaY * 0.01), event.clientX - rect.left, event.clientY - rect.top)
+  }, { passive: false })
+  /** Neue Bildbreite; der Punkt (x, y) im Streifen bleibt an seiner Stelle */
+  function zoomTo(scale, x, y) {
+    const next = Math.min(MAX_ZOOM, Math.max(1, scale))
     const k = next / zoom
-    const left = (strip.scrollLeft + pinch.x) * k - pinch.x
-    const top = (strip.scrollTop + pinch.y) * k - pinch.y
+    const left = (strip.scrollLeft + x) * k - x
+    const top = (strip.scrollTop + y) * k - y
     zoom = next
     apply()
     strip.scrollTo(left, top)
-  }, { passive: false })
-  strip.addEventListener('touchend', event => { if (event.touches.length < 2) pinch = null })
+  }
 }

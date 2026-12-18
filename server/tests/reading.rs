@@ -3,6 +3,7 @@
 mod common;
 
 use axum::http::StatusCode;
+use cartarium_server::scan;
 use common::*;
 use serde_json::{Value, json};
 
@@ -1012,10 +1013,10 @@ async fn locked_fields_survive_refresh() {
     // Abgleich aus der Datei: der gesperrte Titel bleibt, die Beschreibung kommt aus der Datei
     let (s, _) = call(&ctx, "POST", &format!("{uri}/refresh"), Some(&token), None).await;
     assert_eq!(s, StatusCode::ACCEPTED);
-    while ctx.state.scanning.lock().unwrap().contains(&lib) {
+    while scan::busy(&ctx.state, lib) {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    cartarium_server::scan::scan_library(ctx.state.clone(), lib).await;
+    scan::scan_library(ctx.state.clone(), lib).await;
     let (_, v) = call(&ctx, "GET", &uri, Some(&token), None).await;
     assert_eq!(v["title"], "Mein Titel");
     assert_eq!(v["description"], before["description"]);

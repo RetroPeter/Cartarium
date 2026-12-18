@@ -14,7 +14,7 @@
 
 - **Cartarium Server** (`server/`): läuft auf deiner NAS oder deinem Server, liest deine
   Bücherordner ein und stellt sie bereit. Geschrieben in Rust, ein einziges Programm
-  mit SQLite – schnell und sparsam (im Leerlauf rund 10 MB Arbeitsspeicher).
+  mit SQLite – schnell und sparsam (im Leerlauf rund 25 MB Arbeitsspeicher).
 - **Cartarium-App** (`app/`): App für Android und iOS, geschrieben in Flutter. Dieselbe
   App läuft als **Weboberfläche** im Browser; der Server liefert sie unter seiner
   Adresse mit aus.
@@ -50,7 +50,8 @@
 - **Reader:** Blättern per Tippen, Wischen oder Pfeiltasten; ein Tipp in die Mitte
   blendet die Leisten aus (Vollbild, auch auf Tablet und PC). E-Books mit bis zu drei
   Spalten, Text kopieren und Suche im Buch aus der Auswahl. Comics und PDFs mit
-  Zwei-Finger-Zoom, „an Höhe anpassen“, Leserichtung rechts nach links und Diashow.
+  Zwei-Finger-Zoom (am PC per Touchpad oder Strg + Mausrad), „an Höhe anpassen“,
+  Leserichtung rechts nach links, Diashow und auf Wunsch alle Seiten untereinander zum Scrollen.
   Beim Öffnen zeigt ein Ladebildschirm Cover und Fortschritt des Downloads
 - **Notizen:** Lesezeichen, Markierungen und Notizen, Notizbuch über alle Bücher mit
   Export als Markdown, eigene Bewertung und Rezension

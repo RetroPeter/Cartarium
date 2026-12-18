@@ -546,5 +546,12 @@
   "statusRestorePending": "Restart needed",
   "err_network_not_allowed": "The server only accepts connections from the home network or via VPN.",
   "readerLoading": "Loading book",
-  "readerLoaded": "{received} of {total}"
+  "readerLoaded": "{received} of {total}",
+  "pdfStripLabel": "Scroll PDFs vertically",
+  "pdfStripHint": "All pages below each other instead of turning pages",
+  "libraryOverlapItem": "“{folder}” overlaps with “{library}”",
+  "libraryOverlapConfirm": "Books in these folders would be read twice, because one folder lies inside the other:\n\n{list}\n\nAdd anyway?",
+  "libraryOverlapAction": "Add anyway",
+  "libraryOverlapCard": "Overlaps with “{library}”: books appear twice",
+  "scanWaiting": "Waiting"
 }

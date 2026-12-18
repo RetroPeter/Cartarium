@@ -152,7 +152,7 @@ pub async fn library(ctx: &Ctx, token: &str) -> i64 {
     assert_eq!(s, StatusCode::CREATED, "{v}");
     let id = v["id"].as_i64().unwrap();
     // Der Hintergrund-Scan kann noch laufen; ein zweiter wartet dann nicht. Daher bis zum Ende abwarten.
-    while ctx.state.scanning.lock().unwrap().contains(&id) {
+    while scan::busy(&ctx.state, id) {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     scan::scan_library(ctx.state.clone(), id).await;

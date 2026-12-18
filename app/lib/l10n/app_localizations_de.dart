@@ -1845,4 +1845,32 @@ class LDe extends L {
   String readerLoaded(String received, String total) {
     return '$received von $total';
   }
+
+  @override
+  String get pdfStripLabel => 'PDFs senkrecht scrollen';
+
+  @override
+  String get pdfStripHint =>
+      'Alle Seiten untereinander statt seitenweise blättern';
+
+  @override
+  String libraryOverlapItem(String folder, String library) {
+    return '„$folder“ überschneidet sich mit „$library“';
+  }
+
+  @override
+  String libraryOverlapConfirm(String list) {
+    return 'Bücher in diesen Ordnern würden doppelt eingelesen, weil ein Ordner im anderen liegt:\n\n$list\n\nTrotzdem anlegen?';
+  }
+
+  @override
+  String get libraryOverlapAction => 'Trotzdem anlegen';
+
+  @override
+  String libraryOverlapCard(String library) {
+    return 'Überschneidet sich mit „$library“: Bücher erscheinen doppelt';
+  }
+
+  @override
+  String get scanWaiting => 'Wartet';
 }

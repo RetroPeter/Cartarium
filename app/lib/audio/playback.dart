@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/models.dart';
@@ -219,12 +221,7 @@ class Playback extends ChangeNotifier implements PlayerControls {
     final (ticket, token) = online
         ? await (_repo.streamTicket(book.id), _repo.freshToken()).wait
         : (null, null);
-    final cover = _store?.cover(book.id);
-    final artUri =
-        cover?.uri ??
-        (book.hasCover && token != null
-            ? Uri.parse(_repo.coverUrl(book.id))
-            : null);
+    final artUri = await _artUri(token);
     AudioSource source(int n, BookFile f) {
       final item = MediaItem(
         id: 'book-${book.id}-${f.position}',
@@ -234,7 +231,9 @@ class Playback extends ChangeNotifier implements PlayerControls {
         album: book.title,
         artist: book.authorLine,
         artUri: artUri,
-        artHeaders: token == null ? null : {'Authorization': 'Bearer $token'},
+        artHeaders: kIsWeb && token != null
+            ? {'Authorization': 'Bearer $token'}
+            : null,
       );
       final file = local[n];
       return file != null
@@ -250,6 +249,26 @@ class Playback extends ChangeNotifier implements PlayerControls {
       initialIndex: i,
       initialPosition: position,
     );
+  }
+
+  /// Cover für Sperrbildschirm und Kontrollzentrum. In der App als Datei: Android und
+  /// iOS laden eine Adresse mit Anmeldung nicht zuverlässig nach, eine Datei immer.
+  Future<Uri?> _artUri(String? token) async {
+    if (_store?.cover(book.id) case final file?) return file.uri;
+    if (!book.hasCover) return null;
+    if (kIsWeb)
+      return token == null ? null : Uri.parse(_repo.coverUrl(book.id));
+    try {
+      final dir = await getTemporaryDirectory();
+      // Mit Änderungszeit im Namen: ein neues Cover bekommt eine neue Datei
+      final file = File('${dir.path}/cover-${book.id}-${book.updatedAt}.img');
+      if (!await file.exists()) {
+        await file.writeAsBytes(await _repo.cover(book.id), flush: true);
+      }
+      return file.uri;
+    } catch (_) {
+      return null; // ohne Cover spielt es trotzdem
+    }
   }
 
   bool _recovering = false;

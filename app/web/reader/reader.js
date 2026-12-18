@@ -29,7 +29,7 @@ let style = {
   pageTurn: 'both',
   // PDF und Comics: 'fit-page' | 'fit-width' | 'fit-height' | Faktor; Doppelseiten (Titelseite
   // einzeln oder mit Seite 2); Comics untereinander und von rechts nach links (Manga)
-  zoom: 'fit-page', spread: true, spreadCover: true, strip: false, rtl: false,
+  zoom: 'fit-page', spread: true, spreadCover: true, strip: false, pdfStrip: false, rtl: false,
 }
 
 const isDark = hex => {
@@ -93,7 +93,7 @@ const applyFixed = r => {
     r.setAttribute('zoom', String(style.zoom))
     const index = r.index
     if (applyLayout(r) && index >= 0) await r.goTo({ index })
-    const wantStrip = style.strip && isComic
+    const wantStrip = isComic ? style.strip : isPdf && style.pdfStrip
     if (wantStrip && !strip) showStrip()
     else if (!wantStrip && strip) hideStrip()
   }).catch(() => {})
@@ -118,9 +118,10 @@ const applyLayout = r => {
   return true
 }
 
-// ---- Comics als Long-Strip: alle Seiten untereinander, Bilder erst kurz vor dem Sichtbarwerden ----
+// ---- Comics und PDFs als Long-Strip: alle Seiten untereinander, Bilder erst kurz vor dem Sichtbarwerden ----
 
 let isComic = false
+let isPdf = false
 let strip = null
 
 function showStrip() {
@@ -326,6 +327,7 @@ async function open({ url, token, name, pages, locator, style: s, annotations: l
   try {
     const headers = token ? { Authorization: `Bearer ${token}` } : {}
     isComic = /\.(cbz|cbr|cb7|cbt)$/i.test(name)
+    isPdf = /\.pdf$/i.test(name)
     const file = pages?.count > 0
       ? pagedComic(pages, headers, name)
       : new File([await download(url, headers)], name)

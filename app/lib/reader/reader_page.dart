@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/models.dart';
@@ -561,12 +562,14 @@ class _ReaderPageState extends State<ReaderPage> {
             right: 0,
             bottom: _chrome ? 12 : 24,
             child: Center(
-              child: _SelectionBar(
-                onHighlight: _notes ? _highlight : null,
-                onNote: _notes ? () => _highlight(withNote: true) : null,
-                onCopy: _copySelection,
-                onSearch: _fixed ? null : _searchSelection,
-                onClose: _clearSelection,
+              child: PointerInterceptor(
+                child: _SelectionBar(
+                  onHighlight: _notes ? _highlight : null,
+                  onNote: _notes ? () => _highlight(withNote: true) : null,
+                  onCopy: _copySelection,
+                  onSearch: _fixed ? null : _searchSelection,
+                  onClose: _clearSelection,
+                ),
               ),
             ),
           ),
@@ -586,14 +589,25 @@ class _ReaderPageState extends State<ReaderPage> {
         child: Scaffold(
           backgroundColor: background,
           // Seite ganz; die Leisten liegen darüber und kommen und gehen mit
-          // einem Tipp in die Mitte, ohne dass der Text neu umbricht
+          // einem Tipp in die Mitte, ohne dass der Text neu umbricht.
+          // PointerInterceptor: im Browser landen Klicks sonst im Buchrahmen darunter
           body: Stack(
             children: [
               Positioned.fill(child: SafeArea(child: page)),
               if (showChrome) ...[
-                Positioned(top: 0, left: 0, right: 0, child: _topBar()),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: PointerInterceptor(child: _topBar()),
+                ),
                 if (_loaded)
-                  Positioned(left: 0, right: 0, bottom: 0, child: _bottomBar()),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: PointerInterceptor(child: _bottomBar()),
+                  ),
               ],
             ],
           ),
@@ -778,12 +792,14 @@ class _EdgeArrow extends StatelessWidget {
       left: left ? 4 : null,
       right: left ? null : 4,
       child: Center(
-        child: IconButton(
-          tooltip: left ? l.previousPage : l.nextPage,
-          iconSize: 32,
-          color: context.skin.muted,
-          icon: Icon(left ? Icons.chevron_left : Icons.chevron_right),
-          onPressed: onTap,
+        child: PointerInterceptor(
+          child: IconButton(
+            tooltip: left ? l.previousPage : l.nextPage,
+            iconSize: 32,
+            color: context.skin.muted,
+            icon: Icon(left ? Icons.chevron_left : Icons.chevron_right),
+            onPressed: onTap,
+          ),
         ),
       ),
     );

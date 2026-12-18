@@ -83,6 +83,7 @@ class ReaderPrefs {
     this.spread = true,
     this.spreadCover = true,
     this.strip = false,
+    this.pdfStrip = false,
     this.rtl = false,
     this.slideshowSeconds = 5,
     this.customFont,
@@ -115,6 +116,7 @@ class ReaderPrefs {
       spread: j['spread'] as bool? ?? d.spread,
       spreadCover: j['spreadCover'] as bool? ?? d.spreadCover,
       strip: j['strip'] as bool? ?? d.strip,
+      pdfStrip: j['pdfStrip'] as bool? ?? d.pdfStrip,
       rtl: j['rtl'] as bool? ?? d.rtl,
       slideshowSeconds: slideshowChoices.contains(j['slideshowSeconds'])
           ? j['slideshowSeconds']! as int
@@ -147,6 +149,9 @@ class ReaderPrefs {
   /// Comics untereinander statt seitenweise
   final bool strip;
 
+  /// PDFs untereinander zum Scrollen statt seitenweise
+  final bool pdfStrip;
+
   /// Comics von rechts nach links (Manga)
   final bool rtl;
 
@@ -172,6 +177,7 @@ class ReaderPrefs {
     'spread': spread,
     'spreadCover': spreadCover,
     'strip': strip,
+    'pdfStrip': pdfStrip,
     'rtl': rtl,
     'slideshowSeconds': slideshowSeconds,
     'customFont': customFont,
@@ -193,6 +199,7 @@ class ReaderPrefs {
     bool? spread,
     bool? spreadCover,
     bool? strip,
+    bool? pdfStrip,
     bool? rtl,
     int? slideshowSeconds,
     // Eigene Schrift abwählen geht über [font]: dann ist customFont wieder leer
@@ -213,6 +220,7 @@ class ReaderPrefs {
     spread: spread ?? this.spread,
     spreadCover: spreadCover ?? this.spreadCover,
     strip: strip ?? this.strip,
+    pdfStrip: pdfStrip ?? this.pdfStrip,
     rtl: rtl ?? this.rtl,
     slideshowSeconds: slideshowSeconds ?? this.slideshowSeconds,
     customFont: font != null ? customFont : customFont ?? this.customFont,
@@ -241,6 +249,7 @@ class ReaderPrefs {
     'spread': spread,
     'spreadCover': spreadCover,
     'strip': strip,
+    'pdfStrip': pdfStrip,
     'rtl': rtl,
   };
 }

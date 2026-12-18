@@ -9,6 +9,7 @@ import '../../theme/skin.dart';
 import '../../widgets/book_tiles.dart';
 import '../../widgets/common.dart';
 import '../library_picker.dart';
+import 'library_overlap.dart';
 
 /// Bibliotheken anlegen, einlesen und entfernen (nur Admins).
 class LibrariesPage extends StatelessWidget {
@@ -209,7 +210,7 @@ class _LibrariesState extends State<_Libraries> {
         _error = null;
       });
       _poll?.cancel();
-      if (libs.any((l) => l.scanning))
+      if (libs.any((l) => l.scanning || l.waiting))
         _poll = Timer(const Duration(seconds: 4), _load);
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -219,7 +220,27 @@ class _LibrariesState extends State<_Libraries> {
   Future<void> _add() async {
     final picked = await pickLibraryFolders(context);
     if (picked == null || !mounted) return;
+    final l = context.l;
     final repo = context.repo;
+    // Vor doppelt eingelesenen Büchern warnen: auch gewählte Ordner untereinander zählen
+    final known = [
+      for (final lib in _libraries ?? const <Library>[]) (lib.name, lib.paths),
+    ];
+    final clashes = <String>[];
+    for (final (name, path) in picked) {
+      final other = overlappingLibrary(path, known);
+      if (other != null) clashes.add('• ${l.libraryOverlapItem(path, other)}');
+      known.add((name, [path]));
+    }
+    if (clashes.isNotEmpty &&
+        !await confirm(
+          context,
+          l.libraryOverlapConfirm(clashes.join('\n')),
+          action: l.libraryOverlapAction,
+        )) {
+      return;
+    }
+    if (!mounted) return;
     // Jeder Ordner eine eigene Bibliothek
     if (await run(context, () async {
       for (final (name, path) in picked) {
@@ -227,6 +248,18 @@ class _LibrariesState extends State<_Libraries> {
       }
     }))
       _load();
+  }
+
+  /// Andere Bibliothek, deren Ordner sich mit einem Ordner von [lib] überschneidet
+  static String? _overlap(Library lib, List<Library> all) {
+    final others = [
+      for (final o in all)
+        if (o.id != lib.id) (o.name, o.paths),
+    ];
+    for (final path in lib.paths) {
+      if (overlappingLibrary(path, others) case final name?) return name;
+    }
+    return null;
   }
 
   @override
@@ -262,6 +295,17 @@ class _LibrariesState extends State<_Libraries> {
                           '${lib.paths.join(', ')} · ${l.bookCount(lib.bookCount)}',
                           style: TextStyle(color: skin.muted, fontSize: 13),
                         ),
+                        if (_overlap(lib, libs) case final other?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              l.libraryOverlapCard(other),
+                              style: const TextStyle(
+                                color: Skin.danger,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -275,12 +319,18 @@ class _LibrariesState extends State<_Libraries> {
                           height: 8,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: lib.scanning ? skin.accent : Skin.ok,
+                            color: lib.scanning || lib.waiting
+                                ? skin.accent
+                                : Skin.ok,
                           ),
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          lib.scanning ? l.scanning : l.ready,
+                          lib.scanning
+                              ? l.scanning
+                              : lib.waiting
+                              ? l.scanWaiting
+                              : l.ready,
                           style: TextStyle(fontSize: 13, color: skin.body),
                         ),
                       ],
@@ -289,7 +339,7 @@ class _LibrariesState extends State<_Libraries> {
                   IconButton(
                     tooltip: l.scanNow,
                     icon: Icon(Icons.refresh, color: skin.accent),
-                    onPressed: lib.scanning
+                    onPressed: lib.scanning || lib.waiting
                         ? null
                         : () async {
                             if (await run(

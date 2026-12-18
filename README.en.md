@@ -14,7 +14,7 @@
 
 - **Cartarium Server** (`server/`): runs on your NAS or server, scans your book
   folders and serves them. Written in Rust, a single program with SQLite – fast and
-  lean (around 10 MB of memory when idle).
+  lean (around 25 MB of memory when idle).
 - **Cartarium app** (`app/`): app for Android and iOS, written in Flutter. The same
   app runs as the **web interface** in the browser; the server serves it at its own
   address.
@@ -50,7 +50,8 @@
 - **Reader:** turn pages by tapping, swiping or with the arrow keys; a tap in the
   middle hides the bars (full screen, also on tablet and PC). E-books with up to three
   columns, copying text and searching the book from a selection. Comics and PDFs with
-  pinch zoom, "fit height", right-to-left reading and a slideshow. While a book
+  pinch zoom (on a PC via touchpad or Ctrl + mouse wheel), "fit height",
+  right-to-left reading, a slideshow and, if you like, all pages below each other for scrolling. While a book
   opens, a loading screen shows the cover and the download progress
 - **Notes:** bookmarks, highlights and notes, a notebook across all books with
   Markdown export, personal rating and review

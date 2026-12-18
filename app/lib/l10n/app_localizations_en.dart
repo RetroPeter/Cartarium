@@ -1828,4 +1828,32 @@ class LEn extends L {
   String readerLoaded(String received, String total) {
     return '$received of $total';
   }
+
+  @override
+  String get pdfStripLabel => 'Scroll PDFs vertically';
+
+  @override
+  String get pdfStripHint =>
+      'All pages below each other instead of turning pages';
+
+  @override
+  String libraryOverlapItem(String folder, String library) {
+    return '“$folder” overlaps with “$library”';
+  }
+
+  @override
+  String libraryOverlapConfirm(String list) {
+    return 'Books in these folders would be read twice, because one folder lies inside the other:\n\n$list\n\nAdd anyway?';
+  }
+
+  @override
+  String get libraryOverlapAction => 'Add anyway';
+
+  @override
+  String libraryOverlapCard(String library) {
+    return 'Overlaps with “$library”: books appear twice';
+  }
+
+  @override
+  String get scanWaiting => 'Waiting';
 }

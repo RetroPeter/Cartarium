@@ -180,11 +180,11 @@ pub struct Jobs {
 }
 
 pub async fn jobs(State(state): State<AppState>, _: Admin) -> Json<Jobs> {
-    let mut scanning_libraries: Vec<i64> = state
-        .scanning
-        .lock()
-        .map(|s| s.iter().copied().collect())
-        .unwrap_or_default();
+    // Laufende und wartende Scans: beides ist noch Arbeit für den Server
+    let mut scanning_libraries: Vec<i64> = [&state.scanning, &state.scan_waiting]
+        .iter()
+        .flat_map(|set| set.lock().map(|s| s.clone()).unwrap_or_default())
+        .collect();
     scanning_libraries.sort_unstable();
     Json(Jobs { scanning_libraries })
 }

@@ -313,13 +313,17 @@ class Library {
       name = j['name'] as String,
       paths = _strings(j['paths']),
       bookCount = j['book_count'] as int,
-      scanning = j['scanning'] as bool;
+      scanning = j['scanning'] as bool,
+      waiting = j['waiting'] == true;
 
   final int id;
   final String name;
   final List<String> paths;
   final int bookCount;
   final bool scanning;
+
+  /// Wartet, bis die Scans der anderen Bibliotheken durch sind (immer nur einer zur Zeit)
+  final bool waiting;
 }
 
 class Shelf {

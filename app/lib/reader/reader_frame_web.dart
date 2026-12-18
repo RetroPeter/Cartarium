@@ -55,18 +55,27 @@ class _ReaderFrameState extends State<ReaderFrame> implements ReaderChannel {
     );
   }
 
+  /// Liegt ein Blatt oder Dialog über dem Leser, nimmt der Rahmen keine Klicks an;
+  /// sonst landen sie im Buch statt im Blatt darüber.
+  String _pointerEvents(BuildContext context) =>
+      ModalRoute.of(context)?.isCurrent ?? true ? '' : 'none';
+
   @override
-  Widget build(BuildContext context) => HtmlElementView.fromTagName(
-    tagName: 'iframe',
-    onElementCreated: (element) {
-      final frame = element as web.HTMLIFrameElement
-        ..src = widget.url
-        ..title = 'Cartarium'
-        ..style.border = 'none'
-        ..style.width = '100%'
-        ..style.height = '100%';
-      _frame = frame;
-      widget.onCreated(this);
-    },
-  );
+  Widget build(BuildContext context) {
+    _frame?.style.pointerEvents = _pointerEvents(context);
+    return HtmlElementView.fromTagName(
+      tagName: 'iframe',
+      onElementCreated: (element) {
+        final frame = element as web.HTMLIFrameElement
+          ..src = widget.url
+          ..title = 'Cartarium'
+          ..style.border = 'none'
+          ..style.width = '100%'
+          ..style.height = '100%'
+          ..style.pointerEvents = _pointerEvents(context);
+        _frame = frame;
+        widget.onCreated(this);
+      },
+    );
+  }
 }

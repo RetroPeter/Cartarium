@@ -147,6 +147,7 @@ export const makePDF = async file => {
     book.toc = outline?.map(makeTOCItem)
 
     const cache = new Map()
+    const images = new Map()
     book.sections = Array.from({ length: pdf.numPages }).map((_, i) => ({
         id: i,
         load: async () => {
@@ -154,6 +155,21 @@ export const makePDF = async file => {
             if (cached) return cached
             const url = await renderPage(await pdf.getPage(i + 1))
             cache.set(i, url)
+            return url
+        },
+        // Für den Long-Strip: die Seite als Bild, so breit wie ein großer Bildschirm
+        loadImage: async () => {
+            const cached = images.get(i)
+            if (cached) return cached
+            const page = await pdf.getPage(i + 1)
+            const width = Math.min(2400, 1200 * (globalThis.devicePixelRatio || 1))
+            const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
+            const canvas = document.createElement('canvas')
+            canvas.width = viewport.width
+            canvas.height = viewport.height
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
+            const url = URL.createObjectURL(await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9)))
+            images.set(i, url)
             return url
         },
         size: 1000,
