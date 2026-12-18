@@ -185,6 +185,15 @@ and manually via "Run workflow". Before that, `cargo clippy` (warnings count as
 errors) and `cargo test` run; if either fails, no image is built. The image is
 published as `ghcr.io/retropeter/cartarium` with `latest` and the version number.
 
+The apps are only built on demand ("Run workflow"):
+
+- `ios.yml`: unsigned IPA for testing
+- `android-store.yml`: signed app bundle (AAB) for Google Play, uploaded by hand in the Play Console
+- `ios-store.yml`: signed IPA for the App Store, optionally straight to TestFlight
+
+The build number is the run number of the respective workflow. Keys and certificates are
+stored as repository secrets on GitHub (`ANDROID_*`, `APPLE_*`, `APPSTORE_*`), never in the repo.
+
 ## Building yourself
 
 Requires [Rust](https://rustup.rs) (stable) and [Flutter](https://flutter.dev) (stable).

@@ -190,6 +190,15 @@ Fehler) und `cargo test`; schlägt eines davon fehl, entsteht kein Image. Das Im
 wird unter `ghcr.io/retropeter/cartarium` mit `latest` und der Versionsnummer
 veröffentlicht.
 
+Die Apps entstehen nur auf Knopfdruck („Run workflow“):
+
+- `ios.yml`: unsignierte IPA zum Testen
+- `android-store.yml`: signiertes App-Bundle (AAB) für Google Play, Upload in der Play Console von Hand
+- `ios-store.yml`: signierte IPA für den App Store, wahlweise direkt zu TestFlight
+
+Die Build-Nummer ist die Laufnummer des jeweiligen Workflows. Schlüssel und Zertifikate
+liegen als Repository-Secrets bei GitHub (`ANDROID_*`, `APPLE_*`, `APPSTORE_*`), nie im Repo.
+
 ## Selbst bauen
 
 Voraussetzung sind [Rust](https://rustup.rs) (stable) und [Flutter](https://flutter.dev) (stable).

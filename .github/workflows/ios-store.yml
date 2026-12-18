@@ -1,0 +1,94 @@
+name: iOS-Store
+
+# Signierte IPA für den App Store; läuft nur von Hand („Run workflow“).
+# Wahlweise direkt zu TestFlight hochladen, die IPA liegt immer auch als Download bereit.
+# Build-Nummer = Laufnummer dieses Workflows.
+on:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Direkt zu TestFlight hochladen"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - run: flutter pub get
+      - uses: apple-actions/import-codesign-certs@v7
+        with:
+          p12-file-base64: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+          p12-password: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+      - id: profile
+        uses: apple-actions/download-provisioning-profiles@v7
+        with:
+          bundle-id: de.retropeter.cartarium
+          profile-type: IOS_APP_STORE
+          issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPSTORE_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_KEY_P8 }}
+      - name: Signatur einstellen
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE: ${{ fromJSON(steps.profile.outputs.profiles)[0].name }}
+        run: |
+          # Nur hier im Lauf: lokal bleibt die automatische Signatur
+          cat >> ios/Flutter/Release.xcconfig <<EOF
+          CODE_SIGN_STYLE=Manual
+          DEVELOPMENT_TEAM=$TEAM_ID
+          CODE_SIGN_IDENTITY=Apple Distribution
+          CODE_SIGN_IDENTITY[sdk=iphoneos*]=Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER=$PROFILE
+          EOF
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>de.retropeter.cartarium</key><string>$PROFILE</string>
+            </dict>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+      - name: IPA bauen
+        run: flutter build ipa --release --build-number=${{ github.run_number }} --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
+      - name: Benennen
+        id: name
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed -E 's/version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+          IPA="Cartarium-$VERSION-${{ github.run_number }}.ipa"
+          mv build/ios/ipa/*.ipa "$IPA"
+          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
+      - name: Zu TestFlight hochladen
+        if: inputs.testflight
+        uses: apple-actions/upload-testflight-build@v5
+        with:
+          app-path: app/${{ steps.name.outputs.ipa }}
+          issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPSTORE_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_KEY_P8 }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cartarium-iOS-Store
+          path: app/Cartarium-*.ipa
