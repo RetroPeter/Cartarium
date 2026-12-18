@@ -50,14 +50,25 @@ jobs:
         run: |
           # Der Schlüsselbund liest nur .p12 mit 3DES/SHA1; neuere OpenSSL-Exporte daher umpacken
           OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+          "$OPENSSL" version
           echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/in.p12"
-          if ! "$OPENSSL" pkcs12 -in "$RUNNER_TEMP/in.p12" -passin env:P12_PASSWORD -nodes -out "$RUNNER_TEMP/dist.pem" 2>/dev/null \
-            && ! "$OPENSSL" pkcs12 -legacy -in "$RUNNER_TEMP/in.p12" -passin env:P12_PASSWORD -nodes -out "$RUNNER_TEMP/dist.pem" 2>/dev/null; then
+          echo "Größe der .p12: $(wc -c < "$RUNNER_TEMP/in.p12") Bytes"
+          read_p12() { "$OPENSSL" pkcs12 $1 -in "$RUNNER_TEMP/in.p12" -passin "$2" -nodes -out "$RUNNER_TEMP/dist.pem" 2> "$RUNNER_TEMP/err.txt"; }
+          if read_p12 "" env:P12_PASSWORD || read_p12 -legacy env:P12_PASSWORD; then
+            :
+          elif export TRIMMED="$(printf '%s' "$P12_PASSWORD" | tr -d '\r\n')" && [ "$TRIMMED" != "$P12_PASSWORD" ] \
+            && { read_p12 "" env:TRIMMED || read_p12 -legacy env:TRIMMED; }; then
+            echo "::warning::APPLE_DIST_CERT_PASSWORD enthält einen Zeilenumbruch; ohne ihn passt es"
+          elif read_p12 "" pass: || read_p12 -legacy pass:; then
+            # .p12 ohne Passwort exportiert: mit dem Secret-Passwort neu verpacken
+            echo "::warning::Die .p12 hat kein Passwort; sie wird mit APPLE_DIST_CERT_PASSWORD neu verpackt"
+          else
+            cat "$RUNNER_TEMP/err.txt"
             echo "::error::APPLE_DIST_CERT_PASSWORD passt nicht zur .p12 in APPLE_DIST_CERT_P12_BASE64"; exit 1
           fi
           "$OPENSSL" pkcs12 -export -in "$RUNNER_TEMP/dist.pem" -out "$RUNNER_TEMP/dist.p12" -passout env:P12_PASSWORD \
             -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1
-          rm -f "$RUNNER_TEMP/in.p12" "$RUNNER_TEMP/dist.pem"
+          rm -f "$RUNNER_TEMP/in.p12" "$RUNNER_TEMP/dist.pem" "$RUNNER_TEMP/err.txt"
       - uses: apple-actions/import-codesign-certs@v7
         with:
           p12-filepath: ${{ runner.temp }}/dist.p12
