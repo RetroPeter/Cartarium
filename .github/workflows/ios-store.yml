@@ -28,6 +28,20 @@ jobs:
           channel: stable
           flutter-version: 3.50.3
           cache: true
+      - name: Secrets prüfen
+        env:
+          APPLE_DIST_CERT_P12_BASE64: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+          APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=0
+          for name in APPLE_DIST_CERT_P12_BASE64 APPLE_DIST_CERT_PASSWORD APPSTORE_API_KEY_P8 APPSTORE_KEY_ID APPSTORE_ISSUER_ID APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then echo "::error::Secret $name fehlt oder ist leer"; missing=1; fi
+          done
+          exit $missing
       - run: flutter pub get
       - uses: apple-actions/import-codesign-certs@v7
         with:
