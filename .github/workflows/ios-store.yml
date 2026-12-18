@@ -43,9 +43,24 @@ jobs:
           done
           exit $missing
       - run: flutter pub get
+      - name: Zertifikat vorbereiten
+        env:
+          P12_BASE64: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+        run: |
+          # Der Schlüsselbund liest nur .p12 mit 3DES/SHA1; neuere OpenSSL-Exporte daher umpacken
+          OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+          echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/in.p12"
+          if ! "$OPENSSL" pkcs12 -in "$RUNNER_TEMP/in.p12" -passin env:P12_PASSWORD -nodes -out "$RUNNER_TEMP/dist.pem" 2>/dev/null \
+            && ! "$OPENSSL" pkcs12 -legacy -in "$RUNNER_TEMP/in.p12" -passin env:P12_PASSWORD -nodes -out "$RUNNER_TEMP/dist.pem" 2>/dev/null; then
+            echo "::error::APPLE_DIST_CERT_PASSWORD passt nicht zur .p12 in APPLE_DIST_CERT_P12_BASE64"; exit 1
+          fi
+          "$OPENSSL" pkcs12 -export -in "$RUNNER_TEMP/dist.pem" -out "$RUNNER_TEMP/dist.p12" -passout env:P12_PASSWORD \
+            -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1
+          rm -f "$RUNNER_TEMP/in.p12" "$RUNNER_TEMP/dist.pem"
       - uses: apple-actions/import-codesign-certs@v7
         with:
-          p12-file-base64: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+          p12-filepath: ${{ runner.temp }}/dist.p12
           p12-password: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
       - id: profile
         uses: apple-actions/download-provisioning-profiles@v7
