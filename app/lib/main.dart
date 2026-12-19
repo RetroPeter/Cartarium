@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'audio/audio_handler.dart';
+import 'core/app_info.dart';
 import 'core/app_settings.dart';
 import 'core/repository.dart';
 import 'core/scope.dart';
@@ -16,7 +17,11 @@ import 'theme/skin.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final (session, settings) = await (Session.load(), AppSettings.load()).wait;
+  final (session, settings, _) = await (
+    Session.load(),
+    AppSettings.load(),
+    loadAppInfo(),
+  ).wait;
   await PlayerAudioHandler.init();
   _linkSettings(session, settings);
   runApp(CartariumApp(session: session, settings: settings));

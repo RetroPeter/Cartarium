@@ -16,6 +16,7 @@ pub struct User {
     is_admin: bool,
     can_upload: bool,
     can_edit: bool,
+    can_change_password: bool,
     created_at: i64,
     email: Option<String>,
     #[sqlx(skip)]
@@ -27,7 +28,7 @@ pub struct User {
 
 async fn load(db: &SqlitePool, id: i64) -> ApiResult<User> {
     let mut user: User = sqlx::query_as(
-        "SELECT id, username, display_name, is_admin, can_upload, can_edit, created_at, email FROM users WHERE id = ?",
+        "SELECT id, username, display_name, is_admin, can_upload, can_edit, can_change_password, created_at, email FROM users WHERE id = ?",
     )
     .bind(id)
     .fetch_optional(db)
@@ -138,12 +139,19 @@ pub async fn change_password(
     parts: axum::http::request::Parts,
     Json(req): Json<ChangePassword>,
 ) -> ApiResult<StatusCode> {
+    let (name, hash, allowed): (String, String, bool) = sqlx::query_as(
+        "SELECT username, password_hash, is_admin OR can_change_password FROM users WHERE id = ?",
+    )
+    .bind(user.id)
+    .fetch_one(&state.db)
+    .await?;
+    if !allowed {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "password_change_disabled",
+        ));
+    }
     auth::check_password_rules(&req.new_password)?;
-    let (name, hash): (String, String) =
-        sqlx::query_as("SELECT username, password_hash FROM users WHERE id = ?")
-            .bind(user.id)
-            .fetch_one(&state.db)
-            .await?;
     let headers = &parts.headers;
     auth::guarded(
         &state,
@@ -200,6 +208,7 @@ pub struct UserInput {
     is_admin: Option<bool>,
     can_upload: Option<bool>,
     can_edit: Option<bool>,
+    can_change_password: Option<bool>,
     library_ids: Option<Vec<i64>>,
     blocked_tags: Option<Vec<String>>,
 }
@@ -220,8 +229,8 @@ pub async fn create(
 
     let mut tx = state.db.begin().await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO users (username, display_name, password_hash, is_admin, can_upload, can_edit, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        "INSERT INTO users (username, display_name, password_hash, is_admin, can_upload, can_edit, can_change_password, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(username)
     .bind(display)
@@ -229,6 +238,7 @@ pub async fn create(
     .bind(req.is_admin.unwrap_or(false))
     .bind(req.can_upload.unwrap_or(false))
     .bind(req.can_edit.unwrap_or(false))
+    .bind(req.can_change_password.unwrap_or(true))
     .bind(now())
     .fetch_one(&mut *tx)
     .await?;
@@ -275,7 +285,8 @@ pub async fn update(
     sqlx::query(
         "UPDATE users SET username = COALESCE(?, username), display_name = COALESCE(?, display_name),
          password_hash = COALESCE(?, password_hash), is_admin = COALESCE(?, is_admin),
-         can_upload = COALESCE(?, can_upload), can_edit = COALESCE(?, can_edit) WHERE id = ?",
+         can_upload = COALESCE(?, can_upload), can_edit = COALESCE(?, can_edit),
+         can_change_password = COALESCE(?, can_change_password) WHERE id = ?",
     )
     .bind(username)
     .bind(display)
@@ -283,6 +294,7 @@ pub async fn update(
     .bind(req.is_admin)
     .bind(req.can_upload)
     .bind(req.can_edit)
+    .bind(req.can_change_password)
     .bind(id)
     .execute(&mut *tx)
     .await?;

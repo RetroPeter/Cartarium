@@ -2262,4 +2262,25 @@ class LEn extends L {
   String tagRemove(String tag) {
     return 'Don’t add “$tag”';
   }
+
+  @override
+  String removeNameConfirm(String name, String books) {
+    return 'Remove “$name” from all books? Affected: $books.\n\nThe books themselves stay. The server remembers this so the next scan won’t bring it back from the files. If “Also write to the file when saving” is on, the files are updated too.';
+  }
+
+  @override
+  String get nameRemoved => 'Removed';
+
+  @override
+  String get canChangePassword => 'Can change own password';
+
+  @override
+  String get canChangePasswordHint => 'Turn off e.g. for a shared demo account';
+
+  @override
+  String get passwordFixed => 'Password fixed';
+
+  @override
+  String get err_password_change_disabled =>
+      'Changing the password is disabled for this account.';
 }

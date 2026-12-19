@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Page;
+import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../core/app_settings.dart';
 import '../core/models.dart';
@@ -109,6 +110,21 @@ class _LibraryPageState extends State<LibraryPage> {
   late final _pager = Pager<Book>(_fetch)..watch(_scroll);
   final _scroll = ScrollController();
   final _search = TextEditingController();
+
+  /// Auf dem Handy schiebt sich der Kopf (Suche, Filter) beim Runterscrollen weg
+  /// und kommt beim Hochscrollen zurück.
+  bool _controlsShown = true;
+
+  bool _onScroll(UserScrollNotification n) {
+    final show = switch (n.direction) {
+      ScrollDirection.forward => true,
+      ScrollDirection.reverse => n.metrics.pixels <= 0,
+      ScrollDirection.idle => n.metrics.pixels <= 0 || _controlsShown,
+    };
+    if (show != _controlsShown) setState(() => _controlsShown = show);
+    return false;
+  }
+
   Timer? _debounce;
   bool get _grid => _layout.grid;
 
@@ -495,8 +511,24 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ),
             ),
-          controls,
-          Expanded(child: body),
+          if (wide)
+            controls
+          else
+            ClipRect(
+              child: AnimatedAlign(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                alignment: Alignment.bottomCenter,
+                heightFactor: _controlsShown ? 1 : 0,
+                child: controls,
+              ),
+            ),
+          Expanded(
+            child: NotificationListener<UserScrollNotification>(
+              onNotification: wide ? null : _onScroll,
+              child: body,
+            ),
+          ),
           if (_pager.loading && books.isNotEmpty)
             const LinearProgressIndicator(minHeight: 2),
           if (_picking)

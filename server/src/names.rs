@@ -22,7 +22,7 @@ impl Names {
     }
 
     /// Verknüpfungstabelle und ihre Spalte für den Namen
-    fn link(self) -> (&'static str, &'static str) {
+    pub fn link(self) -> (&'static str, &'static str) {
         match self {
             Names::Authors => ("book_authors", "author_id"),
             Names::Series => ("book_series", "series_id"),
@@ -218,6 +218,86 @@ async fn remember_tag_rename(tx: &mut SqliteConnection, old: &str, new: &str) ->
         .await?;
     }
     Ok(())
+}
+
+/// Namen aus einer Datei ohne die von Hand gelöschten (bei Schlagwörtern nach der Umleitung geprüft).
+pub async fn kept(
+    tx: &mut SqliteConnection,
+    names: Names,
+    list: &[String],
+) -> sqlx::Result<Vec<String>> {
+    let mut out = Vec::with_capacity(list.len());
+    for name in list {
+        let effective: String = match names {
+            Names::Tags => {
+                sqlx::query_scalar("SELECT to_name FROM tag_aliases WHERE from_name = ?")
+                    .bind(name.trim())
+                    .fetch_optional(&mut *tx)
+                    .await?
+                    .unwrap_or_else(|| name.trim().to_owned())
+            }
+            _ => name.trim().to_owned(),
+        };
+        let removed: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM removed_names WHERE kind = ? AND name = ?)",
+        )
+        .bind(names.table())
+        .bind(&effective)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !removed {
+            out.push(name.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Von Hand eingetragene Namen gelten nicht mehr als gelöscht.
+pub async fn restore(tx: &mut SqliteConnection, names: Names, list: &[String]) -> sqlx::Result<()> {
+    for name in list {
+        sqlx::query("DELETE FROM removed_names WHERE kind = ? AND name = ?")
+            .bind(names.table())
+            .bind(name.trim())
+            .execute(&mut *tx)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Namen bei allen Büchern entfernen und merken, damit der Scan ihn nicht zurückholt.
+/// Ergebnis: die betroffenen Bücher, `None` wenn es den Namen nicht gab.
+pub async fn remove(
+    tx: &mut SqliteConnection,
+    names: Names,
+    id: i64,
+) -> sqlx::Result<Option<(String, Vec<i64>)>> {
+    let table = names.table();
+    let Some(name): Option<String> =
+        sqlx::query_scalar(&format!("SELECT name FROM {table} WHERE id = ?"))
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+    else {
+        return Ok(None);
+    };
+    let (link, column) = names.link();
+    let books: Vec<i64> = sqlx::query_scalar(&format!(
+        "SELECT DISTINCT book_id FROM {link} WHERE {column} = ?"
+    ))
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    // Verknüpfungen fallen per ON DELETE CASCADE mit weg
+    sqlx::query(&format!("DELETE FROM {table} WHERE id = ?"))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT OR IGNORE INTO removed_names (kind, name) VALUES (?, ?)")
+        .bind(table)
+        .bind(&name)
+        .execute(&mut *tx)
+        .await?;
+    Ok(Some((name, books)))
 }
 
 /// Reihen eines Buchs, Hauptreihe zuerst.

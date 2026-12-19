@@ -533,6 +533,10 @@ class Repository {
   Future<void> renameCatalog(Catalog kind, int id, String name) =>
       _api.patch<void>('/${kind.name}/$id', {'name': name});
 
+  /// Bei allen Büchern entfernen; der Server merkt es sich für künftige Scans
+  Future<void> removeCatalog(Catalog kind, int id) =>
+      _api.delete<void>('/${kind.name}/$id');
+
   // ---- Regale ----
 
   /// Mit [bookId] sagt jedes Regal, ob das Buch darin liegt.

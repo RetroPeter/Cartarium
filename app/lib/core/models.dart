@@ -63,6 +63,7 @@ class User {
       isAdmin = j['is_admin'] as bool,
       canUpload = j['can_upload'] as bool,
       canEdit = j['can_edit'] as bool,
+      canChangePassword = j['can_change_password'] as bool? ?? true,
       libraryIds = [for (final i in j['library_ids'] as List) i as int],
       email = j['email'] as String?,
       blockedTags = _strings(j['blocked_tags']),
@@ -75,6 +76,7 @@ class User {
     'is_admin': isAdmin,
     'can_upload': canUpload,
     'can_edit': canEdit,
+    'can_change_password': canChangePassword,
     'library_ids': libraryIds,
     'email': email,
     'blocked_tags': blockedTags,
@@ -87,6 +89,9 @@ class User {
   final bool isAdmin;
   final bool canUpload;
   final bool canEdit;
+
+  /// Darf sein Passwort selbst ändern (Admins immer)
+  final bool canChangePassword;
   final List<int> libraryIds;
   final String? email;
 

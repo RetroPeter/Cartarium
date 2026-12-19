@@ -206,19 +206,30 @@ pub async fn find(
         None => None,
     };
 
+    // Reihen zusammenfassen: erster Band (kleinste Nummer) und Bandzahl je Reihe und Bibliothek,
+    // einmal für alle Reihen berechnet statt je Buch in einer eigenen Unterabfrage.
+    let collapse = q.collapse_series && q.series_id.is_none();
+    let mut qb = QueryBuilder::new(if collapse {
+        "WITH firsts AS (
+           SELECT x.book_id, x.series_id,
+                  ROW_NUMBER() OVER (PARTITION BY x.series_id, xb.library_id
+                      ORDER BY x.number IS NULL, x.number, xb.sort_title, xb.id) AS rn,
+                  COUNT(*) OVER (PARTITION BY x.series_id, xb.library_id) AS cnt
+           FROM book_series x JOIN books xb ON xb.id = x.book_id
+           WHERE xb.missing_since IS NULL) "
+    } else {
+        ""
+    });
     // Angezeigt wird die Hauptreihe, in der Ansicht einer Reihe aber genau diese mit ihrer Nummer.
-    let mut qb = QueryBuilder::new(
+    qb.push(
         "SELECT b.id, b.library_id, b.kind, b.title, s.name AS series, ps.number AS series_index, b.has_cover,
                 b.added_at, p.status, p.percent, ",
     );
-    if q.collapse_series && q.series_id.is_none() {
-        qb.push(
-            "(SELECT COUNT(*) FROM book_series c JOIN books cb ON cb.id = c.book_id
-              WHERE c.series_id = ps.series_id AND cb.missing_since IS NULL AND cb.library_id = b.library_id)",
-        );
+    qb.push(if collapse {
+        "COALESCE(f.cnt, 0)"
     } else {
-        qb.push("NULL");
-    }
+        "NULL"
+    });
     qb.push(" AS series_count FROM books b ");
     match q.series_id {
         Some(series) => qb
@@ -226,6 +237,9 @@ pub async fn find(
             .push_bind(series),
         None => qb.push("LEFT JOIN book_series ps ON ps.book_id = b.id AND ps.position = 0"),
     };
+    if collapse {
+        qb.push(" LEFT JOIN firsts f ON f.book_id = b.id AND f.series_id = ps.series_id");
+    }
     qb.push(" LEFT JOIN series s ON s.id = ps.series_id LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = ");
     qb.push_bind(user.id);
     qb.push(" LEFT JOIN ratings r ON r.book_id = b.id AND r.user_id = ");
@@ -297,13 +311,9 @@ pub async fn find(
     if let Some(min) = q.rating_min {
         qb.push(" AND r.rating >= ").push_bind(min);
     }
-    if q.collapse_series && q.series_id.is_none() {
-        // Je Reihe nur der erste Band (kleinste Nummer) aus derselben Bibliothek
-        qb.push(
-            " AND (ps.series_id IS NULL OR b.id = (SELECT x.book_id FROM book_series x JOIN books xb ON xb.id = x.book_id
-               WHERE x.series_id = ps.series_id AND xb.missing_since IS NULL AND xb.library_id = b.library_id
-               ORDER BY x.number IS NULL, x.number, xb.sort_title, xb.id LIMIT 1))",
-        );
+    if collapse {
+        // Je Reihe nur der erste Band aus derselben Bibliothek
+        qb.push(" AND (ps.series_id IS NULL OR f.rn = 1)");
     }
     if q.wishlist {
         qb.push(" AND b.id IN (SELECT book_id FROM wishlist WHERE user_id = ")
@@ -663,9 +673,11 @@ pub async fn cover(
     let mut res = serve(state.cfg.covers_dir().join(format!("{id}.jpg")), req)
         .await
         .map_err(|_| ApiError::not_found("cover_not_found"))?;
+    // Nachfragen statt blind zwischenspeichern: ein neues Cover soll sofort erscheinen.
+    // Unverändert antwortet ServeFile per Last-Modified mit 304.
     res.headers_mut().insert(
         header::CACHE_CONTROL,
-        header::HeaderValue::from_static("private, max-age=86400"),
+        header::HeaderValue::from_static("private, no-cache"),
     );
     Ok(res)
 }

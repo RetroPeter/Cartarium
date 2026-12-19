@@ -165,16 +165,23 @@ pub fn app(state: state::AppState) -> Router {
         .route("/authors", get(catalog::authors))
         .route(
             "/authors/{id}",
-            get(catalog::author).patch(catalog::rename_author),
+            get(catalog::author)
+                .patch(catalog::rename_author)
+                .delete(catalog::remove_author),
         )
         .route("/series", get(catalog::series_list))
         .route(
             "/series/{id}",
-            get(catalog::series).patch(catalog::rename_series),
+            get(catalog::series)
+                .patch(catalog::rename_series)
+                .delete(catalog::remove_series),
         )
         .route("/tags", get(catalog::tags))
         .route("/languages", get(catalog::languages))
-        .route("/tags/{id}", axum::routing::patch(catalog::rename_tag))
+        .route(
+            "/tags/{id}",
+            axum::routing::patch(catalog::rename_tag).delete(catalog::remove_tag),
+        )
         .route("/shelves", get(shelves::list).post(shelves::create))
         .route(
             "/shelves/{id}",

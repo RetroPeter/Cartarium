@@ -134,7 +134,13 @@ class _BookView extends StatelessWidget {
       if (canEdit)
         (
           l.tabMetadata,
-          MetadataForm(book: book, onSaved: onChanged, guard: guard),
+          // Neuer Schlüssel nach dem Speichern: das Formular startet vom frischen Stand
+          MetadataForm(
+            key: ValueKey('${book.id}-${book.updatedAt}'),
+            book: book,
+            onSaved: onChanged,
+            guard: guard,
+          ),
         ),
       (l.tabFiles, _Files(book: book, onChanged: onChanged)),
       (l.tabHistory, _History(book: book)),
@@ -189,7 +195,7 @@ class _BookView extends StatelessWidget {
                     ),
                     child: TabBar(
                       isScrollable: true,
-                      tabAlignment: TabAlignment.start,
+                      tabAlignment: TabAlignment.center,
                       labelColor: skin.accent,
                       unselectedLabelColor: skin.muted,
                       indicatorColor: skin.accent,

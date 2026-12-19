@@ -57,6 +57,7 @@ class UsersPage extends StatelessWidget {
                       if (u.isAdmin) l.admin,
                       if (u.canUpload) l.canUpload,
                       if (u.canEdit) l.canEdit,
+                      if (!u.isAdmin && !u.canChangePassword) l.passwordFixed,
                     ].join(' · '),
                     style: TextStyle(color: skin.muted),
                   ),
@@ -115,6 +116,7 @@ class _UserDialogState extends State<_UserDialog> {
   late bool _admin = widget.user?.isAdmin ?? false;
   late bool _upload = widget.user?.canUpload ?? false;
   late bool _edit = widget.user?.canEdit ?? false;
+  late bool _changePassword = widget.user?.canChangePassword ?? true;
   late final Set<int> _libraries = {...?widget.user?.libraryIds};
 
   @override
@@ -135,6 +137,7 @@ class _UserDialogState extends State<_UserDialog> {
       'is_admin': _admin,
       'can_upload': _upload,
       'can_edit': _edit,
+      'can_change_password': _changePassword,
       'library_ids': _libraries.toList(),
       'blocked_tags': [
         for (final t in _blocked.text.split(','))
@@ -203,6 +206,13 @@ class _UserDialogState extends State<_UserDialog> {
                 title: Text(l.canEdit),
               ),
               if (!_admin) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _changePassword,
+                  onChanged: (v) => setState(() => _changePassword = v),
+                  title: Text(l.canChangePassword),
+                  subtitle: Text(l.canChangePasswordHint),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _blocked,

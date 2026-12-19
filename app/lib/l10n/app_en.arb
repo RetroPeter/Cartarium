@@ -648,5 +648,11 @@
   "publisher": "Publisher",
   "tagPresent": "Already there",
   "tagRestore": "Add “{tag}” again",
-  "tagRemove": "Don’t add “{tag}”"
+  "tagRemove": "Don’t add “{tag}”",
+  "removeNameConfirm": "Remove “{name}” from all books? Affected: {books}.\n\nThe books themselves stay. The server remembers this so the next scan won’t bring it back from the files. If “Also write to the file when saving” is on, the files are updated too.",
+  "nameRemoved": "Removed",
+  "canChangePassword": "Can change own password",
+  "canChangePasswordHint": "Turn off e.g. for a shared demo account",
+  "passwordFixed": "Password fixed",
+  "err_password_change_disabled": "Changing the password is disabled for this account."
 }

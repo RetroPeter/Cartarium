@@ -1231,5 +1231,21 @@
         "type": "String"
       }
     }
-  }
+  },
+  "removeNameConfirm": "„{name}“ von allen Büchern entfernen? Betroffen: {books}.\n\nDie Bücher selbst bleiben. Der Server merkt sich das, damit es beim nächsten Scan nicht aus den Dateien zurückkommt. Ist „Beim Speichern auch in die Datei schreiben“ eingeschaltet, werden auch die Dateien angepasst.",
+  "@removeNameConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "books": {
+        "type": "String"
+      }
+    }
+  },
+  "nameRemoved": "Entfernt",
+  "canChangePassword": "Darf sein Passwort ändern",
+  "canChangePasswordHint": "Aus z. B. für ein gemeinsames Demo-Konto",
+  "passwordFixed": "Passwort fest",
+  "err_password_change_disabled": "Für dieses Konto ist das Ändern des Passworts gesperrt."
 }

@@ -2282,4 +2282,26 @@ class LDe extends L {
   String tagRemove(String tag) {
     return '„$tag“ nicht übernehmen';
   }
+
+  @override
+  String removeNameConfirm(String name, String books) {
+    return '„$name“ von allen Büchern entfernen? Betroffen: $books.\n\nDie Bücher selbst bleiben. Der Server merkt sich das, damit es beim nächsten Scan nicht aus den Dateien zurückkommt. Ist „Beim Speichern auch in die Datei schreiben“ eingeschaltet, werden auch die Dateien angepasst.';
+  }
+
+  @override
+  String get nameRemoved => 'Entfernt';
+
+  @override
+  String get canChangePassword => 'Darf sein Passwort ändern';
+
+  @override
+  String get canChangePasswordHint =>
+      'Aus z. B. für ein gemeinsames Demo-Konto';
+
+  @override
+  String get passwordFixed => 'Passwort fest';
+
+  @override
+  String get err_password_change_disabled =>
+      'Für dieses Konto ist das Ändern des Passworts gesperrt.';
 }

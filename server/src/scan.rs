@@ -1,6 +1,7 @@
 use crate::media::{self, Kind, Meta};
+use crate::names::{self, Names};
+use crate::now;
 use crate::state::AppState;
-use crate::{names, now};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -431,14 +432,26 @@ async fn apply_metadata(
                 .await?;
         }
     }
+    // Von Hand gelöschte Namen holt der Scan nicht aus der Datei zurück
     if take("authors") {
-        names::set_people(&mut *tx, book_id, &meta.authors, &meta.narrators).await?;
+        let authors = names::kept(&mut *tx, Names::Authors, &meta.authors).await?;
+        let narrators = names::kept(&mut *tx, Names::Authors, &meta.narrators).await?;
+        names::set_people(&mut *tx, book_id, &authors, &narrators).await?;
     }
     if take("series") {
-        names::set_series(&mut *tx, book_id, &meta.series).await?;
+        let all: Vec<String> = meta.series.iter().map(|s| s.name.clone()).collect();
+        let kept = names::kept(&mut *tx, Names::Series, &all).await?;
+        let series: Vec<_> = meta
+            .series
+            .iter()
+            .filter(|s| kept.contains(&s.name))
+            .cloned()
+            .collect();
+        names::set_series(&mut *tx, book_id, &series).await?;
     }
     if take("tags") {
-        names::set_tags(&mut *tx, book_id, &meta.tags).await?;
+        let tags = names::kept(&mut *tx, Names::Tags, &meta.tags).await?;
+        names::set_tags(&mut *tx, book_id, &tags).await?;
     }
     Ok(())
 }

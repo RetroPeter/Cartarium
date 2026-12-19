@@ -31,53 +31,57 @@ class AboutPage extends StatelessWidget {
     final body = TextStyle(color: skin.body, height: 1.45);
     return Scaffold(
       appBar: AppBar(title: Text(l.sectionAbout)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-        children: [
-          Text('Cartarium', style: Theme.of(context).textTheme.titleLarge),
-          Text(
-            [
-              l.appVersion(appVersion),
-              if (session.system != null)
-                l.serverVersion(session.system!.version),
-            ].join(' · '),
-            style: TextStyle(color: skin.muted),
-          ),
-          const SizedBox(height: 8),
-          const Text('© 2026 Peter Schäfer (RetroPeter)'),
-          _Links([
-            ('www.Cartarium.de', () => _open('https://www.cartarium.de')),
-            ('www.RetroPeter.de', () => _open('https://www.retropeter.de')),
-          ]),
-          const Divider(height: 32),
-          Text(l.aboutCoffee, style: body),
-          const SizedBox(height: 12),
-          const Align(alignment: Alignment.centerLeft, child: _CoffeeButton()),
-          const Divider(height: 32),
-          Text(l.aboutLicence, style: body),
-          _Links([
-            (l.aboutSource, () => _open(_repo)),
-            (l.aboutReport, () => _open('$_repo/issues')),
-            (
-              l.licenses,
-              () => showLicensePage(
-                context: context,
-                applicationName: 'Cartarium',
-                applicationVersion: appVersion,
+      // Ganze Seite mittig; Text ohne eigene Ausrichtung erbt sie
+      body: DefaultTextStyle.merge(
+        textAlign: TextAlign.center,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          children: [
+            Text('Cartarium', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              [
+                l.appVersion(appVersion),
+                if (session.system != null)
+                  l.serverVersion(session.system!.version),
+              ].join(' · '),
+              style: TextStyle(color: skin.muted),
+            ),
+            const SizedBox(height: 8),
+            const Text('© 2026 Peter Schäfer (RetroPeter)'),
+            _Links([
+              ('www.Cartarium.de', () => _open('https://www.cartarium.de')),
+              ('www.RetroPeter.de', () => _open('https://www.retropeter.de')),
+            ]),
+            const Divider(height: 32),
+            Text(l.aboutCoffee, style: body),
+            const SizedBox(height: 12),
+            const Center(child: _CoffeeButton()),
+            const Divider(height: 32),
+            Text(l.aboutLicence, style: body),
+            _Links([
+              (l.aboutSource, () => _open(_repo)),
+              (l.aboutReport, () => _open('$_repo/issues')),
+              (
+                l.licenses,
+                () => showLicensePage(
+                  context: context,
+                  applicationName: 'Cartarium',
+                  applicationVersion: appVersion,
+                ),
               ),
-            ),
-          ]),
-          const Divider(height: 32),
-          _Heading(l.aboutNotesTitle),
-          for (final (title, text) in notes) _Note(title, text, style: body),
-          const Divider(height: 32),
-          _Heading(l.privacyTitle),
-          for (final text in [l.privacy1, l.privacy2, l.privacy3, l.privacy4])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(text, style: body),
-            ),
-        ],
+            ]),
+            const Divider(height: 32),
+            _Heading(l.aboutNotesTitle),
+            for (final (title, text) in notes) _Note(title, text, style: body),
+            const Divider(height: 32),
+            _Heading(l.privacyTitle),
+            for (final text in [l.privacy1, l.privacy2, l.privacy3, l.privacy4])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(text, style: body),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -128,6 +132,7 @@ class _Links extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
     spacing: 8,
     children: [
       for (final (label, onTap) in links)

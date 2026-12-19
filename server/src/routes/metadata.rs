@@ -4,11 +4,12 @@ use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
 use crate::media::SeriesEntry;
 use crate::media::write::{self, Fields};
+use crate::names::{self, Names};
 use crate::providers::{self, Candidate, Provider};
 use crate::routes::admin::{audit, setting};
 use crate::routes::books::{BookDetail, ListQuery, Page, detail, find, people, require_visible};
 use crate::state::AppState;
-use crate::{names, now, scan};
+use crate::{now, scan};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -202,10 +203,14 @@ pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> Ap
                 .await?;
         }
     }
+    // Was hier von Hand eingetragen wird, gilt nicht mehr als gelöscht
     if let Some(series) = &edit.series {
+        let named: Vec<String> = series.iter().map(|s| s.name.clone()).collect();
+        names::restore(&mut tx, Names::Series, &named).await?;
         names::set_series(&mut tx, book_id, series).await?;
     }
     if let Some(tags) = &edit.tags {
+        names::restore(&mut tx, Names::Tags, tags).await?;
         names::set_tags(&mut tx, book_id, tags).await?;
     }
     if edit.authors.is_some() || edit.narrators.is_some() {
@@ -217,6 +222,8 @@ pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> Ap
             Some(n) => n.clone(),
             None => people(&state.db, book_id, "narrator").await?,
         };
+        names::restore(&mut tx, Names::Authors, &authors).await?;
+        names::restore(&mut tx, Names::Authors, &narrators).await?;
         names::set_people(&mut tx, book_id, &authors, &narrators).await?;
     }
     if let Some(fields) = &edit.locked_fields {
@@ -301,17 +308,7 @@ pub async fn bulk_edit(
     for id in &req.ids {
         apply(&state, *id, &req.changes).await?;
     }
-    if write_on_save(&state).await? {
-        // Viele Dateien schreiben dauert; nacheinander im Hintergrund
-        let (state, ids) = (state.clone(), req.ids.clone());
-        tokio::spawn(async move {
-            for id in ids {
-                if let Err(e) = write_after_save(&state, id).await {
-                    tracing::warn!("Buch {id} nicht in die Datei geschrieben: {}", e.code);
-                }
-            }
-        });
-    }
+    write_in_background(&state, req.ids.clone()).await?;
     audit(
         &state.db,
         user.id,
@@ -536,6 +533,23 @@ pub async fn write_to_file(
 /// Ist „beim Speichern auch in die Datei schreiben“ eingeschaltet?
 async fn write_on_save(state: &AppState) -> ApiResult<bool> {
     Ok(setting(&state.db, "write_on_save").await?.as_deref() == Some("true"))
+}
+
+/// Viele Bücher in ihre Dateien schreiben, falls eingeschaltet; das dauert, daher
+/// nacheinander im Hintergrund.
+pub(crate) async fn write_in_background(state: &AppState, ids: Vec<i64>) -> ApiResult<()> {
+    if ids.is_empty() || !write_on_save(state).await? {
+        return Ok(());
+    }
+    let state = state.clone();
+    tokio::spawn(async move {
+        for id in ids {
+            if let Err(e) = write_after_save(&state, id).await {
+                tracing::warn!("Buch {id} nicht in die Datei geschrieben: {}", e.code);
+            }
+        }
+    });
+    Ok(())
 }
 
 /// Schreibt nach dem Speichern in die Datei, falls eingeschaltet. Formate ohne

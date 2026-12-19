@@ -7,6 +7,7 @@ import '../core/scope.dart';
 import '../core/texts.dart';
 import '../theme/skin.dart';
 import '../metadata/edit_guard.dart';
+import '../metadata/name_suggest.dart';
 import '../metadata/match.dart';
 import '../metadata/match_panel.dart';
 import '../widgets/common.dart';
@@ -375,25 +376,33 @@ class _MetadataFormState extends State<MetadataForm>
       String? hint,
       int lines = 1,
       String? lock,
-    }) => ValueListenableBuilder(
-      valueListenable: c,
-      builder: (context, _, _) => TextField(
-        controller: c,
-        maxLines: lines,
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: hint,
-          suffixIcon: lock == null ? null : _lock(lock),
-          // Geändert und noch nicht gespeichert: goldener Rahmen
-          enabledBorder: _isChanged(c)
-              ? OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: skin.accent, width: 1.5),
-                )
-              : null,
+      Catalog? suggest,
+    }) {
+      Widget input(FocusNode? focus) => ValueListenableBuilder(
+        valueListenable: c,
+        builder: (context, _, _) => TextField(
+          controller: c,
+          focusNode: focus,
+          maxLines: lines,
+          decoration: InputDecoration(
+            labelText: label,
+            helperText: hint,
+            suffixIcon: lock == null ? null : _lock(lock),
+            // Geändert und noch nicht gespeichert: goldener Rahmen
+            enabledBorder: _isChanged(c)
+                ? OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: skin.accent, width: 1.5),
+                  )
+                : null,
+          ),
         ),
-      ),
-    );
+      );
+      // Listenfelder (Autoren, Genres) schlagen für den gerade getippten Eintrag vor
+      return suggest == null
+          ? input(null)
+          : NameSuggest(controller: c, kind: suggest, list: true, field: input);
+    }
 
     // Schlösser, Reihen und Cover ändern sich per setState; danach Stand melden
     WidgetsBinding.instance.addPostFrameCallback((_) => _report());
@@ -444,6 +453,7 @@ class _MetadataFormState extends State<MetadataForm>
                       l.authors,
                       hint: l.authorsHint,
                       lock: 'authors',
+                      suggest: Catalog.authors,
                     ),
                   ),
                   if (widget.book.kind == BookKind.audiobook)
@@ -453,6 +463,7 @@ class _MetadataFormState extends State<MetadataForm>
                         _narrators,
                         l.narrators,
                         hint: l.authorsHint,
+                        suggest: Catalog.authors,
                       ),
                     ),
                   SizedBox(
@@ -462,6 +473,7 @@ class _MetadataFormState extends State<MetadataForm>
                       l.tags,
                       hint: l.authorsHint,
                       lock: 'tags',
+                      suggest: Catalog.tags,
                     ),
                   ),
                   SizedBox(
@@ -505,10 +517,15 @@ class _MetadataFormState extends State<MetadataForm>
                 children: [
                   Expanded(
                     flex: 4,
-                    child: TextField(
+                    child: NameSuggest(
                       controller: row.name,
-                      decoration: InputDecoration(
-                        labelText: i == 0 ? l.mainSeries : l.series,
+                      kind: Catalog.series,
+                      field: (focus) => TextField(
+                        controller: row.name,
+                        focusNode: focus,
+                        decoration: InputDecoration(
+                          labelText: i == 0 ? l.mainSeries : l.series,
+                        ),
                       ),
                     ),
                   ),

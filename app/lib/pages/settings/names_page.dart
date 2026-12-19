@@ -10,7 +10,7 @@ import '../../widgets/common.dart';
 import '../../widgets/pager.dart';
 import '../book_dialogs.dart';
 
-/// Autoren, Reihen und Schlagwörter aufräumen: umbenennen oder zusammenführen.
+/// Autoren, Reihen und Schlagwörter aufräumen: umbenennen, zusammenführen oder entfernen.
 class NamesPage extends StatefulWidget {
   const NamesPage({super.key});
 
@@ -49,6 +49,24 @@ class _NamesPageState extends State<NamesPage> {
       context,
       () => context.repo.renameCatalog(_kind, e.id, name),
       success: l.renamed,
+    )) {
+      _reload();
+    }
+  }
+
+  Future<void> _remove(CatalogEntry e) async {
+    final l = context.l;
+    final ok = await confirm(
+      context,
+      l.removeNameConfirm(e.name, l.bookCount(e.bookCount)),
+      action: l.remove,
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    if (await run(
+      context,
+      () => context.repo.removeCatalog(_kind, e.id),
+      success: l.nameRemoved,
     )) {
       _reload();
     }
@@ -113,7 +131,21 @@ class _NamesPageState extends State<NamesPage> {
                     l.bookCount(e.bookCount),
                     style: TextStyle(color: skin.muted),
                   ),
-                  trailing: const Icon(Icons.edit_outlined),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: l.renameName,
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => _rename(e),
+                      ),
+                      IconButton(
+                        tooltip: l.remove,
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => _remove(e),
+                      ),
+                    ],
+                  ),
                   onTap: () => _rename(e),
                 ),
               if (_pager.loading)

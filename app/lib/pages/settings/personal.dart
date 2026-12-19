@@ -83,12 +83,13 @@ class AccountPage extends StatelessWidget {
       const SizedBox(height: 16),
       SectionHeading(l.security),
       const SizedBox(height: 4),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.password),
-        title: Text(l.changePassword),
-        onTap: () => _changePassword(context),
-      ),
+      if (user.isAdmin || user.canChangePassword)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.password),
+          title: Text(l.changePassword),
+          onTap: () => _changePassword(context),
+        ),
       const _DevicePassword(),
       const SizedBox(height: 16),
       if (!Session.fixedServer)

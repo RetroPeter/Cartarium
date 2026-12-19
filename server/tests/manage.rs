@@ -852,3 +852,138 @@ async fn cover_preview_only_from_allowed_hosts() {
     let (s, _) = call(&ctx, "GET", "/api/v1/metadata/cover?url=x", None, None).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn removed_names_stay_removed_after_rescan() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    let id = effi_id(&ctx, &token).await;
+    let id_of = |v: serde_json::Value, name: &str| {
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == name)
+            .map(|e| e["id"].as_i64().unwrap())
+            .unwrap()
+    };
+
+    // Genre, Reihe und Autor entfernen
+    let (_, tags) = call(&ctx, "GET", "/api/v1/tags", Some(&token), None).await;
+    let (_, series) = call(&ctx, "GET", "/api/v1/series", Some(&token), None).await;
+    let (_, authors) = call(&ctx, "GET", "/api/v1/authors", Some(&token), None).await;
+    for uri in [
+        format!("/api/v1/tags/{}", id_of(tags, "Realismus")),
+        format!("/api/v1/series/{}", id_of(series, "Klassiker")),
+        format!("/api/v1/authors/{}", id_of(authors, "Theodor Fontane")),
+    ] {
+        let (s, v) = call(&ctx, "DELETE", &uri, Some(&token), None).await;
+        assert_eq!(s, StatusCode::OK, "{uri}: {v}");
+        assert_eq!(v["books"], 1);
+    }
+    let d = book_json(&ctx, &token, id).await;
+    assert_eq!(d["tags"], json!(["Roman"]));
+    assert_eq!(d["authors"], json!([]));
+    assert_eq!(d["series"].as_array().unwrap().len(), 1);
+
+    // Datei ändert sich, der Scan liest neu: Gelöschtes kommt nicht zurück
+    filetime_bump(&ctx.books_dir.join("effi.epub"));
+    scan::scan_library(ctx.state.clone(), lib).await;
+    let d = book_json(&ctx, &token, id).await;
+    assert_eq!(d["tags"], json!(["Roman"]));
+    assert_eq!(d["authors"], json!([]));
+    assert_eq!(d["series"][0]["name"], "Fontane-Werke");
+
+    // Von Hand eingetragen gilt der Name wieder, auch für den nächsten Scan
+    call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/books/{id}"),
+        Some(&token),
+        Some(json!({"tags": ["Roman", "Realismus"]})),
+    )
+    .await;
+    assert_eq!(
+        book_json(&ctx, &token, id).await["tags"],
+        json!(["Realismus", "Roman"])
+    );
+
+    // Nur Admins dürfen löschen; Unbekanntes gibt 404
+    let (s, _) = call(&ctx, "DELETE", "/api/v1/tags/99999", Some(&token), None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _) = call(&ctx, "DELETE", "/api/v1/tags/1", None, None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+async fn book_json(ctx: &Ctx, token: &str, id: i64) -> serde_json::Value {
+    call(
+        ctx,
+        "GET",
+        &format!("/api/v1/books/{id}"),
+        Some(token),
+        None,
+    )
+    .await
+    .1
+}
+
+#[tokio::test]
+async fn password_change_can_be_disabled_per_account() {
+    let ctx = setup_ctx().await;
+    let admin = admin_token(&ctx).await;
+    let (s, u) = call(
+        &ctx,
+        "POST",
+        "/api/v1/users",
+        Some(&admin),
+        Some(json!({"username": "demo", "password": "Demo-12345", "can_change_password": false})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{u}");
+    assert_eq!(u["can_change_password"], false);
+    let (s, v) = call(
+        &ctx,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        Some(json!({"username": "demo", "password": "Demo-12345"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let demo = v["access_token"].as_str().unwrap().to_string();
+    let change = json!({"current_password": "Demo-12345", "new_password": "Anders-12345"});
+
+    let (s, v) = call(
+        &ctx,
+        "PUT",
+        "/api/v1/me/password",
+        Some(&demo),
+        Some(change.clone()),
+    )
+    .await;
+    assert_eq!(
+        (s, v["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("password_change_disabled"))
+    );
+
+    let id = u["id"].as_i64().unwrap();
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/users/{id}"),
+        Some(&admin),
+        Some(json!({"can_change_password": true})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = call(
+        &ctx,
+        "PUT",
+        "/api/v1/me/password",
+        Some(&demo),
+        Some(change),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "wieder erlaubt");
+}

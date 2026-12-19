@@ -3987,6 +3987,42 @@ abstract class L {
   /// In de, this message translates to:
   /// **'„{tag}“ nicht übernehmen'**
   String tagRemove(String tag);
+
+  /// No description provided for @removeNameConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'„{name}“ von allen Büchern entfernen? Betroffen: {books}.\n\nDie Bücher selbst bleiben. Der Server merkt sich das, damit es beim nächsten Scan nicht aus den Dateien zurückkommt. Ist „Beim Speichern auch in die Datei schreiben“ eingeschaltet, werden auch die Dateien angepasst.'**
+  String removeNameConfirm(String name, String books);
+
+  /// No description provided for @nameRemoved.
+  ///
+  /// In de, this message translates to:
+  /// **'Entfernt'**
+  String get nameRemoved;
+
+  /// No description provided for @canChangePassword.
+  ///
+  /// In de, this message translates to:
+  /// **'Darf sein Passwort ändern'**
+  String get canChangePassword;
+
+  /// No description provided for @canChangePasswordHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus z. B. für ein gemeinsames Demo-Konto'**
+  String get canChangePasswordHint;
+
+  /// No description provided for @passwordFixed.
+  ///
+  /// In de, this message translates to:
+  /// **'Passwort fest'**
+  String get passwordFixed;
+
+  /// No description provided for @err_password_change_disabled.
+  ///
+  /// In de, this message translates to:
+  /// **'Für dieses Konto ist das Ändern des Passworts gesperrt.'**
+  String get err_password_change_disabled;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

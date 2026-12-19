@@ -223,6 +223,55 @@ pub async fn rename_tag(
     rename(&state, user.id, Names::Tags, id, body).await
 }
 
+#[derive(Serialize)]
+pub struct Removed {
+    books: usize,
+}
+
+/// Autor, Reihe oder Schlagwort bei allen Büchern entfernen (nur Admin). Der Scan holt ihn
+/// nicht zurück; ist „Beim Speichern in Datei schreiben“ an, werden die Dateien angepasst.
+async fn remove(state: &AppState, user_id: i64, names: Names, id: i64) -> ApiResult<Json<Removed>> {
+    let mut tx = state.db.begin().await?;
+    let (name, books) = crate::names::remove(&mut tx, names, id)
+        .await?
+        .ok_or(ApiError::not_found("name_not_found"))?;
+    tx.commit().await?;
+    audit(
+        &state.db,
+        user_id,
+        "name_removed",
+        format!("{name} ({} Bücher)", books.len()),
+    )
+    .await;
+    let count = books.len();
+    crate::routes::metadata::write_in_background(state, books).await?;
+    Ok(Json(Removed { books: count }))
+}
+
+pub async fn remove_author(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Removed>> {
+    remove(&state, user.id, Names::Authors, id).await
+}
+
+pub async fn remove_series(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Removed>> {
+    remove(&state, user.id, Names::Series, id).await
+}
+
+pub async fn remove_tag(
+    State(state): State<AppState>,
+    Admin(user): Admin,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Removed>> {
+    remove(&state, user.id, Names::Tags, id).await
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 pub struct LanguageCount {
     language: String,

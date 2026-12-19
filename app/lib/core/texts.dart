@@ -22,6 +22,7 @@ String errorText(BuildContext context, Object error) {
     'password_too_short' => l.err_password_too_short,
     'password_too_long' => l.err_password_too_long,
     'wrong_password' => l.err_wrong_password,
+    'password_change_disabled' => l.err_password_change_disabled,
     'invalid_username' => l.err_invalid_username,
     'path_not_found' => l.err_path_not_found,
     'books_root_missing' => l.err_books_root_missing,
