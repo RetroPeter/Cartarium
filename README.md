@@ -79,6 +79,14 @@
   mit Band, Verlag und Genres; Genres kommen zu den vorhandenen hinzu und lassen sich
   einzeln abwählen. Cover der Treffer lädt der Server, der Browser spricht keine
   fremden Rechner an
+- **Automatischer Abgleich:** je Bibliothek einstellbar, nach dem Einlesen und/oder
+  nachts. Sichere Treffer werden übernommen, alles andere landet in „Abgleich prüfen“
+  (Übernehmen, Vergleichen, Überspringen, Rückgängig). Einstellbar sind Felder,
+  Quellen samt Reihenfolge, „nur leere Felder“ oder „überschreiben“, Mindestpunktzahl
+  und Vorsprung vor dem zweitbesten Treffer; ein Infofeld erklärt, wie gezählt wird.
+  Nummern vor dem Titel („005 - …“) zählen als Band, Comics brauchen die passende
+  Heftnummer. Titel, Autoren und gesperrte Felder bleiben unberührt, das alte Cover
+  wird gesichert
 - **Speichern-Leiste:** Sobald etwas geändert ist, erscheint unten eine Leiste mit
   Speichern und Verwerfen (Strg+S bzw. Cmd+S). Wer mit offenen Änderungen das Buch
   wechselt oder schließt, wird gefragt
@@ -100,6 +108,7 @@
 - **Sicherung:** Der Server sichert seine Datenbank jede Nacht und nach Änderungen
   (je Art die letzten 7) unter `data/backups`; Zurückspielen über die Einstellungen
 - **Eigene Schriften** für den EPUB-Reader der App
+- **Darstellung:** hell, dunkel oder OLED-Schwarz, auf Wunsch wie das System
 
 ## Installieren
 
@@ -190,7 +199,7 @@ die Einstellungen sowie zwischengespeicherte und offline gespeicherte Bücher.
 **Der Server** sammelt keine Daten für Dritte und sendet nur auf ausdrückliche Aktion
 etwas nach außen:
 
-- Die Metadatensuche schickt den Suchbegriff an Open Library, Google Books, die
+- Die Metadatensuche (und der automatische Abgleich, wenn er eingeschaltet ist) schickt den Suchbegriff an Open Library, Google Books, die
   Deutsche Nationalbibliothek, Audible, Hardcover oder Comic Vine (die beiden letzten
   nur mit eigenem Schlüssel) und lädt Cover von dort und von archive.org. Google Books
   findet ohne eigenen Schlüssel oft nichts, weil sich alle Nutzer ohne Schlüssel ein

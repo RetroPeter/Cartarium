@@ -76,6 +76,13 @@
   series with volume, publisher and genres; genres are added to the existing ones and
   can be deselected one by one. Hit covers are loaded by the server, the browser never
   contacts other hosts
+- **Automatic matching:** per library, after a scan and/or at night. Sure hits are
+  applied, everything else goes to "Review matches" (apply, compare, skip, undo).
+  Configurable: fields, sources and their order, "empty fields only" or "overwrite",
+  minimum score and lead over the second-best hit; an info box explains the scoring.
+  Numbers before the title ("005 - ...") count as the volume, comics need the matching
+  issue number. Titles, authors and locked fields are never touched, the old cover is
+  kept as a backup
 - **Save bar:** as soon as something changes, a bar with Save and Discard appears at
   the bottom (Ctrl+S or Cmd+S). Switching or closing a book with unsaved changes asks first
 - **Tidying names:** rename or merge authors, series and genres. English genre names
@@ -95,6 +102,7 @@
 - **Backups:** the server backs up its database every night and after changes
   (the last 7 of each kind) in `data/backups`; restore from the settings
 - **Custom fonts** for the app's EPUB reader
+- **Appearance:** light, dark or OLED black, or following the system
 
 ## Installation
 
@@ -184,7 +192,7 @@ offline books.
 **The server** collects no data for third parties and only sends something outside on
 an explicit action:
 
-- The metadata search sends the search term to Open Library, Google Books, the German
+- The metadata search (and automatic matching, when switched on) sends the search term to Open Library, Google Books, the German
   National Library, Audible, Hardcover or Comic Vine (the last two only with your own
   key) and loads covers from there and from archive.org. Without its own key Google Books
   often finds nothing, because all keyless users share one daily quota; a free key can be
