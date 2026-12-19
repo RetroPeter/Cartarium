@@ -300,8 +300,8 @@ class _AudiobookPageState extends State<AudiobookPage> {
         tooltip: _p.playing ? l.pause : l.play,
         iconSize: 40,
         style: IconButton.styleFrom(
-          backgroundColor: skin.accent,
-          foregroundColor: skin.onAccent,
+          backgroundColor: skin.fill,
+          foregroundColor: skin.onFill,
           fixedSize: const Size(72, 72),
         ),
         icon: Icon(_p.playing ? Icons.pause : Icons.play_arrow),

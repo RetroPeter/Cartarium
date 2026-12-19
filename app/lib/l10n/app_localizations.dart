@@ -4023,6 +4023,426 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Für dieses Konto ist das Ändern des Passworts gesperrt.'**
   String get err_password_change_disabled;
+
+  /// No description provided for @matchSeries.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} · Band {number}'**
+  String matchSeries(String name, String number);
+
+  /// No description provided for @matchIssues.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Heft} other{{count} Hefte}}'**
+  String matchIssues(int count);
+
+  /// No description provided for @autoMatch.
+  ///
+  /// In de, this message translates to:
+  /// **'Automatischer Abgleich'**
+  String get autoMatch;
+
+  /// No description provided for @autoMatchHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Sucht Metadaten online und übernimmt nur sichere Treffer. Alles andere landet in „Abgleich prüfen“.'**
+  String get autoMatchHint;
+
+  /// No description provided for @autoMatchFor.
+  ///
+  /// In de, this message translates to:
+  /// **'Automatischer Abgleich für diese Bibliothek'**
+  String get autoMatchFor;
+
+  /// No description provided for @autoMatchWhen.
+  ///
+  /// In de, this message translates to:
+  /// **'Wann'**
+  String get autoMatchWhen;
+
+  /// No description provided for @autoMatchOnScan.
+  ///
+  /// In de, this message translates to:
+  /// **'Neue Bücher gleich nach dem Einlesen'**
+  String get autoMatchOnScan;
+
+  /// No description provided for @autoMatchNightly.
+  ///
+  /// In de, this message translates to:
+  /// **'Nachts Bücher mit Lücken nachholen'**
+  String get autoMatchNightly;
+
+  /// No description provided for @autoMatchNightlyLimit.
+  ///
+  /// In de, this message translates to:
+  /// **'Höchstens pro Nacht'**
+  String get autoMatchNightlyLimit;
+
+  /// No description provided for @autoMatchRunNow.
+  ///
+  /// In de, this message translates to:
+  /// **'Jetzt für diese Bibliothek starten'**
+  String get autoMatchRunNow;
+
+  /// No description provided for @autoMatchStatus.
+  ///
+  /// In de, this message translates to:
+  /// **'{unmatched} Bücher noch nie abgeglichen · {queued} warten'**
+  String autoMatchStatus(int unmatched, int queued);
+
+  /// No description provided for @autoMatchQueued.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} Bücher eingereiht'**
+  String autoMatchQueued(int count);
+
+  /// No description provided for @autoMatchWhat.
+  ///
+  /// In de, this message translates to:
+  /// **'Was übernommen wird'**
+  String get autoMatchWhat;
+
+  /// No description provided for @autoMatchOnlyEmpty.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur leere Felder füllen'**
+  String get autoMatchOnlyEmpty;
+
+  /// No description provided for @autoMatchOverwrite.
+  ///
+  /// In de, this message translates to:
+  /// **'Auch vorhandene überschreiben'**
+  String get autoMatchOverwrite;
+
+  /// No description provided for @autoMatchNever.
+  ///
+  /// In de, this message translates to:
+  /// **'Gesperrte Felder bleiben immer unberührt. Titel und Autoren ändert der Abgleich nie. Genres kommen hinzu, vorhandene bleiben.'**
+  String get autoMatchNever;
+
+  /// No description provided for @autoMatchFile.
+  ///
+  /// In de, this message translates to:
+  /// **'In die Datei geschrieben wird nur, wenn „Beim Speichern auch in die Datei schreiben“ an ist.'**
+  String get autoMatchFile;
+
+  /// No description provided for @autoMatchSources.
+  ///
+  /// In de, this message translates to:
+  /// **'Quellen in dieser Reihenfolge'**
+  String get autoMatchSources;
+
+  /// No description provided for @autoMatchSourcesHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Gewählt ist, was zur Bibliothek passt; ziehen zum Umsortieren.'**
+  String get autoMatchSourcesHint;
+
+  /// No description provided for @autoMatchSafe.
+  ///
+  /// In de, this message translates to:
+  /// **'Wann ein Treffer als sicher gilt'**
+  String get autoMatchSafe;
+
+  /// No description provided for @autoMatchSafeHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Gilt nur für diese Bibliothek.'**
+  String get autoMatchSafeHint;
+
+  /// No description provided for @autoMatchIsbn.
+  ///
+  /// In de, this message translates to:
+  /// **'Gleiche ISBN'**
+  String get autoMatchIsbn;
+
+  /// No description provided for @autoMatchIsbnHint.
+  ///
+  /// In de, this message translates to:
+  /// **'gilt immer als sicher'**
+  String get autoMatchIsbnHint;
+
+  /// No description provided for @autoMatchMinScore.
+  ///
+  /// In de, this message translates to:
+  /// **'Mindestens „passt zu“'**
+  String get autoMatchMinScore;
+
+  /// No description provided for @autoMatchMinScoreHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Titel, Autor und Jahr zusammen'**
+  String get autoMatchMinScoreHint;
+
+  /// No description provided for @autoMatchLead.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorsprung vor dem zweitbesten Treffer'**
+  String get autoMatchLead;
+
+  /// No description provided for @autoMatchLeadHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Liegen zwei Bücher fast gleichauf, ist unklar, welches gemeint ist. Andere Ausgaben desselben Buchs zählen nicht.'**
+  String get autoMatchLeadHint;
+
+  /// No description provided for @autoMatchLeadValue.
+  ///
+  /// In de, this message translates to:
+  /// **'{n} Prozentpunkte'**
+  String autoMatchLeadValue(int n);
+
+  /// No description provided for @autoMatchBonus.
+  ///
+  /// In de, this message translates to:
+  /// **'Nummer vor dem Titel passt zum Band'**
+  String get autoMatchBonus;
+
+  /// No description provided for @autoMatchBonusHint.
+  ///
+  /// In de, this message translates to:
+  /// **'„005 - …“ und Band 5 der Quelle: 5 Punkte mehr, der Titel bleibt'**
+  String get autoMatchBonusHint;
+
+  /// No description provided for @autoMatchComic.
+  ///
+  /// In de, this message translates to:
+  /// **'Comics: Reihe und Heftnummer müssen passen'**
+  String get autoMatchComic;
+
+  /// No description provided for @scoreInfo.
+  ///
+  /// In de, this message translates to:
+  /// **'So wird „passt zu“ gezählt'**
+  String get scoreInfo;
+
+  /// No description provided for @scoreInfoIntro.
+  ///
+  /// In de, this message translates to:
+  /// **'Jeder Treffer wird mit deinem Buch verglichen. Die Punkte ergeben die Prozentzahl, höchstens 100.'**
+  String get scoreInfoIntro;
+
+  /// No description provided for @scoreTitleSame.
+  ///
+  /// In de, this message translates to:
+  /// **'Titel genau gleich'**
+  String get scoreTitleSame;
+
+  /// No description provided for @scoreTitleStart.
+  ///
+  /// In de, this message translates to:
+  /// **'Titel fängt gleich an (z. B. mit Untertitel)'**
+  String get scoreTitleStart;
+
+  /// No description provided for @scoreTitlePart.
+  ///
+  /// In de, this message translates to:
+  /// **'Titel nur teilweise gleich'**
+  String get scoreTitlePart;
+
+  /// No description provided for @scoreTitlePartValue.
+  ///
+  /// In de, this message translates to:
+  /// **'anteilig bis 50'**
+  String get scoreTitlePartValue;
+
+  /// No description provided for @scoreAuthor.
+  ///
+  /// In de, this message translates to:
+  /// **'Autor passt (Nachname)'**
+  String get scoreAuthor;
+
+  /// No description provided for @scoreComic.
+  ///
+  /// In de, this message translates to:
+  /// **'Comics: Reihe und Heft passen (statt Autor)'**
+  String get scoreComic;
+
+  /// No description provided for @scoreYear.
+  ///
+  /// In de, this message translates to:
+  /// **'Erscheinungsjahr passt'**
+  String get scoreYear;
+
+  /// No description provided for @scoreBand.
+  ///
+  /// In de, this message translates to:
+  /// **'Nummer vor dem Titel = Band der Quelle'**
+  String get scoreBand;
+
+  /// No description provided for @scoreIsbn.
+  ///
+  /// In de, this message translates to:
+  /// **'Gleiche ISBN'**
+  String get scoreIsbn;
+
+  /// No description provided for @scoreIsbnValue.
+  ///
+  /// In de, this message translates to:
+  /// **'90 bis 100'**
+  String get scoreIsbnValue;
+
+  /// No description provided for @scoreNumberNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Nummer vor dem Titel („005 - “) zählt beim Titel nicht mit.'**
+  String get scoreNumberNote;
+
+  /// No description provided for @scoreExample.
+  ///
+  /// In de, this message translates to:
+  /// **'Beispiel: „005 - Borkumer Inselglitzer“ von Dörte Jensen gegen „Borkumer Inselglitzer. Ostfrieslandkrimi“, Band 5: Titel fängt gleich an 48 + Autor 30 + Band 5 = 83 %.'**
+  String get scoreExample;
+
+  /// No description provided for @scoreLeadNote.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorsprung: Hat der beste Treffer 82 % und ein anderes Buch 78 %, sind beide fast gleich gut. Dann landet das Buch in „Abgleich prüfen“, auch über der Mindestgrenze.'**
+  String get scoreLeadNote;
+
+  /// No description provided for @reviewMatches.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich prüfen'**
+  String get reviewMatches;
+
+  /// No description provided for @reviewMatchesHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Treffer, die der automatische Abgleich nicht allein übernommen hat'**
+  String get reviewMatchesHint;
+
+  /// No description provided for @reviewTab.
+  ///
+  /// In de, this message translates to:
+  /// **'Prüfen · {n}'**
+  String reviewTab(int n);
+
+  /// No description provided for @appliedTab.
+  ///
+  /// In de, this message translates to:
+  /// **'Übernommen · {n}'**
+  String appliedTab(int n);
+
+  /// No description provided for @noHitTab.
+  ///
+  /// In de, this message translates to:
+  /// **'Kein Treffer · {n}'**
+  String noHitTab(int n);
+
+  /// No description provided for @autoMatchRunning.
+  ///
+  /// In de, this message translates to:
+  /// **'Läuft: {library} · {n} warten'**
+  String autoMatchRunning(String library, int n);
+
+  /// No description provided for @acceptAbove.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle ab {n} % übernehmen'**
+  String acceptAbove(int n);
+
+  /// No description provided for @acceptAboveConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Treffer mit mindestens {n} % übernehmen? Jede Übernahme lässt sich einzeln rückgängig machen.'**
+  String acceptAboveConfirm(int n);
+
+  /// No description provided for @acceptedCount.
+  ///
+  /// In de, this message translates to:
+  /// **'{n} übernommen'**
+  String acceptedCount(int n);
+
+  /// No description provided for @takeOver.
+  ///
+  /// In de, this message translates to:
+  /// **'Übernehmen'**
+  String get takeOver;
+
+  /// No description provided for @compareHit.
+  ///
+  /// In de, this message translates to:
+  /// **'Vergleichen'**
+  String get compareHit;
+
+  /// No description provided for @skipHit.
+  ///
+  /// In de, this message translates to:
+  /// **'Überspringen'**
+  String get skipHit;
+
+  /// No description provided for @undoHit.
+  ///
+  /// In de, this message translates to:
+  /// **'Rückgängig'**
+  String get undoHit;
+
+  /// No description provided for @undone.
+  ///
+  /// In de, this message translates to:
+  /// **'Rückgängig gemacht'**
+  String get undone;
+
+  /// No description provided for @searchMyself.
+  ///
+  /// In de, this message translates to:
+  /// **'Selbst suchen'**
+  String get searchMyself;
+
+  /// No description provided for @nothingToReview.
+  ///
+  /// In de, this message translates to:
+  /// **'Nichts zu prüfen.'**
+  String get nothingToReview;
+
+  /// No description provided for @reasonIsbn.
+  ///
+  /// In de, this message translates to:
+  /// **'gleiche ISBN'**
+  String get reasonIsbn;
+
+  /// No description provided for @reasonScore.
+  ///
+  /// In de, this message translates to:
+  /// **'sicherer Treffer'**
+  String get reasonScore;
+
+  /// No description provided for @reasonManual.
+  ///
+  /// In de, this message translates to:
+  /// **'von Hand übernommen'**
+  String get reasonManual;
+
+  /// No description provided for @reasonBelowMin.
+  ///
+  /// In de, this message translates to:
+  /// **'unter der Mindestgrenze'**
+  String get reasonBelowMin;
+
+  /// No description provided for @reasonClose.
+  ///
+  /// In de, this message translates to:
+  /// **'zwei Bücher fast gleich gut'**
+  String get reasonClose;
+
+  /// No description provided for @reasonComic.
+  ///
+  /// In de, this message translates to:
+  /// **'Reihe oder Heft passt nicht'**
+  String get reasonComic;
+
+  /// No description provided for @reasonNoHit.
+  ///
+  /// In de, this message translates to:
+  /// **'nichts gefunden'**
+  String get reasonNoHit;
+
+  /// No description provided for @statusReview.
+  ///
+  /// In de, this message translates to:
+  /// **'{n} zu prüfen'**
+  String statusReview(int n);
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

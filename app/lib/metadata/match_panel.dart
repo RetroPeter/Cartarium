@@ -182,6 +182,7 @@ class _MatchPanelState extends State<MatchPanel> {
           isbn: r.isbn,
           language: r.language,
           coverUrl: r.coverUrl,
+          issueCount: r.issueCount,
         );
   bool _onlyEmpty = true;
 
@@ -497,11 +498,24 @@ class _MatchPanelState extends State<MatchPanel> {
   }
 }
 
-String _meta(MetadataResult r) => [
+/// Autor, Verlag, Jahr, ISBN; bei Comic Vine die Heftzahl der Reihe
+String _meta(BuildContext context, MetadataResult r) => [
   r.authors.join(', '),
+  ?r.publisher,
   ?r.published,
   ?r.isbn,
+  if (r.issueCount case final n?) context.l.matchIssues(n),
 ].where((s) => s.isNotEmpty).join(' · ');
+
+/// „Clever & Smart Taschenbuch · Band 2“
+String? _series(BuildContext context, MetadataResult r) => switch (r.series) {
+  null => null,
+  SeriesRef(:final name, number: null) => name,
+  SeriesRef(:final name, :final number?) => context.l.matchSeries(
+    name,
+    formatNumber(number),
+  ),
+};
 
 class _BestCard extends StatelessWidget {
   const _BestCard({
@@ -554,8 +568,13 @@ class _BestCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (_series(context, r) case final series?)
+                      Text(
+                        series,
+                        style: TextStyle(color: skin.accent, fontSize: 13),
+                      ),
                     Text(
-                      _meta(r),
+                      _meta(context, r),
                       style: TextStyle(color: skin.muted, fontSize: 13),
                     ),
                     if (fills != null && fills > 0)
@@ -616,8 +635,15 @@ class _HitRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
+                  if (_series(context, r) case final series?)
+                    Text(
+                      series,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: skin.accent, fontSize: 12.5),
+                    ),
                   Text(
-                    _meta(r),
+                    _meta(context, r),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: skin.muted, fontSize: 12.5),

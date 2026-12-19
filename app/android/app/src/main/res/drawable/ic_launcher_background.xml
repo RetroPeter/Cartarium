@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Warmes Pergament wie das App-Icon auf iOS und im Browser -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="290"
+        android:startColor="#EADBBF"
+        android:endColor="#D9C29C"
+        android:type="linear" />
+</shape>

@@ -143,10 +143,15 @@ pub async fn scan_library(state: AppState, library_id: i64) {
     }
     let started = std::time::Instant::now();
     match run(&state, library_id).await {
-        Ok(n) => tracing::info!(
-            "Bibliothek {library_id}: {n} Bücher neu oder geändert ({:.1} s)",
-            started.elapsed().as_secs_f32()
-        ),
+        Ok(n) => {
+            tracing::info!(
+                "Bibliothek {library_id}: {n} Bücher neu oder geändert ({:.1} s)",
+                started.elapsed().as_secs_f32()
+            );
+            if let Err(e) = crate::automatch::after_scan(&state, library_id).await {
+                tracing::warn!("Automatischer Abgleich nach dem Scan: {}", e.code);
+            }
+        }
         Err(e) => tracing::error!("Scan von Bibliothek {library_id} fehlgeschlagen: {e}"),
     }
     unlock(&state, library_id);

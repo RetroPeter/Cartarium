@@ -56,7 +56,7 @@ class ReaderLoading extends StatelessWidget {
                   painter: _FillingBook(
                     share: value,
                     line: skin.line,
-                    fill: skin.accent,
+                    fill: skin.fill,
                   ),
                 ),
               ),

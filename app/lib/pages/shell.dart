@@ -68,11 +68,13 @@ class ShellState extends State<Shell> {
   void initState() {
     super.initState();
     _loadOverview();
+    Repository.librariesChanged.addListener(_loadOverview);
   }
 
   // Abmelden: die Shell verschwindet, die Wiedergabe endet mit ihr
   @override
   void dispose() {
+    Repository.librariesChanged.removeListener(_loadOverview);
     unawaited(Playback.stop());
     super.dispose();
   }
@@ -88,6 +90,11 @@ class ShellState extends State<Shell> {
       setState(() {
         _libraries = libraries;
         _hasAudiobooks = audio.items.isNotEmpty;
+        // Gelöschte Bibliothek war gewählt: zurück zu allen
+        if (_libraryId != null && !libraries.any((l) => l.id == _libraryId)) {
+          _libraryId = null;
+          _navigators[Area.library] = GlobalKey<NavigatorState>();
+        }
       });
     } catch (_) {
       // Ohne Netz bleibt die Seitenleiste schlicht

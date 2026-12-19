@@ -91,7 +91,7 @@ class BookTile extends StatelessWidget {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: skin.accent,
+                          color: skin.fill,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
@@ -99,7 +99,7 @@ class BookTile extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: skin.onAccent,
+                            color: skin.onFill,
                           ),
                         ),
                       ),
@@ -113,18 +113,14 @@ class BookTile extends StatelessWidget {
                         width: 28,
                         height: 28,
                         decoration: BoxDecoration(
-                          color: skin.accent,
+                          color: skin.fill,
                           shape: BoxShape.circle,
                           border: Border.all(color: skin.background, width: 2),
                           boxShadow: const [
                             BoxShadow(color: Color(0x80000000), blurRadius: 4),
                           ],
                         ),
-                        child: Icon(
-                          Icons.check,
-                          size: 16,
-                          color: skin.onAccent,
-                        ),
+                        child: Icon(Icons.check, size: 16, color: skin.onFill),
                       ),
                     ),
                 ],

@@ -2283,4 +2283,257 @@ class LEn extends L {
   @override
   String get err_password_change_disabled =>
       'Changing the password is disabled for this account.';
+
+  @override
+  String matchSeries(String name, String number) {
+    return '$name · Vol. $number';
+  }
+
+  @override
+  String matchIssues(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count issues',
+      one: '1 issue',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get autoMatch => 'Automatic matching';
+
+  @override
+  String get autoMatchHint =>
+      'Looks up metadata online and only takes over sure matches. Everything else waits in “Review matches”.';
+
+  @override
+  String get autoMatchFor => 'Automatic matching for this library';
+
+  @override
+  String get autoMatchWhen => 'When';
+
+  @override
+  String get autoMatchOnScan => 'New books right after scanning';
+
+  @override
+  String get autoMatchNightly => 'Catch up on books with gaps at night';
+
+  @override
+  String get autoMatchNightlyLimit => 'At most per night';
+
+  @override
+  String get autoMatchRunNow => 'Start now for this library';
+
+  @override
+  String autoMatchStatus(int unmatched, int queued) {
+    return '$unmatched books never matched · $queued waiting';
+  }
+
+  @override
+  String autoMatchQueued(int count) {
+    return '$count books queued';
+  }
+
+  @override
+  String get autoMatchWhat => 'What is taken over';
+
+  @override
+  String get autoMatchOnlyEmpty => 'Only fill empty fields';
+
+  @override
+  String get autoMatchOverwrite => 'Also overwrite existing';
+
+  @override
+  String get autoMatchNever =>
+      'Locked fields are never touched. Matching never changes titles or authors. Genres are added, existing ones stay.';
+
+  @override
+  String get autoMatchFile =>
+      'Files are only written when “Also write to the file when saving” is on.';
+
+  @override
+  String get autoMatchSources => 'Sources in this order';
+
+  @override
+  String get autoMatchSourcesHint =>
+      'Pick what suits this library; drag to reorder.';
+
+  @override
+  String get autoMatchSafe => 'When a match counts as sure';
+
+  @override
+  String get autoMatchSafeHint => 'Applies to this library only.';
+
+  @override
+  String get autoMatchIsbn => 'Same ISBN';
+
+  @override
+  String get autoMatchIsbnHint => 'always counts as sure';
+
+  @override
+  String get autoMatchMinScore => 'At least “matches”';
+
+  @override
+  String get autoMatchMinScoreHint => 'Title, author and year together';
+
+  @override
+  String get autoMatchLead => 'Lead over the second best match';
+
+  @override
+  String get autoMatchLeadHint =>
+      'If two books are almost level it is unclear which one is meant. Other editions of the same book do not count.';
+
+  @override
+  String autoMatchLeadValue(int n) {
+    return '$n percentage points';
+  }
+
+  @override
+  String get autoMatchBonus => 'Number before the title matches the volume';
+
+  @override
+  String get autoMatchBonusHint =>
+      '“005 - …” and volume 5 at the source: 5 points more, the title stays';
+
+  @override
+  String get autoMatchComic => 'Comics: series and issue number must match';
+
+  @override
+  String get scoreInfo => 'How “matches” is counted';
+
+  @override
+  String get scoreInfoIntro =>
+      'Every match is compared with your book. The points make up the percentage, at most 100.';
+
+  @override
+  String get scoreTitleSame => 'Title exactly the same';
+
+  @override
+  String get scoreTitleStart => 'Title starts the same (e.g. with subtitle)';
+
+  @override
+  String get scoreTitlePart => 'Title only partly the same';
+
+  @override
+  String get scoreTitlePartValue => 'up to 50';
+
+  @override
+  String get scoreAuthor => 'Author matches (surname)';
+
+  @override
+  String get scoreComic => 'Comics: series and issue match (instead of author)';
+
+  @override
+  String get scoreYear => 'Year matches';
+
+  @override
+  String get scoreBand => 'Number before the title = volume at the source';
+
+  @override
+  String get scoreIsbn => 'Same ISBN';
+
+  @override
+  String get scoreIsbnValue => '90 to 100';
+
+  @override
+  String get scoreNumberNote =>
+      'The number before the title (“005 - ”) is ignored for the title.';
+
+  @override
+  String get scoreExample =>
+      'Example: “005 - Borkumer Inselglitzer” by Dörte Jensen against “Borkumer Inselglitzer. Ostfrieslandkrimi”, volume 5: title starts the same 48 + author 30 + volume 5 = 83 %.';
+
+  @override
+  String get scoreLeadNote =>
+      'Lead: if the best match has 82 % and another book 78 %, both are almost equally good. Then the book goes to “Review matches”, even above the minimum.';
+
+  @override
+  String get reviewMatches => 'Review matches';
+
+  @override
+  String get reviewMatchesHint =>
+      'Matches the automatic matching did not take over on its own';
+
+  @override
+  String reviewTab(int n) {
+    return 'Review · $n';
+  }
+
+  @override
+  String appliedTab(int n) {
+    return 'Taken over · $n';
+  }
+
+  @override
+  String noHitTab(int n) {
+    return 'No match · $n';
+  }
+
+  @override
+  String autoMatchRunning(String library, int n) {
+    return 'Running: $library · $n waiting';
+  }
+
+  @override
+  String acceptAbove(int n) {
+    return 'Take over all from $n %';
+  }
+
+  @override
+  String acceptAboveConfirm(int n) {
+    return 'Take over all matches with at least $n %? Each one can be undone separately.';
+  }
+
+  @override
+  String acceptedCount(int n) {
+    return '$n taken over';
+  }
+
+  @override
+  String get takeOver => 'Take over';
+
+  @override
+  String get compareHit => 'Compare';
+
+  @override
+  String get skipHit => 'Skip';
+
+  @override
+  String get undoHit => 'Undo';
+
+  @override
+  String get undone => 'Undone';
+
+  @override
+  String get searchMyself => 'Search myself';
+
+  @override
+  String get nothingToReview => 'Nothing to review.';
+
+  @override
+  String get reasonIsbn => 'same ISBN';
+
+  @override
+  String get reasonScore => 'sure match';
+
+  @override
+  String get reasonManual => 'taken over by hand';
+
+  @override
+  String get reasonBelowMin => 'below the minimum';
+
+  @override
+  String get reasonClose => 'two books almost equally good';
+
+  @override
+  String get reasonComic => 'series or issue does not match';
+
+  @override
+  String get reasonNoHit => 'nothing found';
+
+  @override
+  String statusReview(int n) {
+    return '$n to review';
+  }
 }

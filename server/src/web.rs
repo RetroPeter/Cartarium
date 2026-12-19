@@ -3,6 +3,7 @@
 use axum::Router;
 use axum::http::{HeaderValue, header};
 use std::path::Path;
+use tower_http::compression::CompressionLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -34,4 +35,7 @@ pub fn service(dir: &Path) -> Router {
             header::X_FRAME_OPTIONS,
             HeaderValue::from_static("SAMEORIGIN"),
         ))
+        // Die App sind rund 12 MB (main.dart.js, canvaskit.wasm); gepackt etwa ein Drittel.
+        // Nur hier: Bücher, Hörbücher und Cover sind schon gepackt bzw. werden stückweise geladen.
+        .layer(CompressionLayer::new())
 }

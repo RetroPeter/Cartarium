@@ -398,6 +398,7 @@ class MetadataResult {
     this.isbn,
     this.language,
     this.coverUrl,
+    this.issueCount,
   });
 
   MetadataResult.fromJson(Json j)
@@ -414,7 +415,8 @@ class MetadataResult {
       published = j['published'] as String?,
       isbn = j['isbn'] as String?,
       language = j['language'] as String?,
-      coverUrl = j['cover_url'] as String?;
+      coverUrl = j['cover_url'] as String?,
+      issueCount = j['issue_count'] as int?;
 
   final String provider;
   final String title;
@@ -432,6 +434,9 @@ class MetadataResult {
   final String? isbn;
   final String? language;
   final String? coverUrl;
+
+  /// Comic Vine: Hefte der Reihe, um gleichnamige Reihen zu unterscheiden
+  final int? issueCount;
 
   /// Als Änderung für den Server; leere Angaben bleiben, wie sie in der Datei stehen.
   Json toEdit() => {
@@ -592,3 +597,79 @@ class NotebookBook {
   final String title;
   final List<Annotation> annotations;
 }
+
+/// Automatischer Abgleich einer Bibliothek (wie der Server ihn speichert)
+class AutoMatchConfig {
+  AutoMatchConfig.fromJson(Json j)
+    : enabled = j['enabled'] as bool,
+      onScan = j['on_scan'] as bool,
+      nightly = j['nightly'] as bool,
+      nightlyLimit = j['nightly_limit'] as int,
+      providers = _strings(j['providers']),
+      fields = {..._strings(j['fields'])},
+      overwrite = j['overwrite'] as bool,
+      minScore = j['min_score'] as int,
+      minLead = j['min_lead'] as int,
+      isbnSure = j['isbn_sure'] as bool,
+      numberBonus = j['number_bonus'] as bool,
+      comicIssue = j['comic_issue'] as bool;
+
+  Json toJson() => {
+    'enabled': enabled,
+    'on_scan': onScan,
+    'nightly': nightly,
+    'nightly_limit': nightlyLimit,
+    'providers': providers,
+    'fields': fields.toList(),
+    'overwrite': overwrite,
+    'min_score': minScore,
+    'min_lead': minLead,
+    'isbn_sure': isbnSure,
+    'number_bonus': numberBonus,
+    'comic_issue': comicIssue,
+  };
+
+  bool enabled, onScan, nightly, overwrite, isbnSure, numberBonus, comicIssue;
+  int nightlyLimit, minScore, minLead;
+
+  /// Gewählte Quellen in dieser Reihenfolge
+  List<String> providers;
+  Set<String> fields;
+}
+
+/// Ein Buch in „Abgleich prüfen“
+class AutoMatchItem {
+  AutoMatchItem.fromJson(Json j)
+    : bookId = j['book_id'] as int,
+      title = j['title'] as String,
+      authors = _strings(j['authors']),
+      kind = BookKind.parse(j['kind'] as String),
+      hasCover = j['has_cover'] as bool,
+      score = j['score'] as int?,
+      reason = j['reason'] as String? ?? '',
+      sources = _strings((j['candidate'] as Json?)?['sources']),
+      hit = switch ((j['candidate'] as Json?)?['result']) {
+        final Json r => MetadataResult.fromJson(r),
+        _ => null,
+      };
+
+  final int bookId;
+  final String title;
+  final List<String> authors;
+  final BookKind kind;
+  final bool hasCover;
+  final int? score;
+
+  /// isbn, score, manual, below_min, close_second, comic_issue, no_hit
+  final String reason;
+  final List<String> sources;
+  final MetadataResult? hit;
+}
+
+typedef AutoMatchSummary = ({
+  int review,
+  int applied,
+  int none,
+  int pending,
+  String? currentLibrary,
+});

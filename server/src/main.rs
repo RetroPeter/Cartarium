@@ -53,6 +53,7 @@ async fn main() {
     });
 
     tokio::spawn(cartarium_server::backup::run(state.clone()));
+    tokio::spawn(cartarium_server::automatch::run(state.clone()));
 
     let bind = state.cfg.bind.clone();
     let listener = match tokio::net::TcpListener::bind(&bind).await {

@@ -121,7 +121,7 @@ class SaveBar extends StatelessWidget {
         Container(
           width: 9,
           height: 9,
-          decoration: BoxDecoration(color: skin.accent, shape: BoxShape.circle),
+          decoration: BoxDecoration(color: skin.fill, shape: BoxShape.circle),
         ),
         const SizedBox(width: 10),
         Flexible(

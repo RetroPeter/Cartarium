@@ -134,4 +134,54 @@ void main() {
       'Abenteuer',
     ]);
   });
+
+  test('Nummer vor dem Titel zählt bei Suche und Vergleich nicht', () {
+    String t(String title) => MatchTarget(title: title).searchTitle;
+    expect(t('005 - Borkumer Inselglitzer'), 'Borkumer Inselglitzer');
+    expect(t('01/Tod auf der Piste'), 'Tod auf der Piste');
+    expect(t('3. Der Fluch'), 'Der Fluch');
+    expect(t('(12) Asterix'), 'Asterix');
+    expect(t('1984'), '1984');
+    expect(t('2001: Odyssee im Weltraum'), '2001: Odyssee im Weltraum');
+    expect(t('007'), '007', reason: 'nur eine Nummer bleibt stehen');
+    expect(
+      MatchTarget(
+        title: '005 - Borkumer Inselglitzer',
+        authors: ['Dörte Jensen'],
+      ).query,
+      'Borkumer Inselglitzer Dörte Jensen',
+    );
+  });
+
+  test('Band-Bonus und Comics wie beim automatischen Abgleich', () {
+    const borkum = MatchTarget(
+      title: '005 - Borkumer Inselglitzer',
+      authors: ['Dörte Jensen'],
+    );
+    const hit = MetadataResult(
+      provider: 'dnb',
+      title: 'Borkumer Inselglitzer. Ostfrieslandkrimi',
+      authors: ['Dörte Jensen'],
+      series: SeriesRef('Borkumer Polizei ermittelt', 5),
+    );
+    expect(matchScore(borkum, hit), 83);
+    const comic = MatchTarget(
+      title: 'Clever & Smart Taschenbuch',
+      series: 'Clever & Smart Taschenbuch',
+      number: 2,
+      comic: true,
+    );
+    const issue = MetadataResult(
+      provider: 'comic_vine',
+      title: 'Clever & Smart Taschenbuch',
+      series: SeriesRef('Clever & Smart Taschenbuch', 2),
+    );
+    const otherSeries = MetadataResult(
+      provider: 'comic_vine',
+      title: 'Clever & Smart',
+      series: SeriesRef('Clever & Smart', 2),
+    );
+    expect(matchScore(comic, issue), 90);
+    expect(matchScore(comic, otherSeries), 48);
+  });
 }

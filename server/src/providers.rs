@@ -2,6 +2,8 @@
 //! Audible (Hörbücher), Hardcover und Comic Vine.
 //! Hardcover und Comic Vine brauchen einen eigenen Schlüssel aus den Server-Einstellungen.
 
+mod comic_vine;
+
 use reqwest::{Client, Url, redirect};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -90,6 +92,9 @@ pub struct Candidate {
     pub language: Option<String>,
     pub isbn: Option<String>,
     pub cover_url: Option<String>,
+    /// Comic Vine: Zahl der Hefte der Reihe, um gleichnamige Reihen zu unterscheiden
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue_count: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -104,6 +109,8 @@ pub struct Query<'a> {
     pub text: &'a str,
     pub title: Option<&'a str>,
     pub author: Option<&'a str>,
+    /// Band des Buchs in seiner Reihe; Comic Vine sucht damit das passende Heft
+    pub number: Option<&'a str>,
 }
 
 impl Query<'_> {
@@ -226,6 +233,9 @@ pub async fn search(
         found.iter_mut().for_each(split_series_title);
         return Ok(found);
     }
+    if let Provider::ComicVine = provider {
+        return comic_vine::search(&client, q, key.unwrap_or_default()).await;
+    }
     let json: Value = match provider {
         Provider::OpenLibrary => {
             client
@@ -286,7 +296,6 @@ pub async fn search(
                 .json()
                 .await?
         }
-        Provider::Dnb => unreachable!("oben behandelt"),
         Provider::Hardcover => {
             let body = serde_json::json!({
                 "query": "query Search($q: String!) { search(query: $q, query_type: \"Book\", per_page: 10, page: 1) { results } }",
@@ -307,34 +316,14 @@ pub async fn search(
                 .json()
                 .await?
         }
-        Provider::ComicVine => {
-            client
-                .get("https://comicvine.gamespot.com/api/search/")
-                .query(&[
-                    ("api_key", key.unwrap_or_default()),
-                    ("format", "json"),
-                    ("resources", "volume"),
-                    ("limit", "10"),
-                    (
-                        "field_list",
-                        "name,start_year,publisher,image,deck,description",
-                    ),
-                    ("query", query),
-                ])
-                .send()
-                .await?
-                .error_for_status()?
-                .json()
-                .await?
-        }
+        Provider::Dnb | Provider::ComicVine => unreachable!("oben behandelt"),
     };
     let mut found = match provider {
         Provider::OpenLibrary => parse_open_library(&json),
         Provider::Google => parse_google(&json),
         Provider::Audible => parse_audible(&json),
-        Provider::Dnb => Vec::new(),
         Provider::Hardcover => parse_hardcover(&json),
-        Provider::ComicVine => parse_comic_vine(&json),
+        Provider::Dnb | Provider::ComicVine => unreachable!("oben behandelt"),
     };
     found.iter_mut().for_each(split_series_title);
     Ok(found)
@@ -379,6 +368,7 @@ pub fn parse_open_library(json: &Value) -> Vec<Candidate> {
                 cover_url: d["cover_i"]
                     .as_i64()
                     .map(|id| format!("https://covers.openlibrary.org/b/id/{id}-L.jpg")),
+                issue_count: None,
             })
         })
         .collect()
@@ -414,6 +404,7 @@ pub fn parse_google(json: &Value) -> Vec<Candidate> {
                 language: text(&v["language"]),
                 isbn,
                 cover_url,
+                issue_count: None,
             })
         })
         .collect()
@@ -446,36 +437,7 @@ pub fn parse_hardcover(json: &Value) -> Vec<Candidate> {
                 language: None,
                 isbn: strings(&d["isbns"]).into_iter().find(|i| i.len() == 13),
                 cover_url: text(&d["image"]["url"]),
-            })
-        })
-        .collect()
-}
-
-pub fn parse_comic_vine(json: &Value) -> Vec<Candidate> {
-    json["results"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .take(MAX_RESULTS)
-        .filter_map(|v| {
-            let description = text(&v["description"])
-                .map(|t| crate::media::text::plain(&t))
-                .or_else(|| text(&v["deck"]));
-            Some(Candidate {
-                provider: "comic_vine",
-                title: text(&v["name"])?,
-                // Comic Vine kennt bei Reihen keine Autoren, nur den Verlag
-                authors: Vec::new(),
-                narrators: Vec::new(),
-                series: None,
-                tags: Vec::new(),
-                publisher: text(&v["publisher"]["name"]),
-                description,
-                published: text(&v["start_year"]),
-                language: None,
-                isbn: None,
-                cover_url: text(&v["image"]["original_url"])
-                    .or_else(|| text(&v["image"]["medium_url"])),
+                issue_count: None,
             })
         })
         .collect()
@@ -610,6 +572,7 @@ pub fn parse_audible(json: &Value) -> Vec<Candidate> {
                 language: text(&p["language"]).map(|l| language_code(&l)),
                 isbn: None,
                 cover_url,
+                issue_count: None,
             })
         })
         .collect()
@@ -618,6 +581,10 @@ pub fn parse_audible(json: &Value) -> Vec<Candidate> {
 /// „Förg, Nicola“ → „Nicola Förg“
 fn person(name: &str) -> String {
     match name.split_once(", ") {
+        // Manche Verlagsmeldungen schreiben „Federica Cotis, Federica“
+        Some((full, first)) if full.starts_with(first) && full.len() > first.len() => {
+            full.to_owned()
+        }
         Some((last, first)) => format!("{first} {last}"),
         None => name.to_owned(),
     }
@@ -711,7 +678,10 @@ pub fn parse_dnb(xml: &str) -> Vec<Candidate> {
                                 r.isbn = get(b'a').filter(|i| i.len() == 13)
                             }
                             "041" if r.language.is_none() => r.language = get(b'a'),
-                            "100" => r.authors.extend(get(b'a').map(|n| person(&n))),
+                            // Ohne Rolle ist 100 der Verfasser; Illustratoren u. Ä. nicht
+                            "100" if role("aut") || !subs.iter().any(|(k, _)| *k == b'4') => {
+                                r.authors.extend(get(b'a').map(|n| person(&n)))
+                            }
                             "700" if role("aut") => r.authors.extend(get(b'a').map(|n| person(&n))),
                             "700" if role("nrt") || role("spk") => {
                                 r.narrators.extend(get(b'a').map(|n| person(&n)))
@@ -784,6 +754,7 @@ pub fn parse_dnb(xml: &str) -> Vec<Candidate> {
                                 .as_ref()
                                 .map(|i| format!("https://portal.dnb.de/opac/mvb/cover?isbn={i}")),
                             isbn: r.isbn,
+                            issue_count: None,
                         });
                     }
                     if out.len() >= MAX_RESULTS {
@@ -867,7 +838,7 @@ mod tests {
         ));
         let json = json!({"results": [{"name": "Asterix", "start_year": "1961",
             "description": "<p>Gallier</p>", "image": {"original_url": "https://comicvine.gamespot.com/a/uploads/1.jpg"}}]});
-        let c = parse_comic_vine(&json);
+        let c = comic_vine::parse(&json, None);
         assert_eq!(c[0].description.as_deref(), Some("Gallier"));
         assert!(allowed(
             &Url::parse(c[0].cover_url.as_deref().unwrap()).unwrap()
@@ -880,6 +851,7 @@ mod tests {
             text,
             title,
             author,
+            number: None,
         };
         assert_eq!(
             google_query(&q("978-3-492-95948-3", None, None)),

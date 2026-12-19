@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod automatch;
 pub mod backup;
 pub mod config;
 pub mod devices;
@@ -69,6 +70,23 @@ pub fn app(state: state::AppState) -> Router {
         )
         .route("/libraries/browse", get(libraries::browse))
         .route("/libraries/{id}/scan", post(libraries::scan))
+        .route(
+            "/libraries/{id}/auto-match",
+            get(routes::automatch::get_setting).put(routes::automatch::put_setting),
+        )
+        .route(
+            "/libraries/{id}/auto-match/run",
+            post(routes::automatch::run_now),
+        )
+        .route("/auto-match", get(routes::automatch::list))
+        .route("/auto-match/summary", get(routes::automatch::summary))
+        .route(
+            "/auto-match/accept-all",
+            post(routes::automatch::accept_all),
+        )
+        .route("/auto-match/{id}/accept", post(routes::automatch::accept))
+        .route("/auto-match/{id}/dismiss", post(routes::automatch::dismiss))
+        .route("/auto-match/{id}/undo", post(routes::automatch::undo))
         .route("/books", get(books::list).patch(metadata::bulk_edit))
         .route("/books/duplicates", get(metadata::duplicates))
         .route(

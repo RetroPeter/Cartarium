@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'api.dart';
 import 'models.dart';
 
@@ -185,6 +187,10 @@ class Repository {
   Repository(this._api);
 
   final Api _api;
+
+  /// Zählt hoch, wenn Bibliotheken angelegt oder gelöscht werden (z. B. für die Seitenleiste).
+  /// An der Klasse, weil `context.repo` jedes Mal ein neues Repository liefert.
+  static final librariesChanged = ValueNotifier<int>(0);
 
   // ---- Bücher ----
 
@@ -497,12 +503,14 @@ class Repository {
     String q, {
     String? title,
     String? author,
+    double? number,
   }) async => [
     for (final r in await _api.get<List<dynamic>>('/metadata/search', {
       'provider': provider,
       'q': q,
       'title': ?title,
       'author': ?author,
+      if (number != null) 'number': formatNumber(number),
     }))
       MetadataResult.fromJson(r as Json),
   ];
@@ -592,12 +600,78 @@ class Repository {
         await _api.get<Json>('/libraries/browse', {'path': path}),
       );
 
-  Future<void> createLibrary(String name, List<String> paths) =>
-      _api.post<void>('/libraries', {'name': name, 'paths': paths});
+  Future<void> createLibrary(String name, List<String> paths) async {
+    await _api.post<void>('/libraries', {'name': name, 'paths': paths});
+    librariesChanged.value++;
+  }
 
-  Future<void> deleteLibrary(int id) => _api.delete<void>('/libraries/$id');
+  Future<void> deleteLibrary(int id) async {
+    await _api.delete<void>('/libraries/$id');
+    librariesChanged.value++;
+  }
 
   Future<void> scanLibrary(int id) => _api.post<void>('/libraries/$id/scan');
+
+  /// Einstellung des automatischen Abgleichs, dazu wartende und nie abgeglichene Bücher
+  Future<(AutoMatchConfig, int queued, int unmatched)> autoMatchSetting(
+    int libraryId,
+  ) async {
+    final j = await _api.get<Json>('/libraries/$libraryId/auto-match');
+    return (
+      AutoMatchConfig.fromJson(j['config'] as Json),
+      j['queued'] as int,
+      j['unmatched'] as int,
+    );
+  }
+
+  Future<void> saveAutoMatch(int libraryId, AutoMatchConfig config) =>
+      _api.put<void>('/libraries/$libraryId/auto-match', config.toJson());
+
+  /// Alle noch nie abgeglichenen Bücher einreihen; gibt die Anzahl zurück
+  Future<int> runAutoMatch(int libraryId) async =>
+      (await _api.post<Json>('/libraries/$libraryId/auto-match/run'))['queued']
+          as int;
+
+  Future<AutoMatchSummary> autoMatchSummary() async {
+    final j = await _api.get<Json>('/auto-match/summary');
+    return (
+      review: j['review'] as int,
+      applied: j['applied'] as int,
+      none: j['none'] as int,
+      pending: j['pending'] as int,
+      currentLibrary: j['current_library'] as String?,
+    );
+  }
+
+  /// [status]: review, applied oder none
+  Future<Page<AutoMatchItem>> autoMatchItems(
+    String status, {
+    int? libraryId,
+    String? cursor,
+  }) async => Page.fromJson(
+    await _api.get<Json>('/auto-match', {
+      'status': status,
+      'library_id': ?libraryId,
+      'cursor': ?cursor,
+    }),
+    AutoMatchItem.fromJson,
+  );
+
+  Future<void> acceptAutoMatch(int bookId) =>
+      _api.post<void>('/auto-match/$bookId/accept');
+
+  Future<void> dismissAutoMatch(int bookId) =>
+      _api.post<void>('/auto-match/$bookId/dismiss');
+
+  Future<void> undoAutoMatch(int bookId) =>
+      _api.post<void>('/auto-match/$bookId/undo');
+
+  Future<int> acceptAllAutoMatch(int minScore, {int? libraryId}) async =>
+      (await _api.post<Json>('/auto-match/accept-all', {
+            'min_score': minScore,
+            'library_id': ?libraryId,
+          }))['accepted']
+          as int;
 
   Future<LibraryStats> libraryStats() async =>
       LibraryStats.fromJson(await _api.get<Json>('/stats/library'));

@@ -1,14 +1,21 @@
 import '../core/models.dart';
 import '../core/repository.dart';
 
+/// Nummer mit Trennzeichen am Anfang; „1984“ oder „2001: …“ bleiben stehen
+final _numbering = RegExp(r'^\s*[(\[]?(\d{1,4})[)\]]?\s*[-–—_./)\]]+\s*');
+
 /// Was über ein Buch schon bekannt ist; Grundlage für „passt zu … %“.
+/// Dieselben Regeln zählt der Server beim automatischen Abgleich.
 class MatchTarget {
   const MatchTarget({
     required this.title,
     this.authors = const [],
     this.isbn,
     this.published,
+    this.number,
+    this.series,
     this.audiobook = false,
+    this.comic = false,
   });
 
   MatchTarget.of(BookDetail b)
@@ -16,12 +23,22 @@ class MatchTarget {
       authors = b.authors,
       isbn = b.isbn,
       published = b.published,
-      audiobook = b.kind == BookKind.audiobook;
+      number = b.series.firstOrNull?.number,
+      series = b.series.firstOrNull?.name,
+      audiobook = b.kind == BookKind.audiobook,
+      comic = b.kind == BookKind.comic;
 
   final String title;
   final List<String> authors;
   final String? isbn;
   final String? published;
+
+  /// Band in der Hauptreihe; Comic Vine sucht damit das passende Heft
+  final double? number;
+
+  /// Hauptreihe; bei Comics zählen Reihe und Heft statt des Autors
+  final String? series;
+  final bool comic;
 
   /// Hörbuch: Audible passt. Sonst beschreibt Audible die Hörbuch-Ausgabe
   /// (anderer Verlag, anderes Datum) und ist deshalb anfangs abgewählt.
@@ -30,8 +47,30 @@ class MatchTarget {
   /// Quellen, die für dieses Buch anfangs abgewählt sind
   Set<String> get offByDefault => audiobook ? const {} : const {'audible'};
 
+  /// Titel ohne vorangestellte Nummer („005 - “, „01/“, „3. “); sie stammt meist aus
+  /// dem Dateinamen und verdirbt Suche und Vergleich
+  String get searchTitle {
+    final stripped = title.replaceFirst(_numbering, '');
+    return stripped.isEmpty ? title : stripped;
+  }
+
+  /// Nummer vor dem Titel („005 - …“ → 5)
+  double? get prefixNumber => switch (_numbering.firstMatch(title)) {
+    final m? when title.length > m.end => double.tryParse(m.group(1)!),
+    _ => null,
+  };
+
+  /// Comics: Reihe (sonst Titel) und Heftnummer passen zum Treffer
+  bool issueMatches(SeriesRef? hit) {
+    final want = number ?? prefixNumber;
+    return hit != null &&
+        want != null &&
+        hit.number == want &&
+        _letters(hit.name) == _letters(series ?? searchTitle);
+  }
+
   /// Suchtext für die Quellen: Titel und erster Autor
-  String get query => [title, ?authors.firstOrNull].join(' ').trim();
+  String get query => [searchTitle, ?authors.firstOrNull].join(' ').trim();
 }
 
 /// Ein Treffer über alle Quellen: gleiche Ausgaben (gleiche ISBN oder gleicher Titel,
@@ -110,9 +149,10 @@ Set<String> _surnames(List<String> people) => {
 }..remove('');
 
 /// Wie gut ein Treffer zum Buch passt. Gleiche ISBN ist fast sicher; sonst zählen Titel
-/// (bis 60), Autor (30) und Jahr (10), höchstens 95.
+/// (bis 60), Autor (30; Comics: Reihe und Heft), Jahr (10) und die Nummer vor dem Titel
+/// als Band (5), höchstens 95.
 int matchScore(MatchTarget target, MetadataResult r) {
-  final title = _letters(target.title), other = _letters(r.title);
+  final title = _letters(target.searchTitle), other = _letters(r.title);
   final titleScore = title.isEmpty || other.isEmpty
       ? 0.0
       : title == other
@@ -123,9 +163,9 @@ int matchScore(MatchTarget target, MetadataResult r) {
           final a = _words(title), b = _words(other);
           return 50.0 * a.intersection(b).length / a.union(b).length;
         }();
-  final author = _surnames(
-    target.authors,
-  ).intersection(_surnames(r.authors)).isNotEmpty;
+  final author =
+      _surnames(target.authors).intersection(_surnames(r.authors)).isNotEmpty ||
+      (target.comic && target.issueMatches(r.series));
   final year =
       _year(target.published) != null &&
       _year(target.published) == _year(r.published);
@@ -134,7 +174,10 @@ int matchScore(MatchTarget target, MetadataResult r) {
   if (sameIsbn) {
     return 90 + (titleScore >= 48 ? 6 : 0) + (author ? 4 : 0);
   }
-  final score = titleScore + (author ? 30 : 0) + (year ? 10 : 0);
+  final band =
+      target.prefixNumber != null && target.prefixNumber == r.series?.number;
+  final score =
+      titleScore + (author ? 30 : 0) + (year ? 10 : 0) + (band ? 5 : 0);
   return score.round().clamp(0, 95);
 }
 
@@ -187,6 +230,7 @@ List<MatchHit> mergeHits(
           isbn: first((r) => r.isbn),
           language: normalizeLanguage(first((r) => r.language)),
           coverUrl: first((r) => r.coverUrl),
+          issueCount: sorted.map((r) => r.issueCount).nonNulls.firstOrNull,
         );
         return MatchHit(
           merged,
@@ -241,8 +285,9 @@ Future<MatchSearch> searchAll(
           .searchMetadata(
             p,
             query,
-            title: ownBook ? target.title : null,
+            title: ownBook ? target.searchTitle : null,
             author: ownBook ? target.authors.firstOrNull : null,
+            number: ownBook ? target.number : null,
           )
           .then((r) => (p, r))
           .catchError((Object e) {

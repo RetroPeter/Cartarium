@@ -26,7 +26,7 @@ pub fn plain(input: &str) -> String {
 /// Steuerzeichen aus Dateien (Windows-Zeilenumbrüche, Tabulatoren) zu normalem Text;
 /// nur `\n` bleibt. Leerraum am Rand fällt weg.
 pub fn clean(input: &str) -> String {
-    input
+    let cleaned = input
         .replace("\r\n", "\n")
         .chars()
         .filter_map(|c| match c {
@@ -36,9 +36,45 @@ pub fn clean(input: &str) -> String {
             c if c.is_control() => None,
             c => Some(c),
         })
-        .collect::<String>()
-        .trim()
-        .to_owned()
+        .collect::<String>();
+    compose(cleaned.trim().to_owned())
+}
+
+/// Zerlegte Umlaute und Akzente („o“ + U+0308) zu einem Zeichen („ö“). Die DNB liefert
+/// Namen so; sonst wären „Förg“ und „Förg“ für Vergleich und Suche verschieden.
+pub fn compose(s: String) -> String {
+    if !s.chars().any(|c| ('\u{300}'..='\u{36f}').contains(&c)) {
+        return s;
+    }
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        let base = out.chars().last();
+        let composed = base.and_then(|b| combine(b, c));
+        match composed {
+            Some(single) => {
+                out.pop();
+                out.push(single);
+            }
+            None => out.push(c),
+        }
+    }
+    out
+}
+
+fn combine(base: char, mark: char) -> Option<char> {
+    const TABLE: &[(char, &str, &str)] = &[
+        ('\u{308}', "aeiouyAEIOU", "äëïöüÿÄËÏÖÜ"),
+        ('\u{301}', "aeiouyAEIOUY", "áéíóúýÁÉÍÓÚÝ"),
+        ('\u{300}', "aeiouAEIOU", "àèìòùÀÈÌÒÙ"),
+        ('\u{302}', "aeiouAEIOU", "âêîôûÂÊÎÔÛ"),
+        ('\u{303}', "anoANO", "ãñõÃÑÕ"),
+        ('\u{327}', "cC", "çÇ"),
+        ('\u{30a}', "aA", "åÅ"),
+        ('\u{30c}', "csznrCSZNR", "čšžňřČŠŽŇŘ"),
+    ];
+    let (_, from, to) = TABLE.iter().find(|(m, _, _)| *m == mark)?;
+    let i = from.chars().position(|b| b == base)?;
+    to.chars().nth(i)
 }
 
 /// „2009-01-25T23:00:00+00:00“ → „2009-01-25“; alles andere bleibt, wie es ist.
@@ -142,6 +178,13 @@ fn tidy(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn composes_marks_from_dnb() {
+        assert_eq!(super::clean("Nicola Fo\u{308}rg"), "Nicola Förg");
+        assert_eq!(super::clean("Ce\u{301}line"), "Céline");
+        assert_eq!(super::clean("Förg"), "Förg", "schon zusammengesetzt bleibt");
+    }
+
     use super::{clean, date, plain};
 
     #[test]

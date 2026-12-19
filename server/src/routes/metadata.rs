@@ -361,6 +361,8 @@ pub struct SearchQuery {
     /// Titel und Autor getrennt, falls bekannt; genauere Suche bei Google, DNB, Audible
     title: Option<String>,
     author: Option<String>,
+    /// Band des Buchs; Comic Vine sucht damit das passende Heft
+    number: Option<String>,
 }
 
 async fn provider_enabled(state: &AppState, p: Provider) -> ApiResult<bool> {
@@ -434,26 +436,36 @@ pub async fn search(
         text: q.q.trim(),
         title: field(&q.title),
         author: field(&q.author),
+        number: field(&q.number),
     };
     if query.text.is_empty()
-        || [Some(query.text), query.title, query.author]
+        || [Some(query.text), query.title, query.author, query.number]
             .into_iter()
             .flatten()
             .any(|v| v.chars().count() > MAX_FIELD_LEN)
     {
         return Err(ApiError::bad_request("invalid_query"));
     }
-    if !provider_enabled(&state, q.provider).await? {
+    Ok(Json(search_provider(&state, q.provider, &query).await?))
+}
+
+/// Eine Quelle fragen; englische Genres werden über die Genre-Zuordnung eingedeutscht.
+pub(crate) async fn search_provider(
+    state: &AppState,
+    provider: Provider,
+    query: &providers::Query<'_>,
+) -> ApiResult<Vec<Candidate>> {
+    if !provider_enabled(state, provider).await? {
         return Err(ApiError::bad_request("provider_disabled"));
     }
-    let key = match q.provider.key_setting() {
+    let key = match provider.key_setting() {
         Some(k) => setting(&state.db, k).await?,
         None => None,
     };
-    if q.provider.needs_key() && key.is_none() {
+    if provider.needs_key() && key.is_none() {
         return Err(ApiError::bad_request("provider_not_configured"));
     }
-    let mut found = providers::search(q.provider, &query, key.as_deref())
+    let mut found = providers::search(provider, query, key.as_deref())
         .await
         .map_err(|e| {
             tracing::warn!("Metadatenquelle nicht erreichbar: {e}");
@@ -473,7 +485,7 @@ pub async fn search(
         }
         c.tags.dedup();
     }
-    Ok(Json(found))
+    Ok(found)
 }
 
 #[derive(Deserialize)]

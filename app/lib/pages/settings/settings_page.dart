@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../../core/scope.dart';
 import '../../core/texts.dart';
 import '../../l10n/app_localizations.dart';
+import '../../metadata/auto_match_review.dart';
 import '../../metadata/editor_page.dart';
 import '../../theme/skin.dart';
 import '../admin_users.dart';
@@ -31,6 +32,7 @@ enum SettingsSection {
   device(SettingsGroup.personal, Icons.smartphone_outlined),
   libraries(SettingsGroup.library, Icons.local_library_outlined),
   editor(SettingsGroup.library, Icons.edit_note),
+  review(SettingsGroup.library, Icons.fact_check_outlined),
   inbox(SettingsGroup.library, Icons.move_to_inbox_outlined),
   duplicates(SettingsGroup.library, Icons.content_copy_outlined),
   names(SettingsGroup.library, Icons.label_outline),
@@ -48,7 +50,7 @@ enum SettingsSection {
 
   bool visibleTo(User user) => switch (this) {
     inbox => user.isAdmin || user.canUpload,
-    editor => user.isAdmin || user.canEdit,
+    editor || review => user.isAdmin || user.canEdit,
     _ when group == SettingsGroup.library || group == SettingsGroup.server =>
       user.isAdmin,
     _ => true,
@@ -63,6 +65,7 @@ enum SettingsSection {
     device => l.sectionDevice,
     libraries => l.libraries,
     editor => l.navMetadata,
+    review => l.reviewMatches,
     inbox => l.inbox,
     duplicates => l.sectionDuplicates,
     names => l.sectionNames,
@@ -84,6 +87,7 @@ enum SettingsSection {
     device => l.sectionDeviceHint,
     libraries => l.sectionLibrariesHint,
     editor => l.metadataEditorHint,
+    review => l.reviewMatchesHint,
     inbox => l.inboxHint,
     duplicates => l.sectionDuplicatesHint,
     names => l.sectionNamesHint,
@@ -106,6 +110,7 @@ enum SettingsSection {
     device => const DevicePage(),
     libraries => const LibrariesPage(),
     editor => const MetadataEditorPage(),
+    review => const AutoMatchReviewPage(),
     inbox => const InboxPage(),
     duplicates => const DuplicatesPage(),
     names => const NamesPage(),
@@ -168,6 +173,15 @@ class _SettingsPageState extends State<SettingsPage> {
     Future<void> part(Future<void> Function() load) =>
         load().catchError((Object _) {});
     await Future.wait([
+      if (SettingsSection.review.visibleTo(user))
+        part(() async {
+          final n = (await repo.autoMatchSummary()).review;
+          if (n > 0)
+            out[SettingsSection.review] = (
+              text: l.statusReview(n),
+              alert: true,
+            );
+        }),
       if (SettingsSection.inbox.visibleTo(user))
         part(() async {
           final n = (await repo.inbox()).length;

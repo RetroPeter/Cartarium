@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod automatch;
 pub mod books;
 pub mod catalog;
 pub mod email;

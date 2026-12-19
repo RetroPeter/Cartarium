@@ -143,10 +143,31 @@ class _LoginPageState extends State<LoginPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Image.asset(
-                                  skin.logoHoch,
-                                  height: 120,
-                                  semanticLabel: 'Cartarium',
+                                // Das App-Icon als „Licht“ über dem Schriftzug
+                                Center(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(24),
+                                    child: Image.asset(
+                                      'assets/logo/app_icon.png',
+                                      width: 104,
+                                      height: 104,
+                                      semanticLabel: 'Cartarium',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                ExcludeSemantics(
+                                  child: Text(
+                                    'CARTARIUM',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: 'Cinzel',
+                                      fontSize: 30,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 2.5,
+                                      color: skin.accent,
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(height: 20),
                                 Text(

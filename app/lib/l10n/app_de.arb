@@ -1247,5 +1247,175 @@
   "canChangePassword": "Darf sein Passwort ändern",
   "canChangePasswordHint": "Aus z. B. für ein gemeinsames Demo-Konto",
   "passwordFixed": "Passwort fest",
-  "err_password_change_disabled": "Für dieses Konto ist das Ändern des Passworts gesperrt."
+  "err_password_change_disabled": "Für dieses Konto ist das Ändern des Passworts gesperrt.",
+  "matchSeries": "{name} · Band {number}",
+  "@matchSeries": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "matchIssues": "{count, plural, =1{1 Heft} other{{count} Hefte}}",
+  "@matchIssues": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "autoMatch": "Automatischer Abgleich",
+  "autoMatchHint": "Sucht Metadaten online und übernimmt nur sichere Treffer. Alles andere landet in „Abgleich prüfen“.",
+  "autoMatchFor": "Automatischer Abgleich für diese Bibliothek",
+  "autoMatchWhen": "Wann",
+  "autoMatchOnScan": "Neue Bücher gleich nach dem Einlesen",
+  "autoMatchNightly": "Nachts Bücher mit Lücken nachholen",
+  "autoMatchNightlyLimit": "Höchstens pro Nacht",
+  "autoMatchRunNow": "Jetzt für diese Bibliothek starten",
+  "autoMatchStatus": "{unmatched} Bücher noch nie abgeglichen · {queued} warten",
+  "@autoMatchStatus": {
+    "placeholders": {
+      "unmatched": {
+        "type": "int"
+      },
+      "queued": {
+        "type": "int"
+      }
+    }
+  },
+  "autoMatchQueued": "{count} Bücher eingereiht",
+  "@autoMatchQueued": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "autoMatchWhat": "Was übernommen wird",
+  "autoMatchOnlyEmpty": "Nur leere Felder füllen",
+  "autoMatchOverwrite": "Auch vorhandene überschreiben",
+  "autoMatchNever": "Gesperrte Felder bleiben immer unberührt. Titel und Autoren ändert der Abgleich nie. Genres kommen hinzu, vorhandene bleiben.",
+  "autoMatchFile": "In die Datei geschrieben wird nur, wenn „Beim Speichern auch in die Datei schreiben“ an ist.",
+  "autoMatchSources": "Quellen in dieser Reihenfolge",
+  "autoMatchSourcesHint": "Gewählt ist, was zur Bibliothek passt; ziehen zum Umsortieren.",
+  "autoMatchSafe": "Wann ein Treffer als sicher gilt",
+  "autoMatchSafeHint": "Gilt nur für diese Bibliothek.",
+  "autoMatchIsbn": "Gleiche ISBN",
+  "autoMatchIsbnHint": "gilt immer als sicher",
+  "autoMatchMinScore": "Mindestens „passt zu“",
+  "autoMatchMinScoreHint": "Titel, Autor und Jahr zusammen",
+  "autoMatchLead": "Vorsprung vor dem zweitbesten Treffer",
+  "autoMatchLeadHint": "Liegen zwei Bücher fast gleichauf, ist unklar, welches gemeint ist. Andere Ausgaben desselben Buchs zählen nicht.",
+  "autoMatchLeadValue": "{n} Prozentpunkte",
+  "@autoMatchLeadValue": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "autoMatchBonus": "Nummer vor dem Titel passt zum Band",
+  "autoMatchBonusHint": "„005 - …“ und Band 5 der Quelle: 5 Punkte mehr, der Titel bleibt",
+  "autoMatchComic": "Comics: Reihe und Heftnummer müssen passen",
+  "scoreInfo": "So wird „passt zu“ gezählt",
+  "scoreInfoIntro": "Jeder Treffer wird mit deinem Buch verglichen. Die Punkte ergeben die Prozentzahl, höchstens 100.",
+  "scoreTitleSame": "Titel genau gleich",
+  "scoreTitleStart": "Titel fängt gleich an (z. B. mit Untertitel)",
+  "scoreTitlePart": "Titel nur teilweise gleich",
+  "scoreTitlePartValue": "anteilig bis 50",
+  "scoreAuthor": "Autor passt (Nachname)",
+  "scoreComic": "Comics: Reihe und Heft passen (statt Autor)",
+  "scoreYear": "Erscheinungsjahr passt",
+  "scoreBand": "Nummer vor dem Titel = Band der Quelle",
+  "scoreIsbn": "Gleiche ISBN",
+  "scoreIsbnValue": "90 bis 100",
+  "scoreNumberNote": "Die Nummer vor dem Titel („005 - “) zählt beim Titel nicht mit.",
+  "scoreExample": "Beispiel: „005 - Borkumer Inselglitzer“ von Dörte Jensen gegen „Borkumer Inselglitzer. Ostfrieslandkrimi“, Band 5: Titel fängt gleich an 48 + Autor 30 + Band 5 = 83 %.",
+  "scoreLeadNote": "Vorsprung: Hat der beste Treffer 82 % und ein anderes Buch 78 %, sind beide fast gleich gut. Dann landet das Buch in „Abgleich prüfen“, auch über der Mindestgrenze.",
+  "reviewMatches": "Abgleich prüfen",
+  "reviewMatchesHint": "Treffer, die der automatische Abgleich nicht allein übernommen hat",
+  "reviewTab": "Prüfen · {n}",
+  "@reviewTab": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "appliedTab": "Übernommen · {n}",
+  "@appliedTab": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "noHitTab": "Kein Treffer · {n}",
+  "@noHitTab": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "autoMatchRunning": "Läuft: {library} · {n} warten",
+  "@autoMatchRunning": {
+    "placeholders": {
+      "library": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "acceptAbove": "Alle ab {n} % übernehmen",
+  "@acceptAbove": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "acceptAboveConfirm": "Alle Treffer mit mindestens {n} % übernehmen? Jede Übernahme lässt sich einzeln rückgängig machen.",
+  "@acceptAboveConfirm": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "acceptedCount": "{n} übernommen",
+  "@acceptedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "takeOver": "Übernehmen",
+  "compareHit": "Vergleichen",
+  "skipHit": "Überspringen",
+  "undoHit": "Rückgängig",
+  "undone": "Rückgängig gemacht",
+  "searchMyself": "Selbst suchen",
+  "nothingToReview": "Nichts zu prüfen.",
+  "reasonIsbn": "gleiche ISBN",
+  "reasonScore": "sicherer Treffer",
+  "reasonManual": "von Hand übernommen",
+  "reasonBelowMin": "unter der Mindestgrenze",
+  "reasonClose": "zwei Bücher fast gleich gut",
+  "reasonComic": "Reihe oder Heft passt nicht",
+  "reasonNoHit": "nichts gefunden",
+  "statusReview": "{n} zu prüfen",
+  "@statusReview": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }

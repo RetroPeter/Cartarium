@@ -44,7 +44,32 @@
   <title>Cartarium</title>
   <link rel="manifest" href="manifest.json">
 </head>
-<body style="background:#1A130E">
+<body>
+  <!-- Bis Flutter das erste Bild malt: dasselbe sich füllende Buch wie beim Öffnen eines E-Books,
+       hell oder dunkel wie das System. Flutter malt darüber; ein Skript braucht es nicht
+       (die CSP erlaubt keine Inline-Skripte). -->
+  <style>
+    body { margin: 0; background: #F4EEE4; --line: #DCCDB6; --fill: #7A4A1C; }
+    @media (prefers-color-scheme: dark) { body { background: #1A130E; --line: #3A2A1E; --fill: #E2B567; } }
+    .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    .boot svg { width: 104px; height: 104px; }
+    .boot .outline { fill: none; stroke: var(--line); stroke-width: 1.3; stroke-linejoin: round; }
+    .boot .level { fill: none; stroke: var(--fill); stroke-width: 1.3; stroke-linejoin: round; }
+    .boot .pages { fill: var(--fill); fill-opacity: .85; }
+    .boot rect { transform-box: fill-box; transform-origin: bottom; animation: fill 1.8s ease-in-out infinite; }
+    @keyframes fill { from { transform: scaleY(0); } 70%, to { transform: scaleY(1); } }
+    @media (prefers-reduced-motion: reduce) { .boot rect { animation: none; transform: scaleY(.5); } }
+  </style>
+  <div class="boot" role="progressbar" aria-label="Cartarium wird geladen">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <defs><clipPath id="level"><rect x="0" y="4.5" width="24" height="15.5"/></clipPath></defs>
+      <path class="outline" d="M12 6.5C10.3 5 7.8 4.5 4.5 4.5v13c3.3 0 5.8.5 7.5 2c1.7-1.5 4.2-2 7.5-2v-13c-3.3 0-5.8.5-7.5 2zM12 6.5V19.5"/>
+      <g clip-path="url(#level)">
+        <path class="pages" d="M12 6.5C10.3 5 7.8 4.5 4.5 4.5v13c3.3 0 5.8.5 7.5 2c1.7-1.5 4.2-2 7.5-2v-13c-3.3 0-5.8.5-7.5 2z"/>
+        <path class="level" d="M12 6.5C10.3 5 7.8 4.5 4.5 4.5v13c3.3 0 5.8.5 7.5 2c1.7-1.5 4.2-2 7.5-2v-13c-3.3 0-5.8.5-7.5 2zM12 6.5V19.5"/>
+      </g>
+    </svg>
+  </div>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

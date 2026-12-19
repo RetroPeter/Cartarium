@@ -11,13 +11,14 @@ class Skin extends ThemeExtension<Skin> {
     required this.sidebar,
     required this.accent,
     required this.onAccent,
+    required this.fill,
+    required this.onFill,
     required this.text,
     required this.body,
     required this.muted,
     required this.warnBackground,
     required this.warnLine,
     required this.logoQuer,
-    required this.logoHoch,
   });
 
   final Brightness brightness;
@@ -26,9 +27,14 @@ class Skin extends ThemeExtension<Skin> {
   final Color line;
   final Color sidebar;
 
-  /// Gold im Dunkeln, Braun im Hellen
+  /// Schrift, Links und Symbole: Gold im Dunkeln, Braun im Hellen
   final Color accent;
   final Color onAccent;
+
+  /// Flächen wie Knöpfe, Schalter, Balken: in beiden Modi Gold. Im Hellen trägt
+  /// Gold nur dunkle Schrift; als Schrift auf Pergament wäre es zu blass (1,7 : 1).
+  final Color fill;
+  final Color onFill;
   final Color text;
 
   /// Lesetexte wie Beschreibungen
@@ -39,7 +45,6 @@ class Skin extends ThemeExtension<Skin> {
   final Color warnBackground;
   final Color warnLine;
   final String logoQuer;
-  final String logoHoch;
 
   static const danger = Color(0xFFB4533A);
   static const ok = Color(0xFF7C9A6E);
@@ -55,13 +60,14 @@ class Skin extends ThemeExtension<Skin> {
     sidebar: Color(0xFF140F0B),
     accent: Color(0xFFE2B567),
     onAccent: Color(0xFF1A130E),
+    fill: Color(0xFFE2B567),
+    onFill: Color(0xFF1A130E),
     text: Color(0xFFF4EEE4),
     body: Color(0xFFDCCFBD),
     muted: Color(0xFFBBA88F),
     warnBackground: Color(0xFF2A1F12),
     warnLine: Color(0xFF6B4F1E),
     logoQuer: 'assets/logo/logo_quer_gold.png',
-    logoHoch: 'assets/logo/logo_hoch_gold.png',
   );
 
   static final oled = dark.copyWith(
@@ -80,13 +86,14 @@ class Skin extends ThemeExtension<Skin> {
     sidebar: Color(0xFFEDE4D6),
     accent: Color(0xFF7A4A1C),
     onAccent: Color(0xFFFBF7F0),
+    fill: Color(0xFFE2B567),
+    onFill: Color(0xFF2B1E13),
     text: Color(0xFF2A1D14),
     body: Color(0xFF3D2D21),
     muted: Color(0xFF6B5744),
     warnBackground: Color(0xFFF6E9D2),
     warnLine: Color(0xFFD9B98A),
     logoQuer: 'assets/logo/logo_quer_braun.png',
-    logoHoch: 'assets/logo/logo_hoch_braun.png',
   );
 
   @override
@@ -104,13 +111,14 @@ class Skin extends ThemeExtension<Skin> {
     sidebar: sidebar ?? this.sidebar,
     accent: accent,
     onAccent: onAccent,
+    fill: fill,
+    onFill: onFill,
     text: text,
     body: body,
     muted: muted,
     warnBackground: warnBackground ?? this.warnBackground,
     warnLine: warnLine,
     logoQuer: logoQuer,
-    logoHoch: logoHoch,
   );
 
   // Zwischen den Varianten wird nicht übergeblendet.
@@ -120,10 +128,12 @@ class Skin extends ThemeExtension<Skin> {
   ThemeData toTheme() {
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: accent,
-      onPrimary: onAccent,
-      secondary: accent,
-      onSecondary: onAccent,
+      primary: fill,
+      onPrimary: onFill,
+      secondary: fill,
+      onSecondary: onFill,
+      secondaryContainer: fill,
+      onSecondaryContainer: onFill,
       error: danger,
       onError: Colors.white,
       surface: background,
@@ -164,6 +174,11 @@ class Skin extends ThemeExtension<Skin> {
         ),
       ),
       textTheme: base.textTheme.apply(bodyColor: text, displayColor: text),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: accent,
+        selectionHandleColor: accent,
+        selectionColor: fill.withValues(alpha: .4),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: background,
@@ -173,6 +188,7 @@ class Skin extends ThemeExtension<Skin> {
           borderSide: BorderSide(color: accent, width: 1.5),
         ),
         labelStyle: TextStyle(color: muted),
+        floatingLabelStyle: TextStyle(color: accent),
         hintStyle: TextStyle(color: muted.withValues(alpha: .7)),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
@@ -181,8 +197,8 @@ class Skin extends ThemeExtension<Skin> {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: accent,
-          foregroundColor: onAccent,
+          backgroundColor: fill,
+          foregroundColor: onFill,
           minimumSize: const Size(44, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20),
           shape: const StadiumBorder(),
@@ -209,6 +225,17 @@ class Skin extends ThemeExtension<Skin> {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(foregroundColor: accent),
+      ),
+      // Material nimmt sonst `primary` (im Hellen Gold) als Schriftfarbe
+      tabBarTheme: TabBarThemeData(
+        labelColor: accent,
+        unselectedLabelColor: muted,
+        indicatorColor: accent,
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        iconColor: accent,
+        textColor: accent,
+        collapsedIconColor: muted,
       ),
       cardTheme: CardThemeData(
         color: panel,
@@ -237,7 +264,7 @@ class Skin extends ThemeExtension<Skin> {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: background,
-        selectedColor: accent,
+        selectedColor: fill,
         side: BorderSide(color: line),
         labelStyle: TextStyle(
           color: body,
@@ -245,7 +272,7 @@ class Skin extends ThemeExtension<Skin> {
           fontSize: 13,
         ),
         secondaryLabelStyle: TextStyle(
-          color: onAccent,
+          color: onFill,
           fontWeight: FontWeight.w600,
           fontSize: 13,
         ),
@@ -254,14 +281,14 @@ class Skin extends ThemeExtension<Skin> {
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? onAccent : muted,
+          (s) => s.contains(WidgetState.selected) ? onFill : muted,
         ),
         trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? accent : line,
+          (s) => s.contains(WidgetState.selected) ? fill : line,
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: accent,
+        color: fill,
         linearTrackColor: line,
       ),
       listTileTheme: ListTileThemeData(

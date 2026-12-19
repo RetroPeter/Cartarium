@@ -8,6 +8,7 @@ import '../../core/texts.dart';
 import '../../theme/skin.dart';
 import '../../widgets/book_tiles.dart';
 import '../../widgets/common.dart';
+import '../../metadata/auto_match_settings.dart';
 import '../library_picker.dart';
 import 'library_overlap.dart';
 
@@ -334,6 +335,15 @@ class _LibrariesState extends State<_Libraries> {
                           style: TextStyle(fontSize: 13, color: skin.body),
                         ),
                       ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l.autoMatch,
+                    icon: Icon(Icons.auto_fix_high, color: skin.accent),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => AutoMatchSettingsPage(library: lib),
+                      ),
                     ),
                   ),
                   IconButton(
