@@ -651,6 +651,7 @@ pub struct DuplicateGroup {
 }
 
 /// Mögliche Doppelte: gleiche ISBN oder gleicher Titel mit gleichem ersten Autor.
+/// Fehlende Bücher zählen nicht: sie stehen unter „Fehlende“ und lassen sich nicht öffnen
 pub async fn duplicates(
     State(state): State<AppState>,
     _: Admin,
@@ -660,12 +661,13 @@ pub async fn duplicates(
             .filter_map(|i| i.parse().ok())
             .collect::<Vec<i64>>()
     };
-    let by_isbn: Vec<String> = sqlx::query_scalar("SELECT group_concat(id) FROM books WHERE isbn IS NOT NULL GROUP BY isbn HAVING COUNT(*) > 1")
+    let by_isbn: Vec<String> = sqlx::query_scalar("SELECT group_concat(id) FROM books WHERE isbn IS NOT NULL AND missing_since IS NULL GROUP BY isbn HAVING COUNT(*) > 1")
         .fetch_all(&state.db)
         .await?;
     let by_title: Vec<String> = sqlx::query_scalar(
         "SELECT group_concat(b.id) FROM books b
          LEFT JOIN book_authors ba ON ba.book_id = b.id AND ba.role = 'author' AND ba.position = 0
+         WHERE b.missing_since IS NULL
          GROUP BY b.sort_title, b.kind, ba.author_id HAVING COUNT(*) > 1",
     )
     .fetch_all(&state.db)

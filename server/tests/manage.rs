@@ -435,6 +435,15 @@ async fn settings_inbox_import_and_upload() {
         1,
         "zweimal Effi Briest: {dups}"
     );
+    // Fehlt eine der beiden Dateien, ist es kein Doppel mehr (öffnen ginge nicht)
+    let one = dups[0]["book_ids"][0].as_i64().unwrap();
+    sqlx::query("UPDATE books SET missing_since = 1 WHERE id = ?")
+        .bind(one)
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    let (_, dups) = call(&ctx, "GET", "/api/v1/books/duplicates", Some(&token), None).await;
+    assert_eq!(dups, json!([]), "fehlende Bücher zählen nicht");
 }
 
 #[tokio::test]
