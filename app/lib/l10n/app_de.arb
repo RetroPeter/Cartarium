@@ -1297,7 +1297,7 @@
   "autoMatchWhat": "Was übernommen wird",
   "autoMatchOnlyEmpty": "Nur leere Felder füllen",
   "autoMatchOverwrite": "Auch vorhandene überschreiben",
-  "autoMatchNever": "Gesperrte Felder bleiben immer unberührt. Titel und Autoren ändert der Abgleich nie. Genres kommen hinzu, vorhandene bleiben.",
+  "autoMatchNever": "Gesperrte Felder bleiben immer unberührt. Autoren ändert der Abgleich nie, den Titel nur, wenn er angehakt ist; ein Titel aus dem Dateinamen gilt als leer. Genres kommen hinzu, vorhandene bleiben.",
   "autoMatchFile": "In die Datei geschrieben wird nur, wenn „Beim Speichern auch in die Datei schreiben“ an ist.",
   "autoMatchSources": "Quellen in dieser Reihenfolge",
   "autoMatchSourcesHint": "Gewählt ist, was zur Bibliothek passt; ziehen zum Umsortieren.",

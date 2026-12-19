@@ -8,7 +8,6 @@ import '../pages/shell.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
-import 'match_panel.dart' show displayDate;
 import 'book_panel.dart';
 import 'edit_guard.dart';
 import 'bulk_panel.dart';
@@ -660,7 +659,7 @@ class _BookTable extends StatelessWidget {
                                 cell(
                                   b.published == null
                                       ? null
-                                      : displayDate(b.published!),
+                                      : displayDate(l, b.published!),
                                   width: 80,
                                 ),
                                 cell(b.tags.join(', ')),

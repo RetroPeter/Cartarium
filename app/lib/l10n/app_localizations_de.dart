@@ -2367,7 +2367,7 @@ class LDe extends L {
 
   @override
   String get autoMatchNever =>
-      'Gesperrte Felder bleiben immer unberührt. Titel und Autoren ändert der Abgleich nie. Genres kommen hinzu, vorhandene bleiben.';
+      'Gesperrte Felder bleiben immer unberührt. Autoren ändert der Abgleich nie, den Titel nur, wenn er angehakt ist; ein Titel aus dem Dateinamen gilt als leer. Genres kommen hinzu, vorhandene bleiben.';
 
   @override
   String get autoMatchFile =>

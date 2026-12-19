@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:intl/intl.dart';
 
 import '../l10n/app_localizations.dart';
 import 'api.dart';
@@ -58,4 +59,15 @@ String errorText(BuildContext context, Object error) {
     'name_not_found' => l.err_name_not_found,
     final code => l.errorGeneric(code),
   };
+}
+
+/// Erscheinungsdatum in der Sprache der App: „11.03.2026“ oder „Mar 11, 2026“.
+/// Nur Jahr oder Jahr-Monat bleiben, wie sie sind.
+String displayDate(L l, String value) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(value.trim());
+  final date = m == null ? null : DateTime.tryParse('${m[1]}-${m[2]}-${m[3]}');
+  if (date == null) return value;
+  return l.localeName.startsWith('de')
+      ? DateFormat('dd.MM.yyyy').format(date)
+      : DateFormat.yMMMd(l.localeName).format(date);
 }

@@ -1,7 +1,10 @@
+import 'package:flutter/widgets.dart';
 import 'package:cartarium/core/models.dart';
 import 'package:cartarium/metadata/match.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:cartarium/metadata/match_panel.dart' show displayDate;
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:cartarium/core/texts.dart' show displayDate;
+import 'package:cartarium/l10n/app_localizations.dart';
 
 MetadataResult hit(
   String provider,
@@ -90,9 +93,14 @@ void main() {
     expect(normalizeLanguage(' '), isNull);
   });
 
-  test('Datum lesbar, Jahr bleibt', () {
-    expect(displayDate('2009-01-25'), '25.01.2009');
-    expect(displayDate('1981'), '1981');
+  test('Datum in der Sprache der App, Jahr bleibt', () async {
+    // in der App erledigt das GlobalMaterialLocalizations
+    await initializeDateFormatting();
+    final de = lookupL(const Locale('de'));
+    final en = lookupL(const Locale('en'));
+    expect(displayDate(de, '2009-01-25'), '25.01.2009');
+    expect(displayDate(en, '2009-01-25'), 'Jan 25, 2009');
+    expect(displayDate(de, '1981'), '1981');
   });
 
   test('Gleichstand: mehr Angaben zuerst, Genres ergänzen statt ersetzen', () {

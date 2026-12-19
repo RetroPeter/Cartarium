@@ -57,19 +57,20 @@ async fn auto_match_settings_queue_review_accept_and_undo() {
         "PUT",
         &uri,
         Some(&token),
-        Some(json!({"fields": ["title"]})),
+        Some(json!({"fields": ["authors"]})),
     )
     .await;
     assert_eq!(
         s,
         StatusCode::BAD_REQUEST,
-        "Titel wird nie automatisch übernommen"
+        "Autoren werden nie automatisch übernommen"
     );
     let (s, _) = call(&ctx, "POST", &format!("{uri}/run"), Some(&token), None).await;
     assert_eq!(s, StatusCode::BAD_REQUEST, "ausgeschaltet startet nichts");
 
     // Ohne Quellen: läuft durch und findet nichts
-    let cfg = json!({"enabled": true, "providers": [], "overwrite": true});
+    let cfg = json!({"enabled": true, "providers": [], "overwrite": true,
+        "fields": ["title", "description", "tags", "publisher", "series", "published"]});
     let (s, v) = call(&ctx, "PUT", &uri, Some(&token), Some(cfg)).await;
     assert_eq!((s, &v["config"]["enabled"]), (StatusCode::OK, &json!(true)));
     let (s, v) = call(&ctx, "POST", &format!("{uri}/run"), Some(&token), None).await;
@@ -88,7 +89,7 @@ async fn auto_match_settings_queue_review_accept_and_undo() {
     assert_eq!(v["items"][0]["reason"], "no_hit");
 
     // Ein Treffer, der auf Prüfung wartet
-    let hit = json!({"result": {"provider": "dnb", "title": "Effi Briest", "authors": ["Theodor Fontane"],
+    let hit = json!({"result": {"provider": "dnb", "title": "Effi Briest (Reclam)", "authors": ["Theodor Fontane"],
         "description": "Neue Beschreibung", "publisher": "Reclam", "tags": ["Neu"],
         "series": {"name": "Klassiker", "number": 3.0}, "published": "1896", "language": null,
         "isbn": null, "cover_url": null}, "sources": ["dnb"], "score": 78, "lead": 40});
@@ -128,6 +129,7 @@ async fn auto_match_settings_queue_review_accept_and_undo() {
     .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     let after = book(&ctx, &token, "effi").await;
+    assert_eq!(after["title"], "Effi Briest (Reclam)");
     assert_eq!(after["description"], "Neue Beschreibung");
     assert_eq!(after["publisher"], "Reclam");
     assert!(after["tags"].as_array().unwrap().contains(&json!("Neu")));
@@ -157,7 +159,14 @@ async fn auto_match_settings_queue_review_accept_and_undo() {
     .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     let back = book(&ctx, &token, "effi").await;
-    for field in ["description", "publisher", "published", "tags", "series"] {
+    for field in [
+        "title",
+        "description",
+        "publisher",
+        "published",
+        "tags",
+        "series",
+    ] {
         assert_eq!(back[field], effi[field], "{field} wieder wie vorher");
     }
     let (s, _) = call(

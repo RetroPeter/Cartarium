@@ -267,7 +267,10 @@ class _BulkMatchState extends State<BulkMatch> {
         child: Text(l.matchSearch),
       );
     } else {
-      status = [hit.result.title, ?hit.result.published].join(' · ');
+      status = [
+        hit.result.title,
+        if (hit.result.published case final p?) displayDate(l, p),
+      ].join(' · ');
       action = hit.score < sureScore || r.fields.isEmpty
           ? TextButton(onPressed: () => _pick(r), child: Text(l.matchCheck))
           : null;

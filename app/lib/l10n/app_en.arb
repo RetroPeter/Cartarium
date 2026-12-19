@@ -670,7 +670,7 @@
   "autoMatchWhat": "What is taken over",
   "autoMatchOnlyEmpty": "Only fill empty fields",
   "autoMatchOverwrite": "Also overwrite existing",
-  "autoMatchNever": "Locked fields are never touched. Matching never changes titles or authors. Genres are added, existing ones stay.",
+  "autoMatchNever": "Locked fields are never touched. Matching never changes authors, and the title only when ticked; a title taken from the file name counts as empty. Genres are added, existing ones stay.",
   "autoMatchFile": "Files are only written when “Also write to the file when saving” is on.",
   "autoMatchSources": "Sources in this order",
   "autoMatchSourcesHint": "Pick what suits this library; drag to reorder.",

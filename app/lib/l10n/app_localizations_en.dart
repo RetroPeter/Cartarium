@@ -2346,7 +2346,7 @@ class LEn extends L {
 
   @override
   String get autoMatchNever =>
-      'Locked fields are never touched. Matching never changes titles or authors. Genres are added, existing ones stay.';
+      'Locked fields are never touched. Matching never changes authors, and the title only when ticked; a title taken from the file name counts as empty. Genres are added, existing ones stay.';
 
   @override
   String get autoMatchFile =>

@@ -51,12 +51,6 @@ String providerName(String id) => switch (id) {
   _ => id,
 };
 
-/// „2009-01-25“ → „25.01.2009“; Jahre und andere Angaben bleiben
-String displayDate(String value) {
-  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(value.trim());
-  return m == null ? value : '${m[3]}.${m[2]}.${m[1]}';
-}
-
 /// Wert eines Treffers für ein Feld, als Text wie im Formular
 String? hitValue(MetadataResult r, String field) => switch (field) {
   'title' => r.title,
@@ -442,10 +436,10 @@ class _MatchPanelState extends State<MatchPanel> {
                   _FieldRow(
                     label: matchFieldLabel(l, f),
                     now: f == 'published'
-                        ? displayDate(current.values[f] ?? '')
+                        ? displayDate(l, current.values[f] ?? '')
                         : current.values[f] ?? '',
                     offered: f == 'published'
-                        ? displayDate(hitValue(r, f)!)
+                        ? displayDate(l, hitValue(r, f)!)
                         : hitValue(r, f)!,
                     same: current.same(f, hitValue(r, f)),
                     locked: current.locked.contains(f),
@@ -502,7 +496,7 @@ class _MatchPanelState extends State<MatchPanel> {
 String _meta(BuildContext context, MetadataResult r) => [
   r.authors.join(', '),
   ?r.publisher,
-  ?r.published,
+  if (r.published case final p?) displayDate(context.l, p),
   ?r.isbn,
   if (r.issueCount case final n?) context.l.matchIssues(n),
 ].where((s) => s.isNotEmpty).join(' · ');

@@ -14,8 +14,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::time::Duration;
 
-/// Felder, die der Abgleich füllen darf; Titel und Autoren nie automatisch
+/// Felder, die der Abgleich füllen darf; Autoren nie automatisch
 pub const FIELDS: &[&str] = &[
+    "title",
     "cover",
     "description",
     "tags",
@@ -452,7 +453,14 @@ pub async fn apply_hit(
     let allowed = |field: &str| cfg.uses(field) && !book.locked_fields.iter().any(|f| f == field);
     let mut change = Map::new();
     let mut previous = Map::new();
+    // Ein Titel aus dem Dateinamen („buch05“) zählt als leer
+    let own_title = if file_title(state, book_id).await?.as_deref() == Some(book.title.trim()) {
+        None
+    } else {
+        Some(book.title.clone())
+    };
     for (field, own, new) in [
+        ("title", &own_title, &Some(hit.title.clone())),
         ("description", &book.description, &hit.description),
         ("publisher", &book.publisher, &hit.publisher),
         ("published", &book.published, &hit.published),
@@ -467,6 +475,10 @@ pub async fn apply_hit(
             change.insert(field.into(), json!(new));
             previous.insert(field.into(), json!(text(own).unwrap_or("")));
         }
+    }
+    if change.contains_key("title") {
+        // Rückgängig braucht den echten alten Titel, auch wenn er als leer galt
+        previous.insert("title".into(), json!(book.title));
     }
     if let Some(s) = &hit.series
         && allowed("series")
@@ -521,6 +533,17 @@ pub async fn apply_hit(
     metadata::apply(state, book_id, &edit).await?;
     metadata::write_in_background(state, vec![book_id]).await?;
     Ok(Value::Object(previous))
+}
+
+/// Titel, den das Einlesen aus dem Dateinamen bilden würde
+async fn file_title(state: &AppState, book_id: i64) -> ApiResult<Option<String>> {
+    let path: Option<String> = sqlx::query_scalar(
+        "SELECT path FROM book_files WHERE book_id = ? ORDER BY position LIMIT 1",
+    )
+    .bind(book_id)
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(path.map(|p| crate::media::fallback_title(std::path::Path::new(&p))))
 }
 
 fn cover_backup(state: &AppState, book_id: i64) -> std::path::PathBuf {

@@ -277,7 +277,7 @@ class _Row extends StatelessWidget {
                       [
                         hit.authors.join(', '),
                         ?hit.publisher,
-                        ?hit.published,
+                        if (hit.published case final p?) displayDate(l, p),
                       ].where((s) => s.isNotEmpty).join(' · '),
                       style: TextStyle(color: skin.muted, fontSize: 12.5),
                     ),

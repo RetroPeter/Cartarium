@@ -9,7 +9,6 @@ import '../core/scope.dart';
 import '../core/texts.dart';
 import '../l10n/app_localizations.dart';
 import '../metadata/edit_guard.dart';
-import '../metadata/match_panel.dart' show displayDate;
 import '../theme/skin.dart';
 import '../audio/audiobook_page.dart';
 import '../offline/offline_page.dart';
@@ -398,7 +397,7 @@ String safeFileName(String name) =>
 List<(String, String)> bookFacts(L l, BookDetail book) => [
   if (book.format != null) (l.format, book.format!),
   if (book.language != null) (l.language, book.language!),
-  if (book.published != null) (l.published, displayDate(book.published!)),
+  if (book.published != null) (l.published, displayDate(l, book.published!)),
   if (book.publisher != null) (l.publisher, book.publisher!),
   if (book.pageCount != null) (l.pages, '${book.pageCount}'),
   if (book.durationMs != null)

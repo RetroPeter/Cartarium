@@ -172,7 +172,7 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
     meta
 }
 
-fn fallback_title(path: &Path) -> String {
+pub(crate) fn fallback_title(path: &Path) -> String {
     let stem = if path.is_dir() {
         path.file_name()
     } else {

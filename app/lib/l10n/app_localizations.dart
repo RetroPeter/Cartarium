@@ -4117,7 +4117,7 @@ abstract class L {
   /// No description provided for @autoMatchNever.
   ///
   /// In de, this message translates to:
-  /// **'Gesperrte Felder bleiben immer unberührt. Titel und Autoren ändert der Abgleich nie. Genres kommen hinzu, vorhandene bleiben.'**
+  /// **'Gesperrte Felder bleiben immer unberührt. Autoren ändert der Abgleich nie, den Titel nur, wenn er angehakt ist; ein Titel aus dem Dateinamen gilt als leer. Genres kommen hinzu, vorhandene bleiben.'**
   String get autoMatchNever;
 
   /// No description provided for @autoMatchFile.

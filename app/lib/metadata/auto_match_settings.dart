@@ -18,8 +18,9 @@ const _allProviders = [
   'audible',
 ];
 
-/// Felder, die der Abgleich füllen darf (Titel und Autoren nie)
+/// Felder, die der Abgleich füllen darf (Autoren nie)
 const _fields = [
+  'title',
   'cover',
   'description',
   'tags',
