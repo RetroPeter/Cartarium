@@ -537,15 +537,22 @@ class _LibraryPageState extends State<LibraryPage> {
           // Spalten aus der Breite
           final spacing = wide ? 22.0 : 14.0;
           final inner = box.maxWidth - 2 * pad;
-          final target = switch (_layout.cardSize) {
-            CardSize.small => wide ? 130 : 96,
-            CardSize.medium => wide ? 180 : 130,
-            CardSize.large => wide ? 240 : 170,
-          };
-          final columns = ((inner + spacing) / (target + spacing)).ceil().clamp(
-            2,
-            12,
-          );
+          // Handy: feste Spaltenzahl, sonst runden Mittel und Groß beide auf 3 Spalten
+          final columns = wide
+              ? ((inner + spacing) /
+                        (switch (_layout.cardSize) {
+                              CardSize.small => 130,
+                              CardSize.medium => 180,
+                              CardSize.large => 240,
+                            } +
+                            spacing))
+                    .ceil()
+                    .clamp(2, 12)
+              : switch (_layout.cardSize) {
+                  CardSize.small => 4,
+                  CardSize.medium => 3,
+                  CardSize.large => 2,
+                };
           final tile = (inner - spacing * (columns - 1)) / columns;
           // Reihe für Reihe: jede so hoch wie ihr höchstes Cover und ihr längster Titel
           final rows = (books.length + columns - 1) ~/ columns;

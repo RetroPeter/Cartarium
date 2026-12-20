@@ -151,6 +151,12 @@ async fn library_scan_books_and_files() {
     );
     assert_eq!(d["tags"], json!(["Realismus", "Roman"]));
     assert_eq!(d["files"][0]["format"], "epub");
+    assert!(
+        d["files"][0]["path"]
+            .as_str()
+            .is_some_and(|p| p.ends_with(".epub")),
+        "Admins sehen den Pfad der Datei"
+    );
 
     let comic = items[0]["id"].as_i64().unwrap();
     let (_, c) = call(

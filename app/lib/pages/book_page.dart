@@ -1,7 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/models.dart';
 import '../core/repository.dart';
@@ -562,14 +561,38 @@ class _Files extends StatelessWidget {
                   : Icons.description_outlined,
             ),
             title: Text(f.format.toUpperCase()),
-            subtitle: Text(
-              [
-                formatBytes(f.size),
-                if (f.durationMs != null)
-                  formatDuration(Duration(milliseconds: f.durationMs!)),
-              ].join(' · '),
-              style: TextStyle(color: skin.muted),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    formatBytes(f.size),
+                    if (f.durationMs != null)
+                      formatDuration(Duration(milliseconds: f.durationMs!)),
+                  ].join(' · '),
+                  style: TextStyle(color: skin.muted),
+                ),
+                if (f.path case final path?)
+                  SelectableText(
+                    path,
+                    style: TextStyle(color: skin.muted, fontSize: 12),
+                  ),
+              ],
             ),
+            trailing: f.path == null
+                ? null
+                : IconButton(
+                    tooltip: l.copyText,
+                    icon: const Icon(Icons.copy_outlined, size: 20),
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: f.path!));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text(l.copied)));
+                      }
+                    },
+                  ),
           ),
         if ((user.isAdmin || user.canUpload) && book.files.length == 1) ...[
           const SizedBox(height: 16),

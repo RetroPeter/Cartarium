@@ -4,6 +4,7 @@ pub mod comic;
 pub mod epub;
 pub mod fb2;
 pub mod mobi;
+pub mod pdf;
 pub mod text;
 pub mod write;
 
@@ -141,8 +142,9 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
         (Kind::Ebook, "fb2" | "fbz") => fb2::read(first),
         (Kind::Ebook, "mobi" | "azw3" | "azw") => mobi::read(first),
         (Kind::Comic, "cbz") => comic::read_cbz(first),
+        (Kind::Ebook, "pdf") => pdf::read(first),
         (Kind::Audiobook, _) => audio::read(files),
-        // shortcut: PDF, CBR und CB7 liefern vorerst nur den Dateinamen; Cover folgt mit PDFium/RAR/7z-Unterstützung.
+        // shortcut: CBR und CB7 liefern vorerst nur den Dateinamen, bis es RAR/7z-Unterstützung gibt.
         _ => Ok(Meta::default()),
     };
     let mut meta = result.unwrap_or_else(|e| {

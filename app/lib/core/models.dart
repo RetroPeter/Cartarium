@@ -174,6 +174,7 @@ class BookFile {
       format = j['format'] as String,
       size = j['size'] as int,
       durationMs = j['duration_ms'] as int?,
+      path = j['path'] as String?,
       chapters = [
         for (final c in j['chapters'] as List? ?? const [])
           (
@@ -186,6 +187,9 @@ class BookFile {
   final String format;
   final int size;
   final int? durationMs;
+
+  /// Pfad auf dem Server; nur für Admins geliefert
+  final String? path;
 
   /// Kapitel innerhalb der Datei (M4B); leer, wenn sie keine hat
   final List<({Duration start, String title})> chapters;

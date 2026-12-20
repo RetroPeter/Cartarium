@@ -563,6 +563,9 @@ pub struct BookFile {
     format: String,
     size: i64,
     duration_ms: Option<i64>,
+    /// Pfad, wie der Server die Datei sieht; nur für Admins (verrät den Aufbau der Ablage)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
     /// Kapitel der Datei (M4B), vom Scan als JSON gespeichert
     #[sqlx(json(nullable))]
     chapters: Option<Vec<crate::media::chapters::Chapter>>,
@@ -614,11 +617,12 @@ pub async fn get_one(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<BookDetail>> {
     require_visible(&state.db, &user, id).await?;
-    detail(&state.db, user.id, id).await.map(Json)
+    detail(&state.db, &user, id).await.map(Json)
 }
 
 /// Alle Angaben zu einem Buch; die Sichtbarkeit prüft der Aufrufer.
-pub async fn detail(db: &SqlitePool, user_id: i64, id: i64) -> ApiResult<BookDetail> {
+pub async fn detail(db: &SqlitePool, user: &CurrentUser, id: i64) -> ApiResult<BookDetail> {
+    let user_id = user.id;
     let mut book: BookDetail = sqlx::query_as(
         "SELECT id, library_id, kind, title, description, language, published, isbn, publisher, has_cover, duration_ms,
                 page_count, added_at, updated_at, locked_fields
@@ -643,10 +647,14 @@ pub async fn detail(db: &SqlitePool, user_id: i64, id: i64) -> ApiResult<BookDet
             .fetch_all(db)
             .await?;
     book.tags = names::tags_of(db, id).await?;
-    book.files = sqlx::query_as("SELECT position, format, size, duration_ms, chapters FROM book_files WHERE book_id = ? ORDER BY position")
-        .bind(id)
-        .fetch_all(db)
-        .await?;
+    book.files = sqlx::query_as(
+        "SELECT position, format, size, duration_ms, CASE WHEN ? THEN path END AS path, chapters
+         FROM book_files WHERE book_id = ? ORDER BY position",
+    )
+    .bind(user.is_admin)
+    .bind(id)
+    .fetch_all(db)
+    .await?;
     book.progress = load_progress(db, user_id, id).await?;
     Ok(book)
 }

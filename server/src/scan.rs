@@ -184,7 +184,10 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
                 .map(|f| f.path.to_string_lossy().into_owned()),
         );
         let existing = existing_book(state, &unit).await?;
-        if matches!(existing, Some((_, true))) {
+        if let Some((id, true)) = existing {
+            if unit.format == "pdf" {
+                pdf_cover_if_missing(state, id, &unit.files[0].path).await?;
+            }
             continue;
         }
         let paths: Vec<PathBuf> = unit.files.iter().map(|f| f.path.clone()).collect();
@@ -457,6 +460,30 @@ async fn apply_metadata(
     if take("tags") {
         let tags = names::kept(&mut *tx, Names::Tags, &meta.tags).await?;
         names::set_tags(&mut *tx, book_id, &tags).await?;
+    }
+    Ok(())
+}
+
+/// PDFs aus der Zeit vor den PDF-Covern: erste Seite nachträglich, sofern kein Cover da
+/// und das Cover nicht gesperrt ist. Ein PDF ohne zeichenbare Seite wird bei jedem Einlesen
+/// erneut versucht; das kostet nur das Öffnen.
+async fn pdf_cover_if_missing(state: &AppState, book_id: i64, path: &Path) -> Result<(), BoxError> {
+    if !media::pdf::available() {
+        return Ok(());
+    }
+    let missing: bool = sqlx::query_scalar(
+        "SELECT has_cover = 0 AND NOT EXISTS (SELECT 1 FROM json_each(locked_fields) WHERE value = 'cover')
+         FROM books WHERE id = ?",
+    )
+    .bind(book_id)
+    .fetch_one(&state.db)
+    .await?;
+    if !missing {
+        return Ok(());
+    }
+    let path = path.to_path_buf();
+    if let Some(cover) = tokio::task::spawn_blocking(move || media::pdf::cover(&path)).await? {
+        store_cover(state, book_id, Some(cover)).await?;
     }
     Ok(())
 }

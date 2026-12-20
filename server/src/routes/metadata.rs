@@ -393,7 +393,7 @@ pub async fn books(
     let page = find(&state, &user, q).await?;
     let mut items = Vec::with_capacity(page.items.len());
     for book in &page.items {
-        items.push(detail(&state.db, user.id, book.id).await?);
+        items.push(detail(&state.db, &user, book.id).await?);
     }
     Ok(Json(Page {
         items,
