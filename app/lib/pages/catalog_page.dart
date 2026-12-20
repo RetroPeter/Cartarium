@@ -24,30 +24,13 @@ class CatalogPage extends StatefulWidget {
 }
 
 class _CatalogPageState extends State<CatalogPage> {
-  final _scroll = ScrollController();
   final _search = TextEditingController();
-  late final _pager = Pager<CatalogEntry>(_fetch)..watch(_scroll);
   Timer? _debounce;
-
-  Future<Page<CatalogEntry>> _fetch(String? cursor) => context.repo.catalog(
-    widget.catalog,
-    q: _search.text.trim(),
-    cursor: cursor,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _pager
-      ..addListener(() => setState(() {}))
-      ..more();
-  }
+  String _query = '';
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _pager.dispose();
-    _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -58,45 +41,11 @@ class _CatalogPageState extends State<CatalogPage> {
     final skin = context.skin;
     final wide = MediaQuery.sizeOf(context).width >= Shell.wideBreakpoint;
     final pad = wide ? 40.0 : 16.0;
-    final title = widget.catalog == Catalog.series ? l.navSeries : l.navAuthors;
-    final items = _pager.items;
-
-    final Widget body;
-    if (_pager.error != null && items.isEmpty) {
-      body = ErrorView(_pager.error!, onRetry: () => _pager.reset(_fetch));
-    } else if (items.isEmpty && _pager.loading) {
-      body = const Center(child: CircularProgressIndicator());
-    } else if (items.isEmpty) {
-      body = EmptyView(l.noResults);
-    } else {
-      body = LayoutBuilder(
-        builder: (context, box) {
-          final spacing = wide ? 22.0 : 14.0;
-          final inner = box.maxWidth - 2 * pad;
-          final columns = ((inner + spacing) / ((wide ? 180 : 130) + spacing))
-              .ceil()
-              .clamp(2, 12);
-          final tile = (inner - spacing * (columns - 1)) / columns;
-          return GridView.builder(
-            controller: _scroll,
-            padding: EdgeInsets.fromLTRB(pad, 4, pad, 32),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              mainAxisSpacing: 22,
-              crossAxisSpacing: spacing,
-              mainAxisExtent: tile * 1.5 + 54,
-            ),
-            itemCount: items.length,
-            itemBuilder: (context, i) =>
-                _EntryTile(catalog: widget.catalog, entry: items[i]),
-          );
-        },
-      );
-    }
-
     return Scaffold(
       appBar: AppBar(
-        title: Text(title),
+        title: Text(
+          widget.catalog == Catalog.series ? l.navSeries : l.navAuthors,
+        ),
         // Auf breiten Bildschirmen ein Bereich der Seitenleiste, sonst eine Unterseite
         automaticallyImplyLeading: !wide,
       ),
@@ -107,11 +56,11 @@ class _CatalogPageState extends State<CatalogPage> {
             child: TextField(
               controller: _search,
               textInputAction: TextInputAction.search,
-              onChanged: (_) {
+              onChanged: (text) {
                 _debounce?.cancel();
                 _debounce = Timer(
                   const Duration(milliseconds: 350),
-                  () => _pager.reset(_fetch),
+                  () => setState(() => _query = text.trim()),
                 );
               },
               decoration: InputDecoration(
@@ -134,11 +83,100 @@ class _CatalogPageState extends State<CatalogPage> {
               ),
             ),
           ),
-          Expanded(child: body),
-          if (_pager.loading && items.isNotEmpty)
-            const LinearProgressIndicator(minHeight: 2),
+          Expanded(
+            child: CatalogGrid(catalog: widget.catalog, query: _query),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Raster der Autoren oder Reihen; lädt neu, sobald sich [query] ändert.
+/// Steht auf der eigenen Seite und auf dem Handy direkt in der Bibliothek.
+class CatalogGrid extends StatefulWidget {
+  const CatalogGrid({super.key, required this.catalog, this.query = ''});
+
+  final Catalog catalog;
+  final String query;
+
+  @override
+  State<CatalogGrid> createState() => _CatalogGridState();
+}
+
+class _CatalogGridState extends State<CatalogGrid> {
+  final _scroll = ScrollController();
+  late final _pager = Pager<CatalogEntry>(_fetch)..watch(_scroll);
+
+  Future<Page<CatalogEntry>> _fetch(String? cursor) =>
+      context.repo.catalog(widget.catalog, q: widget.query, cursor: cursor);
+
+  @override
+  void initState() {
+    super.initState();
+    _pager
+      ..addListener(() => setState(() {}))
+      ..more();
+  }
+
+  @override
+  void didUpdateWidget(CatalogGrid old) {
+    super.didUpdateWidget(old);
+    if (old.query != widget.query || old.catalog != widget.catalog) {
+      _pager.reset(_fetch);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pager.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final wide = MediaQuery.sizeOf(context).width >= Shell.wideBreakpoint;
+    final pad = wide ? 40.0 : 16.0;
+    final items = _pager.items;
+    if (_pager.error != null && items.isEmpty) {
+      return ErrorView(_pager.error!, onRetry: () => _pager.reset(_fetch));
+    }
+    if (items.isEmpty && _pager.loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (items.isEmpty) return EmptyView(l.noResults);
+    return Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final spacing = wide ? 22.0 : 14.0;
+              final inner = box.maxWidth - 2 * pad;
+              final columns =
+                  ((inner + spacing) / ((wide ? 180 : 130) + spacing))
+                      .ceil()
+                      .clamp(2, 12);
+              final tile = (inner - spacing * (columns - 1)) / columns;
+              return GridView.builder(
+                controller: _scroll,
+                padding: EdgeInsets.fromLTRB(pad, 4, pad, 32),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisSpacing: 22,
+                  crossAxisSpacing: spacing,
+                  mainAxisExtent: tile * 1.5 + 54,
+                ),
+                itemCount: items.length,
+                itemBuilder: (context, i) =>
+                    _EntryTile(catalog: widget.catalog, entry: items[i]),
+              );
+            },
+          ),
+        ),
+        if (_pager.loading) const LinearProgressIndicator(minHeight: 2),
+      ],
     );
   }
 }

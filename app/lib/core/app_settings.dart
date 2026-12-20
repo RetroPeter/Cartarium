@@ -33,6 +33,7 @@ class AppSettings extends ChangeNotifier {
   static const _remoteAppearanceKey = 'appearance';
   // Arten, die in Listen nicht erscheinen; wertet auch der Server aus
   static const _hiddenKindsKey = 'hidden_kinds';
+  static const _libraryControlsKey = 'library_controls_open';
   // „Sprache des Geräts“ ausdrücklich, damit ein fehlender Wert „noch nie gesetzt“ heißt
   static const _deviceLanguage = 'system';
 
@@ -62,6 +63,14 @@ class AppSettings extends ChangeNotifier {
     for (final n in _prefs.getStringList(_hiddenKindsKey) ?? const <String>[])
       BookKind.parse(n),
   };
+
+  /// Handy: Sortierung und Filter über der Bibliothek aufgeklappt (nur dieses Gerät)
+  bool get libraryControlsOpen => _prefs.getBool(_libraryControlsKey) ?? true;
+
+  Future<void> setLibraryControlsOpen(bool open) async {
+    await _prefs.setBool(_libraryControlsKey, open);
+    notifyListeners();
+  }
 
   Future<void> setKindShown(BookKind kind, bool shown) async {
     final next = {...hiddenKinds};

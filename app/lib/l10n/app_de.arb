@@ -1417,5 +1417,17 @@
         "type": "int"
       }
     }
+  },
+  "showControls": "Sortierung und Filter zeigen",
+  "hideControls": "Sortierung und Filter ausblenden",
+  "sortAscending": "Aufsteigend",
+  "sortDescending": "Absteigend",
+  "activeFilters": "{count, plural, =1{1 Filter} other{{count} Filter}}",
+  "@activeFilters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

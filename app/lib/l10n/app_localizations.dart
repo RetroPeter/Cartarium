@@ -4443,6 +4443,36 @@ abstract class L {
   /// In de, this message translates to:
   /// **'{n} zu prüfen'**
   String statusReview(int n);
+
+  /// No description provided for @showControls.
+  ///
+  /// In de, this message translates to:
+  /// **'Sortierung und Filter zeigen'**
+  String get showControls;
+
+  /// No description provided for @hideControls.
+  ///
+  /// In de, this message translates to:
+  /// **'Sortierung und Filter ausblenden'**
+  String get hideControls;
+
+  /// No description provided for @sortAscending.
+  ///
+  /// In de, this message translates to:
+  /// **'Aufsteigend'**
+  String get sortAscending;
+
+  /// No description provided for @sortDescending.
+  ///
+  /// In de, this message translates to:
+  /// **'Absteigend'**
+  String get sortDescending;
+
+  /// No description provided for @activeFilters.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Filter} other{{count} Filter}}'**
+  String activeFilters(int count);
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

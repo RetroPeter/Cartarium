@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Page;
-import 'package:flutter/rendering.dart' show ScrollDirection;
 
 import '../core/app_settings.dart';
 import '../core/models.dart';
@@ -111,19 +110,8 @@ class _LibraryPageState extends State<LibraryPage> {
   final _scroll = ScrollController();
   final _search = TextEditingController();
 
-  /// Auf dem Handy schiebt sich der Kopf (Suche, Filter) beim Runterscrollen weg
-  /// und kommt beim Hochscrollen zurück.
-  bool _controlsShown = true;
-
-  bool _onScroll(UserScrollNotification n) {
-    final show = switch (n.direction) {
-      ScrollDirection.forward => true,
-      ScrollDirection.reverse => n.metrics.pixels <= 0,
-      ScrollDirection.idle => n.metrics.pixels <= 0 || _controlsShown,
-    };
-    if (show != _controlsShown) setState(() => _controlsShown = show);
-    return false;
-  }
+  /// Handy: statt der Bücher die Reihen oder Autoren zeigen
+  Catalog? _catalog;
 
   Timer? _debounce;
   bool get _grid => _layout.grid;
@@ -216,19 +204,31 @@ class _LibraryPageState extends State<LibraryPage> {
           _ => l.navLibrary,
         };
 
-    final hidden = context.app.settings.hiddenKinds;
-    final controls = Padding(
-      padding: EdgeInsets.fromLTRB(pad, wide ? 28 : 8, pad, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
+    final settings = context.app.settings;
+    final hidden = settings.hiddenKinds;
+    // Handy: Pfeil neben der Suche klappt alles darunter ein; die App merkt sich die Stellung
+    final open = wide || settings.libraryControlsOpen;
+    final catalogSwitch =
+        !wide &&
+        widget.title == null &&
+        !widget.searchFirst &&
+        widget.kind == null;
+    final active =
+        _query.filter.count > 0 ||
+        _query.kind != null ||
+        (_catalog != null && !open);
+    final showBooks = _catalog == null;
+
+    final search = Row(
+      children: [
+        Expanded(
+          child: TextField(
             controller: _search,
             autofocus: widget.searchFirst,
             onChanged: _onSearch,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              hintText: l.searchHint,
+              hintText: showBooks ? l.searchHint : l.searchCatalogHint,
               prefixIcon: Icon(Icons.search, color: skin.muted),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(999),
@@ -246,13 +246,143 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (widget.kind == null)
+        ),
+        if (!wide) ...[
+          const SizedBox(width: 10),
+          Badge(
+            isLabelVisible: !open && active,
+            smallSize: 9,
+            backgroundColor: skin.accent,
+            child: IconButton.outlined(
+              tooltip: open ? l.hideControls : l.showControls,
+              onPressed: () => settings.setLibraryControlsOpen(!open),
+              icon: Icon(
+                open ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+
+    final sortMenu = PopupMenuButton<Object>(
+      tooltip: l.sortBy,
+      onSelected: (v) {
+        // Neue Sortierung beginnt immer in ihrer üblichen Richtung
+        final (sort, reverse) = v is BookSort
+            ? (v, false)
+            : (_query.sort, v == true);
+        _reset(_query.copyWith(sort: sort, reverse: reverse));
+        _saveLayout(_layout.copyWith(sort: sort, reverse: reverse));
+      },
+      itemBuilder: (_) => [
+        for (final s in BookSort.values)
+          if (s != BookSort.random)
+            CheckedPopupMenuItem(
+              value: s,
+              checked: _query.sort == s,
+              child: Text(sortLabel(l, s)),
+            ),
+        const PopupMenuDivider(),
+        for (final (reverse, label) in [
+          (false, l.sortAscending),
+          (true, l.sortDescending),
+        ])
+          CheckedPopupMenuItem(
+            value: reverse,
+            checked: _query.reverse == reverse,
+            child: Text(label),
+          ),
+      ],
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.only(left: 12, right: 6),
+        decoration: BoxDecoration(
+          color: skin.panel,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: skin.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _query.reverse ? Icons.arrow_downward : Icons.arrow_upward,
+              size: 16,
+              color: skin.accent,
+            ),
+            const SizedBox(width: 6),
+            Text(sortLabel(l, _query.sort), style: TextStyle(color: skin.body)),
+            Icon(Icons.arrow_drop_down, color: skin.muted),
+          ],
+        ),
+      ),
+    );
+
+    Widget tool(
+      String tip,
+      IconData icon,
+      VoidCallback onTap, {
+      bool on = false,
+    }) => IconButton.outlined(
+      tooltip: tip,
+      isSelected: on,
+      onPressed: onTap,
+      icon: Icon(icon, color: on ? skin.onFill : skin.muted),
+    );
+
+    final viewMenu = PopupMenuButton<Object>(
+      tooltip: l.viewOptions,
+      onSelected: (v) {
+        if (v == 'grid') {
+          _saveLayout(_layout.copyWith(grid: !_grid));
+        } else if (v is CardSize) {
+          _saveLayout(_layout.copyWith(cardSize: v, grid: true));
+        } else if (widget.query.seriesId == null) {
+          final collapse = !_query.collapseSeries;
+          _reset(_query.copyWith(collapseSeries: collapse));
+          _saveLayout(_layout.copyWith(collapseSeries: collapse));
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'grid',
+          child: Text(_grid ? l.listView : l.gridView),
+        ),
+        const PopupMenuDivider(),
+        for (final (size, label) in [
+          (CardSize.small, l.cardSmall),
+          (CardSize.medium, l.cardMedium),
+          (CardSize.large, l.cardLarge),
+        ])
+          CheckedPopupMenuItem(
+            value: size,
+            checked: _grid && _layout.cardSize == size,
+            child: Text('${l.cardSize}: $label'),
+          ),
+        if (widget.query.seriesId == null) ...[
+          const PopupMenuDivider(),
+          CheckedPopupMenuItem(
+            value: 'collapse',
+            checked: _query.collapseSeries,
+            child: Text(l.collapseSeries),
+          ),
+        ],
+      ],
+      child: IgnorePointer(
+        child: tool(
+          l.viewOptions,
+          _grid ? Icons.grid_view : Icons.view_list_outlined,
+          () {},
+        ),
+      ),
+    );
+
+    final Widget kinds = widget.kind != null
+        ? const SizedBox.shrink()
+        : SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
                 for (final (kind, label) in [
                   (null, l.filterAll),
                   (BookKind.ebook, l.kindEbook),
@@ -260,150 +390,134 @@ class _LibraryPageState extends State<LibraryPage> {
                   (BookKind.audiobook, l.kindAudiobook),
                 ])
                   if (!hidden.contains(kind))
-                    ChoiceChip(
-                      label: Text(label),
-                      selected: _query.kind == kind,
-                      onSelected: (_) => _reset(
-                        kind == null
-                            ? _query.copyWith(clearKind: true)
-                            : _query.copyWith(kind: kind),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(label),
+                        selected: _query.kind == kind,
+                        onSelected: (_) => _reset(
+                          kind == null
+                              ? _query.copyWith(clearKind: true)
+                              : _query.copyWith(kind: kind),
+                        ),
                       ),
                     ),
-              PopupMenuButton<BookSort>(
-                tooltip: l.sortBy,
-                initialValue: _query.sort,
-                // Neue Sortierung beginnt immer in ihrer üblichen Richtung
-                onSelected: (s) {
-                  _reset(_query.copyWith(sort: s, reverse: false));
-                  _saveLayout(_layout.copyWith(sort: s, reverse: false));
-                },
-                itemBuilder: (_) => [
-                  for (final s in BookSort.values)
-                    if (s != BookSort.random)
-                      PopupMenuItem(value: s, child: Text(sortLabel(l, s))),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.sort, size: 18, color: skin.muted),
-                      const SizedBox(width: 6),
-                      Text(
-                        sortLabel(l, _query.sort),
-                        style: TextStyle(color: skin.body, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: l.reverseOrder,
-                isSelected: _query.reverse,
-                onPressed: () {
-                  _reset(_query.copyWith(reverse: !_query.reverse));
-                  _saveLayout(
-                    _layout.copyWith(
-                      sort: _query.sort,
-                      reverse: _query.reverse,
-                    ),
-                  );
-                },
-                icon: Icon(Icons.swap_vert, color: skin.muted),
-                selectedIcon: Icon(Icons.swap_vert, color: skin.accent),
-              ),
-              // Auf dem Handy gibt es keine Seitenleiste: Reihen und Autoren von hier
-              if (!wide &&
-                  widget.title == null &&
-                  !widget.searchFirst &&
-                  widget.kind == null)
-                for (final (catalog, icon, label) in [
-                  (Catalog.series, Icons.layers_outlined, l.navSeries),
-                  (Catalog.authors, Icons.people_outline, l.navAuthors),
-                ])
-                  ActionChip(
-                    avatar: Icon(icon, size: 16, color: skin.accent),
-                    label: Text(label),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CatalogPage(catalog: catalog),
-                      ),
-                    ),
-                  ),
-              if (_canEdit)
-                IconButton(
-                  tooltip: l.select,
-                  onPressed: () => setState(() {
-                    _picking = !_picking;
-                    _picked.clear();
-                  }),
-                  icon: Icon(
-                    Icons.checklist,
-                    color: _picking ? skin.accent : skin.muted,
-                  ),
-                ),
-              Badge(
-                isLabelVisible: _query.filter.count > 0,
-                label: Text('${_query.filter.count}'),
-                child: IconButton(
-                  tooltip: l.filters,
-                  onPressed: _filter,
-                  icon: Icon(
-                    Icons.filter_list,
-                    color: _query.filter.count > 0 ? skin.accent : skin.muted,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: _grid ? l.listView : l.gridView,
-                onPressed: () => _saveLayout(_layout.copyWith(grid: !_grid)),
-                icon: Icon(
-                  _grid ? Icons.view_list_outlined : Icons.grid_view,
-                  color: skin.muted,
-                ),
-              ),
-              PopupMenuButton<Object>(
-                tooltip: l.viewOptions,
-                icon: Icon(Icons.tune, color: skin.muted),
-                onSelected: (v) {
-                  if (v is CardSize) {
-                    _saveLayout(_layout.copyWith(cardSize: v, grid: true));
-                  } else if (widget.query.seriesId == null) {
-                    final collapse = !_query.collapseSeries;
-                    _reset(_query.copyWith(collapseSeries: collapse));
-                    _saveLayout(_layout.copyWith(collapseSeries: collapse));
-                  }
-                },
-                itemBuilder: (_) => [
-                  for (final (size, label) in [
-                    (CardSize.small, l.cardSmall),
-                    (CardSize.medium, l.cardMedium),
-                    (CardSize.large, l.cardLarge),
-                  ])
-                    CheckedPopupMenuItem(
-                      value: size,
-                      checked: _grid && _layout.cardSize == size,
-                      child: Text('${l.cardSize}: $label'),
-                    ),
-                  if (widget.query.seriesId == null) ...[
-                    const PopupMenuDivider(),
-                    CheckedPopupMenuItem(
-                      value: 'collapse',
-                      checked: _query.collapseSeries,
-                      child: Text(l.collapseSeries),
-                    ),
-                  ],
-                ],
-              ),
-              IconButton(
-                tooltip: l.randomBook,
-                onPressed: _random,
-                icon: Icon(Icons.casino_outlined, color: skin.muted),
-              ),
+              ],
+            ),
+          );
+    final tools = <Widget>[
+      Badge(
+        isLabelVisible: _query.filter.count > 0,
+        label: Text('${_query.filter.count}'),
+        child: tool(l.filters, Icons.filter_list, _filter),
+      ),
+      const SizedBox(width: 6),
+      viewMenu,
+      const SizedBox(width: 6),
+      tool(l.randomBook, Icons.casino_outlined, _random),
+      if (_canEdit) ...[
+        const SizedBox(width: 6),
+        tool(
+          l.select,
+          Icons.checklist,
+          () => setState(() {
+            _picking = !_picking;
+            _picked.clear();
+          }),
+          on: _picking,
+        ),
+      ],
+    ];
+
+    final options = <Widget>[
+      if (catalogSwitch)
+        SegmentedButton<Catalog?>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(value: null, label: Text(l.books)),
+            ButtonSegment(value: Catalog.series, label: Text(l.navSeries)),
+            ButtonSegment(value: Catalog.authors, label: Text(l.navAuthors)),
+          ],
+          selected: {_catalog},
+          onSelectionChanged: (v) => setState(() {
+            _catalog = v.first;
+            _picking = false;
+            _picked.clear();
+          }),
+        ),
+      if (showBooks)
+        // Breit passt alles in eine Zeile, auf dem Handy Art und Werkzeuge getrennt
+        if (wide)
+          Row(
+            children: [
+              Expanded(child: kinds),
+              sortMenu,
+              const SizedBox(width: 12),
+              ...tools,
             ],
+          )
+        else ...[
+          if (widget.kind == null) kinds,
+          Row(
+            children: [
+              Flexible(child: sortMenu),
+              const Spacer(),
+              ...tools,
+            ],
+          ),
+        ],
+    ];
+
+    // Eingeklappt: in einer Zeile, was gerade eingestellt ist
+    final summary = [
+      if (catalogSwitch)
+        switch (_catalog) {
+          Catalog.series => l.navSeries,
+          Catalog.authors => l.navAuthors,
+          _ => l.books,
+        },
+      if (showBooks) ...[
+        switch (_query.kind) {
+          BookKind.ebook => l.kindEbook,
+          BookKind.comic => l.kindComic,
+          BookKind.audiobook => l.kindAudiobook,
+          _ => l.filterAll,
+        },
+        sortLabel(l, _query.sort),
+        if (_query.filter.count > 0) l.activeFilters(_query.filter.count),
+      ],
+    ].join(' · ');
+
+    final controls = Padding(
+      padding: EdgeInsets.fromLTRB(pad, wide ? 28 : 8, pad, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          search,
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: open
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final o in options) ...[
+                        const SizedBox(height: 12),
+                        o,
+                      ],
+                    ],
+                  )
+                : InkWell(
+                    onTap: () => settings.setLibraryControlsOpen(true),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                      child: Text(
+                        summary,
+                        style: TextStyle(color: skin.muted, fontSize: 12.5),
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -511,23 +625,11 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ),
             ),
-          if (wide)
-            controls
-          else
-            ClipRect(
-              child: AnimatedAlign(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOut,
-                alignment: Alignment.bottomCenter,
-                heightFactor: _controlsShown ? 1 : 0,
-                child: controls,
-              ),
-            ),
+          controls,
           Expanded(
-            child: NotificationListener<UserScrollNotification>(
-              onNotification: wide ? null : _onScroll,
-              child: body,
-            ),
+            child: _catalog == null
+                ? body
+                : CatalogGrid(catalog: _catalog!, query: _query.q ?? ''),
           ),
           if (_pager.loading && books.isNotEmpty)
             const LinearProgressIndicator(minHeight: 2),

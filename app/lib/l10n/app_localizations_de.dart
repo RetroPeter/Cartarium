@@ -2557,4 +2557,27 @@ class LDe extends L {
   String statusReview(int n) {
     return '$n zu prüfen';
   }
+
+  @override
+  String get showControls => 'Sortierung und Filter zeigen';
+
+  @override
+  String get hideControls => 'Sortierung und Filter ausblenden';
+
+  @override
+  String get sortAscending => 'Aufsteigend';
+
+  @override
+  String get sortDescending => 'Absteigend';
+
+  @override
+  String activeFilters(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Filter',
+      one: '1 Filter',
+    );
+    return '$_temp0';
+  }
 }

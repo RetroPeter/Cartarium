@@ -2536,4 +2536,27 @@ class LEn extends L {
   String statusReview(int n) {
     return '$n to review';
   }
+
+  @override
+  String get showControls => 'Show sorting and filters';
+
+  @override
+  String get hideControls => 'Hide sorting and filters';
+
+  @override
+  String get sortAscending => 'Ascending';
+
+  @override
+  String get sortDescending => 'Descending';
+
+  @override
+  String activeFilters(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count filters',
+      one: '1 filter',
+    );
+    return '$_temp0';
+  }
 }

@@ -724,5 +724,10 @@
   "reasonClose": "two books almost equally good",
   "reasonComic": "series or issue does not match",
   "reasonNoHit": "nothing found",
-  "statusReview": "{n} to review"
+  "statusReview": "{n} to review",
+  "showControls": "Show sorting and filters",
+  "hideControls": "Hide sorting and filters",
+  "sortAscending": "Ascending",
+  "sortDescending": "Descending",
+  "activeFilters": "{count, plural, =1{1 filter} other{{count} filters}}"
 }
