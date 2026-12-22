@@ -220,13 +220,16 @@ Fehler) und `cargo test`; schlägt eines davon fehl, entsteht kein Image. Das Im
 wird unter `ghcr.io/retropeter/cartarium` mit `latest` und der Versionsnummer
 veröffentlicht.
 
-Die Apps entstehen nur auf Knopfdruck („Run workflow“):
+Die Android-App entsteht mit jedem Release: `android-release.yml` startet bei einem
+Release-Tag `vX.Y.Z` und hängt die signierte APK samt `SHA256SUMS` an das GitHub-Release.
+Version und Build-Nummer kommen aus `app/pubspec.yaml`.
+
+Die iOS-Apps entstehen nur auf Knopfdruck („Run workflow“):
 
 - `ios.yml`: unsignierte IPA zum Testen
-- `android-store.yml`: signiertes App-Bundle (AAB) für Google Play, Upload in der Play Console von Hand
 - `ios-store.yml`: signierte IPA für den App Store, wahlweise direkt zu TestFlight
 
-Die Build-Nummer ist die Laufnummer des jeweiligen Workflows. Schlüssel und Zertifikate
+Dort ist die Build-Nummer die Laufnummer des jeweiligen Workflows. Schlüssel und Zertifikate
 liegen als Repository-Secrets bei GitHub (`ANDROID_*`, `APPLE_*`, `APPSTORE_*`), nie im Repo.
 
 ## Selbst bauen
@@ -278,7 +281,8 @@ docs/                   Logo, Testanleitung
 ## Zweckbestimmung
 
 Cartarium ist ein kostenloses, nicht-kommerzielles Open-Source-Projekt für die eigene,
-selbst gehostete Bibliothek. Die Apps in App Store und Google Play sind ebenfalls
+selbst gehostete Bibliothek. Die Apps (iOS im App Store, Android als APK am
+[neuesten Release](https://github.com/RetroPeter/Cartarium/releases/latest)) sind ebenfalls
 kostenlos, ohne Werbung und ohne In-App-Käufe. Fehler bitte über die
 [Issues](https://github.com/RetroPeter/Cartarium/issues) melden.
 

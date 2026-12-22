@@ -210,13 +210,16 @@ and manually via "Run workflow". Before that, `cargo clippy` (warnings count as
 errors) and `cargo test` run; if either fails, no image is built. The image is
 published as `ghcr.io/retropeter/cartarium` with `latest` and the version number.
 
-The apps are only built on demand ("Run workflow"):
+The Android app is built with every release: `android-release.yml` starts on a release
+tag `vX.Y.Z` and attaches the signed APK with `SHA256SUMS` to the GitHub release. Version
+and build number come from `app/pubspec.yaml`.
+
+The iOS apps are only built on demand ("Run workflow"):
 
 - `ios.yml`: unsigned IPA for testing
-- `android-store.yml`: signed app bundle (AAB) for Google Play, uploaded by hand in the Play Console
 - `ios-store.yml`: signed IPA for the App Store, optionally straight to TestFlight
 
-The build number is the run number of the respective workflow. Keys and certificates are
+There the build number is the run number of the respective workflow. Keys and certificates are
 stored as repository secrets on GitHub (`ANDROID_*`, `APPLE_*`, `APPSTORE_*`), never in the repo.
 
 ## Building yourself
@@ -268,7 +271,8 @@ docs/                   logo, test guide
 ## Purpose
 
 Cartarium is a free, non-commercial open-source project for your own self-hosted
-library. The apps in the App Store and Google Play are free as well, without ads and
+library. The apps (iOS in the App Store, Android as an APK on the
+[latest release](https://github.com/RetroPeter/Cartarium/releases/latest)) are free as well, without ads and
 without in-app purchases. Please report bugs via
 [Issues](https://github.com/RetroPeter/Cartarium/issues).
 

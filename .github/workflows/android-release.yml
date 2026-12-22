@@ -1,15 +1,21 @@
-name: Android-Store
+name: Android-Release
 
-# Signiertes App-Bundle (AAB) für Google Play; läuft nur von Hand („Run workflow“).
-# Hochladen in der Play Console von Hand. Build-Nummer = Laufnummer dieses Workflows.
+# Release-Tag vX.Y.Z -> signierte APK samt SHA256SUMS am GitHub-Release dieses Tags.
+# Das Release gibt es meist schon (beim Veröffentlichen entsteht der Tag); ein allein
+# gepushter Tag bekommt hier sein Release. Versionsname und Build-Nummer kommen aus
+# app/pubspec.yaml (z. B. 1.0.9+12).
 on:
-  workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
-  contents: read
+  contents: write
+
+env:
+  TAG: ${{ github.ref_name }}
 
 jobs:
-  aab:
+  apk:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -17,6 +23,14 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v5
+      - name: Version prüfen
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed -E 's/version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+          # Eine APK mit anderer Version als das Release wäre irreführend
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error::Tag $TAG passt nicht zur Version $VERSION in app/pubspec.yaml"; exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -27,7 +41,7 @@ jobs:
           flutter-version: 3.50.3
           cache: true
       - run: flutter pub get
-      - name: Upload-Schlüssel bereitstellen
+      - name: Schlüssel bereitstellen
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -38,29 +52,37 @@ jobs:
           if ! LIST=$(keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$STORE_PASSWORD" 2>&1); then
             echo "::error::Keystore lässt sich nicht öffnen: ANDROID_KEYSTORE_PASSWORD falsch oder ANDROID_KEYSTORE_BASE64 beschädigt"; exit 1
           fi
-          # Der Alias ist nicht geheim: der Upload-Keystore enthält genau einen Schlüssel
+          # Der Alias ist nicht geheim: der Keystore enthält genau einen Schlüssel
           ALIASES=$(echo "$LIST" | grep -i "PrivateKeyEntry" | cut -d, -f1)
           if [ "$(echo "$ALIASES" | grep -c .)" -ne 1 ]; then
             echo "::error::Keystore muss genau einen Schlüssel enthalten, gefunden: $(echo $ALIASES | tr ' ' ',')"; exit 1
           fi
           echo "ANDROID_KEY_ALIAS=$ALIASES" >> "$GITHUB_ENV"
-      - name: App-Bundle bauen
+      - name: APK bauen
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           # keytool legt PKCS12 an: Schlüssel und Keystore haben dasselbe Passwort
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+        run: flutter build apk --release
       - name: Signatur prüfen und benennen
         run: |
-          AAB=build/app/outputs/bundle/release/app-release.aab
-          if keytool -printcert -jarfile "$AAB" | grep -q "CN=Android Debug"; then
-            echo "::error::Bundle ist mit dem Debug-Schlüssel signiert"; exit 1
-          fi
-          VERSION=$(grep '^version:' pubspec.yaml | sed -E 's/version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
-          mv "$AAB" "Cartarium-$VERSION-${{ github.run_number }}.aab"
+          APK=build/app/outputs/flutter-apk/app-release.apk
           rm -f "$RUNNER_TEMP/upload.jks"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Cartarium-Android-Store
-          path: app/Cartarium-*.aab
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          SIGNER=$("$APKSIGNER" verify --print-certs "$APK" | head -1)
+          echo "$SIGNER"
+          if echo "$SIGNER" | grep -q "CN=Android Debug"; then
+            echo "::error::APK ist mit dem Debug-Schlüssel signiert"; exit 1
+          fi
+          mkdir dist
+          mv "$APK" "dist/Cartarium-$VERSION.apk"
+          (cd dist && sha256sum "Cartarium-$VERSION.apk" > SHA256SUMS)
+      - name: An das Release hängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "Cartarium $VERSION" --generate-notes
+          fi
+          gh release upload "$TAG" dist/* --clobber
