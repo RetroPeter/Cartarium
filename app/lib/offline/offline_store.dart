@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -123,7 +124,9 @@ class OfflineStore extends ChangeNotifier {
           f.position,
           '${dir.path}/${f.position}.${f.format}',
           onProgress: (received, _) {
-            downloads[book.id] = total > 0 ? (done + received) / total : 0;
+            downloads[book.id] = total > 0
+                ? min(1, (done + received) / total)
+                : 0;
             notifyListeners();
           },
         );

@@ -1,31 +1,204 @@
-use super::{Meta, ReadResult, SeriesEntry, is_image_name, natural_cmp};
+use super::{BoxError, Meta, ReadResult, SeriesEntry, is_image_name, natural_cmp};
 use quick_xml::Reader;
 use quick_xml::events::Event;
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{Read, Write};
 use std::path::Path;
 
-/// CBZ: Bilder in natürlicher Reihenfolge, das erste ist das Cover.
-pub fn read_cbz(path: &Path) -> ReadResult {
-    let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
-    let mut pages = page_names(&mut zip);
-    pages.sort_by(|a, b| natural_cmp(a, b));
+/// Comic-Archiv, erkannt am Inhalt: viele CBR-Dateien sind in Wahrheit umbenannte ZIPs.
+enum Archive {
+    Zip(zip::ZipArchive<File>),
+    Rar(Box<rars::Archive>),
+    SevenZip(Box<sevenz_rust2::ArchiveReader<File>>),
+}
+
+/// Höchstens so viel Speicher darf das Entpacken eines Archivs verlangen.
+const MAX_DECODER_MB: usize = 320;
+
+impl Archive {
+    fn open(path: &Path) -> Result<Self, BoxError> {
+        Ok(match container(path)? {
+            Container::Zip => Self::Zip(zip::ZipArchive::new(File::open(path)?)?),
+            Container::Rar => Self::Rar(Box::new(rars::ArchiveReader::read_path_with_options(
+                path,
+                rar_limits(),
+            )?)),
+            Container::SevenZip => {
+                let archive = sevenz_rust2::ArchiveReader::new_with_memory_limit(
+                    File::open(path)?,
+                    sevenz_rust2::Password::empty(),
+                    MAX_DECODER_MB << 10,
+                )?;
+                // 7z entpackt auch, was vor den Seiten liegt: deshalb zählt hier der ganze Inhalt
+                let sizes = archive.archive().files.iter().map(|f| f.size());
+                if sizes.fold(0, u64::saturating_add) > MAX_COMIC_BYTES {
+                    return Err("Comic zu groß".into());
+                }
+                Self::SevenZip(Box::new(archive))
+            }
+        })
+    }
+
+    fn names(&self) -> Vec<String> {
+        match self {
+            Self::Zip(zip) => zip.file_names().map(str::to_owned).collect(),
+            Self::Rar(rar) => rar
+                .members()
+                .filter(|m| m.meta.has_payload())
+                .map(|m| m.meta.name_lossy())
+                .collect(),
+            Self::SevenZip(archive) => archive
+                .archive()
+                .files
+                .iter()
+                .filter(|f| !f.is_directory())
+                .map(|f| f.name().to_owned())
+                .collect(),
+        }
+    }
+
+    /// Reicht die gewünschten Dateien in der Reihenfolge des Archivs weiter. So genügt auch
+    /// bei zusammenhängend gepackten Archiven ein Durchlauf.
+    fn extract(
+        &mut self,
+        mut wanted: HashSet<String>,
+        mut each: impl FnMut(&str, Vec<u8>) -> Result<(), BoxError>,
+    ) -> Result<(), BoxError> {
+        match self {
+            Self::Zip(zip) => {
+                for name in wanted.drain() {
+                    let data = super::read_limited(zip.by_name(&name)?)?;
+                    each(&name, data)?;
+                }
+            }
+            Self::Rar(rar) => {
+                let (indices, names): (Vec<_>, Vec<_>) = rar
+                    .members()
+                    .enumerate()
+                    .filter(|(_, m)| m.meta.has_payload())
+                    .map(|(index, m)| (index, m.meta.name_lossy()))
+                    .filter(|(_, name)| wanted.remove(name))
+                    .unzip();
+                for (name, item) in names
+                    .iter()
+                    .zip(rar.read_members_iter(&indices, rar_limits())?)
+                {
+                    each(name, item?.1)?;
+                }
+            }
+            Self::SevenZip(archive) => {
+                archive.for_each_entries_with_decision(|entry, data| {
+                    if wanted.remove(entry.name()) {
+                        each(entry.name(), super::read_limited(data)?)
+                            .map_err(|e| std::io::Error::other(e.to_string()))?;
+                    }
+                    Ok(if wanted.is_empty() {
+                        sevenz_rust2::EntryDecision::Stop
+                    } else {
+                        sevenz_rust2::EntryDecision::Continue
+                    })
+                })?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn rar_limits() -> rars::ArchiveReadOptions<'static> {
+    rars::ArchiveReadOptions::new()
+        .with_max_header_count(100_000)
+        .with_max_header_bytes(super::MAX_ENTRY_BYTES)
+        .with_max_reader_workspace_bytes((MAX_DECODER_MB as u64) << 20)
+        .with_max_member_output_bytes(super::MAX_ENTRY_BYTES)
+        .with_max_total_output_bytes(MAX_COMIC_BYTES)
+}
+
+#[derive(PartialEq)]
+enum Container {
+    Zip,
+    Rar,
+    SevenZip,
+}
+
+fn container(path: &Path) -> std::io::Result<Container> {
+    let mut head = Vec::new();
+    File::open(path)?.take(6).read_to_end(&mut head)?;
+    Ok(match head.as_slice() {
+        b"Rar!\x1a\x07" => Container::Rar,
+        b"7z\xbc\xaf\x27\x1c" => Container::SevenZip,
+        _ => Container::Zip,
+    })
+}
+
+/// Bilder in natürlicher Reihenfolge, das erste ist das Cover.
+pub fn read(path: &Path) -> ReadResult {
+    let mut archive = Archive::open(path)?;
+    let names = archive.names();
+    // ComicInfo.xml (verbreiteter Standard der Comic-Programme) ist freiwillig; ohne bleibt der Dateiname.
+    let info = names.iter().find(|n| is_comic_info(n)).cloned();
+    let pages = page_names(names);
     let mut meta = Meta {
         page_count: Some(pages.len() as i64),
         ..Meta::default()
     };
-    if let Some(first) = pages.first() {
-        meta.cover = Some(super::read_limited(zip.by_name(first)?)?);
-    }
-    // ComicInfo.xml (verbreiteter Standard der Comic-Programme) ist freiwillig; ohne bleibt der Dateiname.
-    let info = zip
-        .file_names()
-        .find(|n| n.eq_ignore_ascii_case("ComicInfo.xml"))
-        .map(str::to_owned);
-    if let Some(name) = info
-        && let Ok(xml) = String::from_utf8(super::read_limited(zip.by_name(&name)?)?)
-    {
-        apply_comic_info(&mut meta, &xml);
-    }
+    let wanted = pages.into_iter().take(1).chain(info).collect();
+    archive.extract(wanted, |name, data| {
+        if !is_comic_info(name) {
+            meta.cover = Some(data);
+        } else if let Ok(xml) = String::from_utf8(data) {
+            apply_comic_info(&mut meta, &xml);
+        }
+        Ok(())
+    })?;
     Ok(meta)
+}
+
+fn is_comic_info(name: &str) -> bool {
+    name.eq_ignore_ascii_case("ComicInfo.xml")
+}
+
+/// Der Leser in der App öffnet nur ZIP; alles andere muss vorher umgepackt werden.
+pub fn needs_repacking(path: &Path) -> std::io::Result<bool> {
+    Ok(container(path)? != Container::Zip)
+}
+
+/// Höchstgröße eines entpackten Comics (Schutz vor Archiv-Bomben, die den Datenträger füllen).
+const MAX_COMIC_BYTES: u64 = 4 << 30;
+
+/// Packt die Seiten unkomprimiert als CBZ um. Durchnummerierte Namen halten die Reihenfolge fest.
+pub fn repack(path: &Path, target: &Path) -> Result<(), BoxError> {
+    let mut archive = Archive::open(path)?;
+    let pages: HashMap<String, usize> = page_names(archive.names())
+        .into_iter()
+        .enumerate()
+        .map(|(n, name)| (name, n))
+        .collect();
+    let mut zip = zip::ZipWriter::new(File::create(target)?);
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let mut total = 0;
+    let mut written = 0;
+    archive.extract(pages.keys().cloned().collect(), |name, data| {
+        total += data.len() as u64;
+        if total > MAX_COMIC_BYTES {
+            return Err("Comic zu groß".into());
+        }
+        let extension = name
+            .rsplit('.')
+            .next()
+            .unwrap_or("jpg")
+            .to_ascii_lowercase();
+        zip.start_file(format!("{:06}.{extension}", pages[name]), stored)?;
+        zip.write_all(&data)?;
+        written += 1;
+        Ok(())
+    })?;
+    if written < pages.len() {
+        return Err("Archiv unvollständig".into());
+    }
+    zip.finish()?;
+    Ok(())
 }
 
 /// Übernimmt Titel, Reihe, Nummer, Autor, Beschreibung, Jahr, Sprache und Genres aus ComicInfo.xml.
@@ -72,11 +245,10 @@ fn apply_comic_info(meta: &mut Meta, xml: &str) {
     }
 }
 
-/// Seite `number` (ab 0) mit passendem Inhaltstyp, oder `None`, wenn es sie nicht gibt.
+/// Seite `number` (ab 0) einer CBZ mit passendem Inhaltstyp, oder `None`, wenn es sie nicht gibt.
 pub fn read_page(path: &Path, number: usize) -> Option<(Vec<u8>, &'static str)> {
-    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
-    let mut pages = page_names(&mut zip);
-    pages.sort_by(|a, b| natural_cmp(a, b));
+    let mut zip = zip::ZipArchive::new(File::open(path).ok()?).ok()?;
+    let pages = page_names(zip.file_names().map(str::to_owned).collect());
     let name = pages.get(number)?;
     let mime = match name
         .rsplit('.')
@@ -92,11 +264,12 @@ pub fn read_page(path: &Path, number: usize) -> Option<(Vec<u8>, &'static str)> 
     Some((super::read_limited(zip.by_name(name).ok()?).ok()?, mime))
 }
 
-pub fn page_names<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>) -> Vec<String> {
-    zip.file_names()
-        .filter(|n| is_image_name(n) && !n.starts_with("__MACOSX/"))
-        .map(str::to_owned)
-        .collect()
+/// Nur die Seiten, in Lesereihenfolge
+fn page_names(mut names: Vec<String>) -> Vec<String> {
+    names.retain(|n| is_image_name(n) && !n.starts_with("__MACOSX/"));
+    names.sort_by(|a, b| natural_cmp(a, b));
+    names.dedup();
+    names
 }
 
 #[cfg(test)]

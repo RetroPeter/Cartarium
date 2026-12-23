@@ -14,6 +14,7 @@ import '../core/repository.dart';
 import '../offline/offline_store.dart';
 import 'audio_handler.dart';
 import 'sections.dart';
+import 'sleep_schedule.dart';
 
 /// Laufende Hörbuch-Wiedergabe. Sie gehört nicht zur Player-Seite, damit sie beim
 /// Stöbern in der App weiterläuft; die Seite und die Wiedergabeleiste zeigen sie nur an.
@@ -27,6 +28,7 @@ class Playback extends ChangeNotifier implements PlayerControls {
     this._partName,
     this._notify,
     this._heardAt,
+    this._schedule,
   );
 
   /// Die eine laufende Wiedergabe (oder keine)
@@ -40,11 +42,20 @@ class Playback extends ChangeNotifier implements PlayerControls {
     required String Function(int) partName,
     required void Function(PlaybackNotice) notify,
     required int heardAt,
+    required SleepSchedule? Function() autoSleep,
   }) {
     final running = current.value;
     if (running != null && running.book.id == book.id) return running;
     unawaited(stop());
-    final p = Playback._(book, repo, store, partName, notify, heardAt);
+    final p = Playback._(
+      book,
+      repo,
+      store,
+      partName,
+      notify,
+      heardAt,
+      autoSleep,
+    );
     current.value = p;
     unawaited(p._init());
     return p;
@@ -66,6 +77,9 @@ class Playback extends ChangeNotifier implements PlayerControls {
 
   /// Ab diesem Fortschritt gilt das Hörbuch als gehört
   final int _heardAt;
+
+  /// Automatischer Schlaftimer, wie er gerade eingestellt ist
+  final SleepSchedule? Function() _schedule;
 
   final player = AudioPlayer();
   final _subs = <StreamSubscription<Object?>>[];
@@ -105,6 +119,12 @@ class Playback extends ChangeNotifier implements PlayerControls {
 
   /// Schlaftimer „Ende des Kapitels“: Abschnitt, nach dem angehalten wird
   int? sleepSection;
+
+  /// Der laufende Timer hat sich selbst eingeschaltet
+  bool _sleepAuto = false;
+
+  /// Von Hand abgeschaltet: bis zum Ende des Zeitfensters nicht wieder einschalten
+  DateTime? _autoSleepOffUntil;
 
   /// Kapitel (M4B) bzw. Teile (eine Datei je Teil)
   late final List<Section> sections = sectionsOf(files, _partName);
@@ -170,7 +190,9 @@ class Playback extends ChangeNotifier implements PlayerControls {
         )
         ..add(player.playerStateStream.listen(_onState));
       _saveTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-        if (player.playing) _save();
+        if (!player.playing) return;
+        _save();
+        _autoSleep(); // das Zeitfenster kann beim Hören beginnen
       });
       ready = true;
       _changed();
@@ -207,9 +229,12 @@ class Playback extends ChangeNotifier implements PlayerControls {
     _changed();
     if (s.playing) {
       _listening.start();
+      _autoSleep();
       if (_android) unawaited(_askBatteryOnce());
     } else {
       _listening.stop();
+      // Nach einer Pause läuft er von vorn, statt im Stillen abzulaufen
+      if (_sleepAuto) _startSleep(0);
       _save();
     }
   }
@@ -429,7 +454,22 @@ class Playback extends ChangeNotifier implements PlayerControls {
 
   /// 0 schaltet ab, -1 hält am Ende des aktuellen Kapitels an
   void setSleep(int minutes) {
+    if (minutes == 0) _autoSleepOffUntil = _schedule()?.endsAt(DateTime.now());
+    _startSleep(minutes);
+  }
+
+  void _autoSleep() {
+    if (sleepLeft > 0 || sleepSection != null) return;
+    final now = DateTime.now();
+    final schedule = _schedule();
+    if (schedule?.endsAt(now) == null) return;
+    if (_autoSleepOffUntil?.isAfter(now) ?? false) return;
+    _startSleep(schedule!.minutes, auto: true);
+  }
+
+  void _startSleep(int minutes, {bool auto = false}) {
     _sleepTimer?.cancel();
+    _sleepAuto = auto;
     sleepSection = minutes == -1 ? section : null;
     sleepLeft = minutes > 0 ? minutes * 60 : 0;
     _changed();
@@ -442,11 +482,8 @@ class Playback extends ChangeNotifier implements PlayerControls {
   }
 
   void _sleepNow() {
-    _sleepTimer?.cancel();
+    _startSleep(0);
     unawaited(player.pause());
-    sleepLeft = 0;
-    sleepSection = null;
-    _changed();
     _notify(PlaybackNotice.slept);
   }
 }

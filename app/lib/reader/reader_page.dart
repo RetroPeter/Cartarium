@@ -20,11 +20,14 @@ import 'reader_loading.dart';
 import 'reader_prefs.dart';
 import 'reader_sheets.dart';
 
+/// CBR und CB7 liefert der Server dem Leser als CBZ
+const _comicFormats = {'cbz', 'cbr', 'cb7'};
+
 /// Formate, die der Leser (foliate-js mit pdf.js) öffnet
 const readableFormats = {
   'epub',
   'pdf',
-  'cbz',
+  ..._comicFormats,
   'fb2',
   'fbz',
   'mobi',
@@ -108,7 +111,7 @@ class _ReaderPageState extends State<ReaderPage> {
   Timer? _slideshow;
 
   // Das Inhaltsverzeichnis eines Comics besteht nur aus Bilddateinamen
-  bool get _isComic => widget.file.format == 'cbz';
+  bool get _isComic => _comicFormats.contains(widget.file.format);
   // Lesezeichen und Markierungen gehören zum Konto; beim Reinschauen bleibt nichts zurück
   bool get _notes => !widget.peek;
 
@@ -281,7 +284,7 @@ class _ReaderPageState extends State<ReaderPage> {
             local?.bookUrl(widget.book.id, widget.file.position) ??
             _repo.fileUrl(widget.book.id, widget.file.position),
         'token': token,
-        'name': 'book.${widget.file.format}',
+        'name': _isComic ? 'book.cbz' : 'book.${widget.file.format}',
         'pages': pages,
         'locator': widget.peek ? null : _startProgress?.locator,
         'style': _prefs.toStyle(context.skin),
@@ -426,7 +429,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Set<ReaderKind> get _kinds => switch (widget.file.format) {
     'pdf' => {ReaderKind.pdf},
-    'cbz' || 'cbr' || 'cb7' || 'cbt' => {ReaderKind.comic},
+    _ when _isComic => {ReaderKind.comic},
     _ when _fixed => {ReaderKind.pdf},
     _ => {ReaderKind.text},
   };

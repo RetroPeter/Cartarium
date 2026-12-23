@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../audio/sleep_schedule.dart';
 import '../reader/reader_prefs.dart';
 import 'api.dart';
 import 'models.dart';
@@ -126,6 +127,20 @@ class AppSettings extends ChangeNotifier {
     _push({key: percent});
   }
 
+  static const _autoSleepKey = 'auto_sleep';
+
+  /// Schlaftimer, der nachts von selbst startet; `null` = aus (Konto, alle Geräte)
+  SleepSchedule? get autoSleep => SleepSchedule.fromJson(
+    jsonDecode(_prefs.getString(_autoSleepKey) ?? 'null'),
+  );
+
+  Future<void> setAutoSleep(SleepSchedule? schedule) async {
+    final json = schedule?.toJson();
+    await _prefs.setString(_autoSleepKey, jsonEncode(json));
+    notifyListeners();
+    _push({_autoSleepKey: json});
+  }
+
   int get cacheMb => _prefs.getInt(_cacheKey) ?? 1024;
 
   Future<void> setCacheMb(int mb) async {
@@ -242,6 +257,7 @@ class AppSettings extends ChangeNotifier {
     for (final key in [_readAtKey, _heardAtKey]) {
       if (remote[key] case final num v) await _prefs.setInt(key, v.toInt());
     }
+    await _prefs.setString(_autoSleepKey, jsonEncode(remote[_autoSleepKey]));
     if (remote[_syncAppearanceKey] case final bool on)
       await _prefs.setBool(_syncAppearanceKey, on);
 

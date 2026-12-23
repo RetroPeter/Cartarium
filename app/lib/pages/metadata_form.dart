@@ -363,6 +363,7 @@ class _MetadataFormState extends State<MetadataForm>
     super.build(context);
     final l = context.l;
     final skin = context.skin;
+    final repo = context.repo;
     final writable = [
       'epub',
       'm4b',
@@ -376,7 +377,8 @@ class _MetadataFormState extends State<MetadataForm>
       String? hint,
       int lines = 1,
       String? lock,
-      Catalog? suggest,
+      NameSource? suggest,
+      bool list = true,
     }) {
       Widget input(FocusNode? focus) => ValueListenableBuilder(
         valueListenable: c,
@@ -398,10 +400,15 @@ class _MetadataFormState extends State<MetadataForm>
           ),
         ),
       );
-      // Listenfelder (Autoren, Genres) schlagen für den gerade getippten Eintrag vor
+      // Listenfelder (Autoren, Genres) schlagen für den gerade getippten Eintrag vor, der Verlag fürs ganze Feld
       return suggest == null
           ? input(null)
-          : NameSuggest(controller: c, kind: suggest, list: true, field: input);
+          : NameSuggest(
+              controller: c,
+              source: suggest,
+              list: list,
+              field: input,
+            );
     }
 
     // Schlösser, Reihen und Cover ändern sich per setState; danach Stand melden
@@ -453,7 +460,7 @@ class _MetadataFormState extends State<MetadataForm>
                       l.authors,
                       hint: l.authorsHint,
                       lock: 'authors',
-                      suggest: Catalog.authors,
+                      suggest: (q) => repo.catalogNames(Catalog.authors, q),
                     ),
                   ),
                   if (widget.book.kind == BookKind.audiobook)
@@ -463,7 +470,7 @@ class _MetadataFormState extends State<MetadataForm>
                         _narrators,
                         l.narrators,
                         hint: l.authorsHint,
-                        suggest: Catalog.authors,
+                        suggest: (q) => repo.catalogNames(Catalog.authors, q),
                       ),
                     ),
                   SizedBox(
@@ -473,7 +480,7 @@ class _MetadataFormState extends State<MetadataForm>
                       l.tags,
                       hint: l.authorsHint,
                       lock: 'tags',
-                      suggest: Catalog.tags,
+                      suggest: (q) => repo.catalogNames(Catalog.tags, q),
                     ),
                   ),
                   SizedBox(
@@ -490,7 +497,13 @@ class _MetadataFormState extends State<MetadataForm>
                   ),
                   SizedBox(
                     width: w,
-                    child: field(_publisher, l.publisher, lock: 'publisher'),
+                    child: field(
+                      _publisher,
+                      l.publisher,
+                      lock: 'publisher',
+                      suggest: repo.publishers,
+                      list: false,
+                    ),
                   ),
                 ],
               );
@@ -519,7 +532,7 @@ class _MetadataFormState extends State<MetadataForm>
                     flex: 4,
                     child: NameSuggest(
                       controller: row.name,
-                      kind: Catalog.series,
+                      source: (q) => repo.catalogNames(Catalog.series, q),
                       field: (focus) => TextField(
                         controller: row.name,
                         focusNode: focus,

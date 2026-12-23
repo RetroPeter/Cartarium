@@ -465,11 +465,17 @@ pub(crate) async fn search_provider(
     if provider.needs_key() && key.is_none() {
         return Err(ApiError::bad_request("provider_not_configured"));
     }
+    if let Some(until) = providers::paused_until(provider) {
+        return Err(paused_error(until));
+    }
     let mut found = providers::search(provider, query, key.as_deref())
         .await
         .map_err(|e| {
-            tracing::warn!("Metadatenquelle nicht erreichbar: {e}");
-            ApiError::new(StatusCode::BAD_GATEWAY, "provider_unavailable")
+            tracing::warn!("Metadatenquelle {} nicht erreichbar: {e}", provider.id());
+            match providers::pause_after(provider, &e) {
+                Some(until) => paused_error(until),
+                None => ApiError::new(StatusCode::BAD_GATEWAY, "provider_unavailable"),
+            }
         })?;
     // Englische Genres („Mystery“) wie beim Einlesen über die Genre-Zuordnung eindeutschen
     for c in &mut found {
@@ -486,6 +492,14 @@ pub(crate) async fn search_provider(
         c.tags.dedup();
     }
     Ok(found)
+}
+
+/// Quelle pausiert (Limit oder Störung); `Retry-After` sagt, wie lange noch
+fn paused_error(until: i64) -> ApiError {
+    ApiError {
+        retry_after: Some((until - crate::now()).max(1)),
+        ..ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "provider_paused")
+    }
 }
 
 #[derive(Deserialize)]

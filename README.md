@@ -27,7 +27,8 @@
 - **Bibliotheken:** E-Books (EPUB, PDF, FB2, MOBI, AZW3), Comics (CBZ, CBR, CB7) und Hörbücher
   (M4B, M4A, MP3, OPUS; auch als Ordner mit mehreren Dateien). Mehrere Ordner je
   Bibliothek, Scan beim Start, alle 30 Minuten und auf Knopfdruck. Systemordner
-  der NAS (z. B. `@eaDir`, `#recycle`) werden übersprungen
+  der NAS (z. B. `@eaDir`, `#recycle`) werden übersprungen. Comics mit Passwort
+  sind nicht lesbar
 - **Metadaten und Cover** direkt aus den Dateien: Titel, Autoren, Sprecher,
   Beschreibung, Sprache, ISBN, Reihe und Band
 - **Benutzer und Rechte:** Administratoren und Benutzer, Freigabe je Bibliothek,
@@ -46,7 +47,8 @@
   Lesesitzungen, Merkliste
 - **Lesen und Hören:** Datei-Download und Streaming mit Spulen, Comic-Seiten einzeln,
   Lesefortschritt und Lesestatus je Benutzer. Der Hörbuch-Player zeigt auf großen
-  Bildschirmen die Kapitel daneben und spielt beim Stöbern weiter (Wiedergabeleiste)
+  Bildschirmen die Kapitel daneben und spielt beim Stöbern weiter (Wiedergabeleiste).
+  Der Schlaftimer schaltet sich auf Wunsch nachts von selbst ein
 - **Reader:** Blättern per Tippen, Wischen oder Pfeiltasten; ein Tipp in die Mitte
   blendet die Leisten aus (Vollbild, auch auf Tablet und PC). E-Books mit bis zu drei
   Spalten, Text kopieren und Suche im Buch aus der Auswahl. Comics und PDFs mit

@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod automatch;
 pub mod backup;
+pub mod comic_cache;
 pub mod config;
 pub mod devices;
 pub mod error;
@@ -195,6 +196,7 @@ pub fn app(state: state::AppState) -> Router {
                 .delete(catalog::remove_series),
         )
         .route("/tags", get(catalog::tags))
+        .route("/publishers", get(catalog::publishers))
         .route("/languages", get(catalog::languages))
         .route(
             "/tags/{id}",

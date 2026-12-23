@@ -83,6 +83,66 @@ pub fn write_cbz(path: &Path) {
     zip.finish().unwrap();
 }
 
+/// CB7 mit einem zusammenhängend gepackten Block, wie ihn 7-Zip üblicherweise anlegt
+pub fn write_cb7(path: &Path, files: &[(&str, Vec<u8>)]) {
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, SourceReader};
+    let mut archive = ArchiveWriter::create(path).unwrap();
+    let entries = files.iter().map(|(n, _)| ArchiveEntry::new_file(n));
+    let data = files.iter().map(|(_, d)| SourceReader::new(d.as_slice()));
+    archive
+        .push_archive_entries(entries.collect(), data.collect())
+        .unwrap();
+    archive.finish().unwrap();
+}
+
+/// CBR (RAR 5, unkomprimiert), Byte für Byte nach dem veröffentlichten Format
+pub fn write_cbr(path: &Path, files: &[(&str, Vec<u8>)]) {
+    fn vint(mut n: usize) -> Vec<u8> {
+        let mut out = Vec::new();
+        while n > 0x7f {
+            out.push(n as u8 | 0x80);
+            n >>= 7;
+        }
+        out.push(n as u8);
+        out
+    }
+    fn block(body: Vec<u8>) -> Vec<u8> {
+        let head = [vint(body.len()), body].concat();
+        [crc32(&head).to_le_bytes().to_vec(), head].concat()
+    }
+    let mut out = b"Rar!\x1a\x07\x01\x00".to_vec();
+    out.extend(block(vec![1, 0, 0]));
+    for (name, data) in files {
+        let size = vint(data.len());
+        out.extend(block(
+            [
+                // Dateikopf mit Datenbereich; Prüfsumme vorhanden, Methode „speichern“, Unix
+                vec![2, 2],
+                size.clone(),
+                vec![4],
+                size,
+                vec![0],
+                crc32(data).to_le_bytes().to_vec(),
+                vec![0, 1],
+                vint(name.len()),
+                name.as_bytes().to_vec(),
+            ]
+            .concat(),
+        ));
+        out.extend(data);
+    }
+    out.extend(block(vec![5, 0, 0]));
+    std::fs::write(path, out).unwrap();
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    !data.iter().fold(!0, |crc, b| {
+        (0..8).fold(crc ^ u32::from(*b), |c, _| {
+            (c >> 1) ^ (0xedb8_8320 & (c & 1).wrapping_neg())
+        })
+    })
+}
+
 pub async fn call(
     ctx: &Ctx,
     method: &str,

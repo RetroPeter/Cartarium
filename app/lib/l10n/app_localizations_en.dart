@@ -2559,4 +2559,30 @@ class LEn extends L {
     );
     return '$_temp0';
   }
+
+  @override
+  String get err_provider_paused =>
+      'This source is paused (request limit reached or unavailable). Please try again later.';
+
+  @override
+  String providerPausedUntil(String provider, String time) {
+    return '$provider paused until $time (limit reached or unavailable)';
+  }
+
+  @override
+  String get err_comic_unreadable =>
+      'This comic cannot be unpacked. It is damaged, has a password, or is packed in a way Cartarium cannot read.';
+
+  @override
+  String get autoSleep => 'Turn on automatically at night';
+
+  @override
+  String get autoSleepHint =>
+      'Starts by itself when you listen during this period. If you turn it off, it stays off until the period ends.';
+
+  @override
+  String get autoSleepFrom => 'From';
+
+  @override
+  String get autoSleepTo => 'To';
 }

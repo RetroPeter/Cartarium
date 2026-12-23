@@ -158,6 +158,21 @@ async fn library_scan_books_and_files() {
         "Admins sehen den Pfad der Datei"
     );
 
+    // Verlage als Vorschläge: Teilwort genügt, Groß/klein egal
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/books/{id}"),
+        Some(&token),
+        Some(json!({"publisher": "Reclam"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, p) = call(&ctx, "GET", "/api/v1/publishers?q=cla", Some(&token), None).await;
+    assert_eq!(p, json!(["Reclam"]));
+    let (_, p) = call(&ctx, "GET", "/api/v1/publishers?q=zzz", Some(&token), None).await;
+    assert_eq!(p, json!([]));
+
     let comic = items[0]["id"].as_i64().unwrap();
     let (_, c) = call(
         &ctx,

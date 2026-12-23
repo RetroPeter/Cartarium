@@ -220,7 +220,10 @@ class Repository {
       _api.bytes('/books/$id/file?position=$position');
 
   Future<(Stream<List<int>>, int?)> fileStream(int id, int position) =>
-      _api.stream('/books/$id/file?position=$position');
+      _api.stream('/books/$id/${_readable(position)}');
+
+  /// Fassung für den Leser: CBR und CB7 kommen als CBZ, alles andere unverändert
+  String _readable(int position) => 'file?position=$position&readable=true';
 
   /// Leserseite, die der Server neben der Weboberfläche ausliefert
   String get readerUrl =>
@@ -234,7 +237,7 @@ class Repository {
       _api.bytes('/books/$id/pages/$number');
 
   String fileUrl(int id, int position) =>
-      '${_api.baseUrl}/books/$id/file?position=$position';
+      '${_api.baseUrl}/books/$id/${_readable(position)}';
 
   /// Ticket für Audio-Abrufe ohne Kopfzeile; gilt einige Stunden für dieses Buch
   Future<String> streamTicket(int id) async =>
@@ -326,13 +329,14 @@ class Repository {
         await _api.put<Json>('/books/$id/progress', progress.toJson()),
       );
 
+  /// Fürs Offline-Lesen, daher in der Fassung für den Leser
   Future<void> downloadFile(
     int id,
     int position,
     String savePath, {
     void Function(int received, int total)? onProgress,
   }) => _api.download(
-    '/books/$id/file?position=$position',
+    '/books/$id/${_readable(position)}',
     savePath,
     onProgress: onProgress,
   );
@@ -537,6 +541,14 @@ class Repository {
     CatalogEntry.fromJson,
   );
 
+  /// Nur die Namen, für Vorschläge beim Tippen
+  Future<List<String>> catalogNames(Catalog kind, String q) async =>
+      (await catalog(kind, q: q)).items.map((e) => e.name).toList();
+
+  /// Vorhandene Verlage, häufigste zuerst
+  Future<List<String>> publishers(String q) async =>
+      ((await _api.get<List<dynamic>>('/publishers', {'q': q}))).cast<String>();
+
   /// Umbenennen; gibt es den Namen schon, führt der Server beide zusammen
   Future<void> renameCatalog(Catalog kind, int id, String name) =>
       _api.patch<void>('/${kind.name}/$id', {'name': name});
@@ -640,6 +652,15 @@ class Repository {
       none: j['none'] as int,
       pending: j['pending'] as int,
       currentLibrary: j['current_library'] as String?,
+      paused: [
+        for (final p in j['paused'] as List? ?? const [])
+          (
+            provider: (p as Json)['provider'] as String,
+            until: DateTime.fromMillisecondsSinceEpoch(
+              (p['until'] as int) * 1000,
+            ),
+          ),
+      ],
     );
   }
 

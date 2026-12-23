@@ -185,8 +185,10 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
         );
         let existing = existing_book(state, &unit).await?;
         if let Some((id, true)) = existing {
-            if unit.format == "pdf" {
-                pdf_cover_if_missing(state, id, &unit.files[0].path).await?;
+            match unit.format {
+                "pdf" => pdf_cover_if_missing(state, id, &unit.files[0].path).await?,
+                "cbr" | "cb7" => comic_pages_if_missing(state, id, &unit.files[0].path).await?,
+                _ => {}
             }
             continue;
         }
@@ -471,19 +473,52 @@ async fn pdf_cover_if_missing(state: &AppState, book_id: i64, path: &Path) -> Re
     if !media::pdf::available() {
         return Ok(());
     }
-    let missing: bool = sqlx::query_scalar(
-        "SELECT has_cover = 0 AND NOT EXISTS (SELECT 1 FROM json_each(locked_fields) WHERE value = 'cover')
-         FROM books WHERE id = ?",
-    )
-    .bind(book_id)
-    .fetch_one(&state.db)
-    .await?;
-    if !missing {
+    if !wants_cover(state, book_id).await? {
         return Ok(());
     }
     let path = path.to_path_buf();
     if let Some(cover) = tokio::task::spawn_blocking(move || media::pdf::cover(&path)).await? {
         store_cover(state, book_id, Some(cover)).await?;
+    }
+    Ok(())
+}
+
+/// Kein Cover da, und es ist auch nicht gesperrt
+async fn wants_cover(state: &AppState, book_id: i64) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        "SELECT has_cover = 0 AND NOT EXISTS (SELECT 1 FROM json_each(locked_fields) WHERE value = 'cover')
+         FROM books WHERE id = ?",
+    )
+    .bind(book_id)
+    .fetch_one(&state.db)
+    .await
+}
+
+/// CBR und CB7 aus der Zeit, als nur der Dateiname gelesen wurde: Seitenzahl und Cover
+/// nachträglich. Titel und andere Angaben bleiben, denn sie können inzwischen gepflegt sein.
+async fn comic_pages_if_missing(
+    state: &AppState,
+    book_id: i64,
+    path: &Path,
+) -> Result<(), BoxError> {
+    let known: Option<i64> = sqlx::query_scalar("SELECT page_count FROM books WHERE id = ?")
+        .bind(book_id)
+        .fetch_one(&state.db)
+        .await?;
+    if known.is_some() {
+        return Ok(());
+    }
+    let path = path.to_path_buf();
+    let read = tokio::task::spawn_blocking(move || media::comic::read(&path)).await?;
+    // Nicht lesbar (z. B. mit Passwort): bleibt, wie es ist
+    let Ok(meta) = read else { return Ok(()) };
+    sqlx::query("UPDATE books SET page_count = ? WHERE id = ?")
+        .bind(meta.page_count)
+        .bind(book_id)
+        .execute(&state.db)
+        .await?;
+    if meta.cover.is_some() && wants_cover(state, book_id).await? {
+        store_cover(state, book_id, meta.cover).await?;
     }
     Ok(())
 }

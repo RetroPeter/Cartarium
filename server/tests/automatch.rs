@@ -108,6 +108,7 @@ async fn auto_match_settings_queue_review_accept_and_undo() {
     )
     .await;
     assert_eq!(v["review"], 1);
+    assert_eq!(v["paused"], json!([]), "ohne Limit pausiert nichts");
     let (_, v) = call(
         &ctx,
         "GET",

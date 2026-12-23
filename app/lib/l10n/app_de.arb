@@ -1429,5 +1429,22 @@
         "type": "int"
       }
     }
-  }
+  },
+  "err_provider_paused": "Die Quelle pausiert gerade (Abfragelimit erreicht oder gestört). Bitte später noch einmal versuchen.",
+  "providerPausedUntil": "{provider} pausiert bis {time} (Limit erreicht oder gestört)",
+  "@providerPausedUntil": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "err_comic_unreadable": "Dieser Comic lässt sich nicht entpacken. Er ist beschädigt, hat ein Passwort oder ist auf eine Art gepackt, die Cartarium nicht lesen kann.",
+  "autoSleep": "Nachts automatisch einschalten",
+  "autoSleepHint": "Startet beim Hören in diesem Zeitraum von selbst. Schaltest du ihn dabei aus, bleibt er bis zum Ende des Zeitraums aus.",
+  "autoSleepFrom": "Von",
+  "autoSleepTo": "Bis"
 }

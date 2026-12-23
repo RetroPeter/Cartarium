@@ -27,7 +27,8 @@
 - **Libraries:** e-books (EPUB, PDF, FB2, MOBI, AZW3), comics (CBZ, CBR, CB7) and audiobooks
   (M4B, M4A, MP3, OPUS; also as a folder of several files). Several folders per
   library, scan on start, every 30 minutes and on demand. NAS system folders
-  (e.g. `@eaDir`, `#recycle`) are skipped
+  (e.g. `@eaDir`, `#recycle`) are skipped. Comics with a password
+  cannot be read
 - **Metadata and covers** straight from the files: title, authors, narrators,
   description, language, ISBN, series and volume
 - **Users and permissions:** administrators and users, access per library,
@@ -46,7 +47,8 @@
   reading sessions, wishlist
 - **Reading and listening:** file download and streaming with seeking, single comic
   pages, reading progress and status per user. On large screens the audiobook player
-  shows the chapters alongside and keeps playing while you browse (playback bar)
+  shows the chapters alongside and keeps playing while you browse (playback bar).
+  The sleep timer can turn itself on at night
 - **Reader:** turn pages by tapping, swiping or with the arrow keys; a tap in the
   middle hides the bars (full screen, also on tablet and PC). E-books with up to three
   columns, copying text and searching the book from a selection. Comics and PDFs with

@@ -291,3 +291,27 @@ pub async fn languages(
     qb.push(" AND b.language IS NOT NULL AND b.language != '' GROUP BY 1 ORDER BY 2 DESC LIMIT 50");
     Ok(Json(qb.build_query_as().fetch_all(&state.db).await?))
 }
+
+#[derive(Deserialize)]
+pub struct NameQuery {
+    #[serde(default)]
+    q: String,
+}
+
+/// Vorhandene Verlage für Vorschläge beim Bearbeiten; nur aus sichtbaren Büchern, häufigste zuerst
+pub async fn publishers(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(q): Query<NameQuery>,
+) -> ApiResult<Json<Vec<String>>> {
+    let term = q.q.trim();
+    if term.chars().count() > 200 {
+        return Err(ApiError::bad_request("invalid_query"));
+    }
+    let mut qb = sqlx::QueryBuilder::new("SELECT b.publisher FROM books b WHERE");
+    push_visible(&mut qb, &user);
+    qb.push(" AND b.publisher IS NOT NULL AND b.publisher LIKE ")
+        .push_bind(like_pattern(term))
+        .push(" ESCAPE '\\' GROUP BY b.publisher COLLATE NOCASE ORDER BY COUNT(*) DESC, b.publisher LIMIT 8");
+    Ok(Json(qb.build_query_scalar().fetch_all(&state.db).await?))
+}

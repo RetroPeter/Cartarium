@@ -4473,6 +4473,48 @@ abstract class L {
   /// In de, this message translates to:
   /// **'{count, plural, =1{1 Filter} other{{count} Filter}}'**
   String activeFilters(int count);
+
+  /// No description provided for @err_provider_paused.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Quelle pausiert gerade (Abfragelimit erreicht oder gestört). Bitte später noch einmal versuchen.'**
+  String get err_provider_paused;
+
+  /// No description provided for @providerPausedUntil.
+  ///
+  /// In de, this message translates to:
+  /// **'{provider} pausiert bis {time} (Limit erreicht oder gestört)'**
+  String providerPausedUntil(String provider, String time);
+
+  /// No description provided for @err_comic_unreadable.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieser Comic lässt sich nicht entpacken. Er ist beschädigt, hat ein Passwort oder ist auf eine Art gepackt, die Cartarium nicht lesen kann.'**
+  String get err_comic_unreadable;
+
+  /// No description provided for @autoSleep.
+  ///
+  /// In de, this message translates to:
+  /// **'Nachts automatisch einschalten'**
+  String get autoSleep;
+
+  /// No description provided for @autoSleepHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Startet beim Hören in diesem Zeitraum von selbst. Schaltest du ihn dabei aus, bleibt er bis zum Ende des Zeitraums aus.'**
+  String get autoSleepHint;
+
+  /// No description provided for @autoSleepFrom.
+  ///
+  /// In de, this message translates to:
+  /// **'Von'**
+  String get autoSleepFrom;
+
+  /// No description provided for @autoSleepTo.
+  ///
+  /// In de, this message translates to:
+  /// **'Bis'**
+  String get autoSleepTo;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

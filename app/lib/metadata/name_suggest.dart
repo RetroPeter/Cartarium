@@ -1,24 +1,25 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Page;
+import 'package:flutter/material.dart';
 
-import '../core/models.dart';
-import '../core/scope.dart';
 import '../theme/skin.dart';
 
-/// Schlägt beim Tippen vorhandene Autoren, Reihen oder Genres vor. Bei Listen
+/// Liefert vorhandene Namen zum getippten Text.
+typedef NameSource = Future<List<String>> Function(String typed);
+
+/// Schlägt beim Tippen vorhandene Autoren, Reihen, Genres oder Verlage vor. Bei Listen
 /// (durch Komma getrennt) gilt der Vorschlag für den Eintrag, der gerade getippt wird.
 class NameSuggest extends StatefulWidget {
   const NameSuggest({
     super.key,
     required this.controller,
-    required this.kind,
+    required this.source,
     required this.field,
     this.list = false,
   });
 
   final TextEditingController controller;
-  final Catalog kind;
+  final NameSource source;
   final bool list;
 
   /// Das eigentliche Eingabefeld; es muss den übergebenen Fokus verwenden.
@@ -49,9 +50,9 @@ class _NameSuggestState extends State<NameSuggest> {
     // Kurz warten: nur fragen, wenn nicht mehr weitergetippt wird
     await Future<void>.delayed(const Duration(milliseconds: 250));
     if (!mounted || widget.controller.text != value.text) return const [];
-    final Page<CatalogEntry> page;
+    final List<String> names;
     try {
-      page = await context.repo.catalog(widget.kind, q: typed);
+      names = await widget.source(typed);
     } catch (_) {
       return const []; // ohne Netz einfach keine Vorschläge
     }
@@ -60,14 +61,14 @@ class _NameSuggestState extends State<NameSuggest> {
     };
     final head = parts.take(parts.length - 1).map((p) => p.trim()).join(', ');
     return [
-      for (final e in page.items)
-        if (!taken.contains(e.name.toLowerCase()) &&
-            e.name.toLowerCase() != typed.toLowerCase())
+      for (final name in names)
+        if (!taken.contains(name.toLowerCase()) &&
+            name.toLowerCase() != typed.toLowerCase())
           (
-            name: e.name,
+            name: name,
             text: widget.list
-                ? '${head.isEmpty ? '' : '$head, '}${e.name}, '
-                : e.name,
+                ? '${head.isEmpty ? '' : '$head, '}$name, '
+                : name,
           ),
     ].take(_max);
   }

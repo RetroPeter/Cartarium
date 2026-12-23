@@ -729,5 +729,12 @@
   "hideControls": "Hide sorting and filters",
   "sortAscending": "Ascending",
   "sortDescending": "Descending",
-  "activeFilters": "{count, plural, =1{1 filter} other{{count} filters}}"
+  "activeFilters": "{count, plural, =1{1 filter} other{{count} filters}}",
+  "err_provider_paused": "This source is paused (request limit reached or unavailable). Please try again later.",
+  "providerPausedUntil": "{provider} paused until {time} (limit reached or unavailable)",
+  "err_comic_unreadable": "This comic cannot be unpacked. It is damaged, has a password, or is packed in a way Cartarium cannot read.",
+  "autoSleep": "Turn on automatically at night",
+  "autoSleepHint": "Starts by itself when you listen during this period. If you turn it off, it stays off until the period ends.",
+  "autoSleepFrom": "From",
+  "autoSleepTo": "To"
 }

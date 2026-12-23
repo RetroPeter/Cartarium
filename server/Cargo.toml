@@ -1,6 +1,6 @@
 [package]
 name = "cartarium-server"
-version = "1.0.9"
+version = "1.0.10"
 edition = "2024"
 license = "AGPL-3.0-only"
 authors = ["Peter Schäfer (RetroPeter) <info@retropeter.de>"]
@@ -23,6 +23,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 walkdir = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# CBR und CB7 lesen: beide reines Rust ohne fremden C++-Code
+rars = { version = "0.13", default-features = false }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "ppmd"] }
 quick-xml = "0.37"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 # Große JPEG-Cover schon beim Entpacken verkleinern (spart bei Riesen-Covern Hunderte MB)
@@ -40,6 +43,7 @@ pdfium-render = { version = "0.9", default-features = false, features = ["thread
 libc = "0.2"
 
 [dev-dependencies]
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress"] }
 http-body-util = "0.1"
 tempfile = "3"
 

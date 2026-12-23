@@ -694,6 +694,9 @@ pub async fn cover(
 pub struct FileQuery {
     #[serde(default)]
     position: i64,
+    /// Für den Leser: CBR und CB7 kommen als CBZ. Ohne die Angabe kommt immer das Original.
+    #[serde(default)]
+    readable: bool,
 }
 
 pub async fn file(
@@ -703,26 +706,48 @@ pub async fn file(
     Query(q): Query<FileQuery>,
     req: Request,
 ) -> ApiResult<Response> {
-    serve_book_file(&state, &user, id, q.position, req).await
+    let (path, format) = book_file(&state, &user, id, q.position).await?;
+    if q.readable && is_comic(&format) {
+        return serve(readable_comic(&state, path).await?, req).await;
+    }
+    serve(path, req).await
 }
 
-async fn serve_book_file(
+/// Pfad und Format einer Buchdatei, sofern der Benutzer das Buch sehen darf.
+/// Nur Pfade aus der Datenbank, nie aus der Anfrage: so kommt niemand an andere Dateien.
+async fn book_file(
     state: &AppState,
     user: &CurrentUser,
     id: i64,
     position: i64,
-    req: Request,
-) -> ApiResult<Response> {
+) -> ApiResult<(String, String)> {
     require_visible(&state.db, user, id).await?;
-    // Nur Pfade aus der Datenbank, nie aus der Anfrage: so kommt niemand an andere Dateien.
-    let path: String =
-        sqlx::query_scalar("SELECT path FROM book_files WHERE book_id = ? AND position = ?")
-            .bind(id)
-            .bind(position)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or(ApiError::not_found("file_not_found"))?;
-    serve(path, req).await
+    sqlx::query_as("SELECT path, format FROM book_files WHERE book_id = ? AND position = ?")
+        .bind(id)
+        .bind(position)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::not_found("file_not_found"))
+}
+
+fn is_comic(format: &str) -> bool {
+    matches!(format, "cbz" | "cbr" | "cb7")
+}
+
+/// Comic als CBZ, bei Bedarf umgepackt
+async fn readable_comic(state: &AppState, path: String) -> ApiResult<std::path::PathBuf> {
+    let dir = state.cfg.comics_dir();
+    tokio::task::spawn_blocking(move || {
+        crate::comic_cache::readable(&dir, path.as_ref()).map_err(|e| {
+            tracing::warn!("Konnte {path} nicht umpacken: {e}");
+            match e.downcast_ref::<std::io::Error>().map(|e| e.kind()) {
+                Some(std::io::ErrorKind::NotFound) => ApiError::not_found("file_missing"),
+                _ => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "comic_unreadable"),
+            }
+        })
+    })
+    .await
+    .map_err(|_| ApiError::INTERNAL)?
 }
 
 #[derive(Serialize)]
@@ -757,7 +782,8 @@ pub async fn stream(
     req: Request,
 ) -> ApiResult<Response> {
     let user = auth::ticket_user(&state.db, &q.ticket, id).await?;
-    serve_book_file(&state, &user, id, q.position, req).await
+    let (path, _) = book_file(&state, &user, id, q.position).await?;
+    serve(path, req).await
 }
 
 async fn load_progress(db: &SqlitePool, user_id: i64, book_id: i64) -> ApiResult<Option<Progress>> {
@@ -893,25 +919,18 @@ pub async fn page(
     user: CurrentUser,
     Path((id, number)): Path<(i64, usize)>,
 ) -> ApiResult<Response> {
-    require_visible(&state.db, &user, id).await?;
-    let (path, format): (String, String) =
-        sqlx::query_as("SELECT path, format FROM book_files WHERE book_id = ? AND position = 0")
-            .bind(id)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or(ApiError::not_found("file_not_found"))?;
-    if format != "cbz" {
+    let (path, format) = book_file(&state, &user, id, 0).await?;
+    if !is_comic(&format) {
         return Err(ApiError::new(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "unsupported_format",
         ));
     }
-    let page = tokio::task::spawn_blocking(move || {
-        crate::media::comic::read_page(std::path::Path::new(&path), number)
-    })
-    .await
-    .map_err(|_| ApiError::INTERNAL)?
-    .ok_or(ApiError::not_found("page_not_found"))?;
+    let path = readable_comic(&state, path).await?;
+    let page = tokio::task::spawn_blocking(move || crate::media::comic::read_page(&path, number))
+        .await
+        .map_err(|_| ApiError::INTERNAL)?
+        .ok_or(ApiError::not_found("page_not_found"))?;
     Ok((
         [
             (header::CONTENT_TYPE, page.1),

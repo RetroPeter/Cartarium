@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../core/models.dart';
+import '../core/scope.dart';
 import '../core/texts.dart';
 import '../pages/book_page.dart';
 import '../pages/catalog_page.dart' show openSeriesNamed;
@@ -225,6 +226,19 @@ class ContinueCard extends StatelessWidget {
       child: _BookButton(
         book: book,
         onTap: () => openBook(context, book.id, onChanged: onChanged),
+        // Kein Interesse mehr: zurück auf ungelesen, dann verschwindet es von der Startseite
+        removeLabel: book.kind == BookKind.audiobook
+            ? context.l.markUnheard
+            : context.l.markUnread,
+        onRemove: () async {
+          final repo = context.repo;
+          if (await run(
+            context,
+            () => repo.setStatus(book.id, ReadStatus.unread),
+          )) {
+            onChanged?.call();
+          }
+        },
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
@@ -292,12 +306,16 @@ class _BookButton extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.onRemove,
+    this.removeLabel,
     this.borderRadius,
   });
 
   final Book book;
   final VoidCallback onTap;
+
+  /// Aktion im Menü (langes Drücken, Rechtsklick); ohne [removeLabel] „Aus Regal entfernen“
   final VoidCallback? onRemove;
+  final String? removeLabel;
   final Widget child;
   final BorderRadius? borderRadius;
 
@@ -309,8 +327,12 @@ class _BookButton extends StatelessWidget {
         PopupMenuItem(
           value: true,
           child: ListTile(
-            leading: const Icon(Icons.bookmark_remove_outlined),
-            title: Text(context.l.removeFromShelf),
+            leading: Icon(
+              removeLabel == null
+                  ? Icons.bookmark_remove_outlined
+                  : Icons.restart_alt,
+            ),
+            title: Text(removeLabel ?? context.l.removeFromShelf),
           ),
         ),
       ],
@@ -331,7 +353,10 @@ class _BookButton extends StatelessWidget {
       excludeSemantics: true,
       customSemanticsActions: onRemove == null
           ? null
-          : {CustomSemanticsAction(label: l.removeFromShelf): onRemove!},
+          : {
+              CustomSemanticsAction(label: removeLabel ?? l.removeFromShelf):
+                  onRemove!,
+            },
       child: InkWell(onTap: onTap, borderRadius: borderRadius, child: child),
     );
     if (onRemove == null) return button;

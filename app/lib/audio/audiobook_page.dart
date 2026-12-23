@@ -11,17 +11,20 @@ import '../widgets/common.dart';
 import '../widgets/cover.dart';
 import 'audio_handler.dart';
 import 'playback.dart';
+import 'sleep_schedule.dart';
 
 /// Startet das Hörbuch (oder holt die laufende Wiedergabe) und öffnet den Player.
 Future<void> openAudiobook(BuildContext context, BookDetail book) {
   final l = context.l;
   final messenger = ScaffoldMessenger.of(context);
+  final settings = context.app.settings;
   final playback = Playback.start(
     book: book,
     repo: context.repo,
     store: context.offline,
     partName: (i) => l.track(i + 1),
-    heardAt: context.app.settings.heardAt,
+    heardAt: settings.heardAt,
+    autoSleep: () => settings.autoSleep,
     notify: (n) => messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -344,7 +347,7 @@ class _AudiobookPageState extends State<AudiobookPage> {
         tooltip: l.sleepTimer,
         onSelected: _p.setSleep,
         itemBuilder: (_) => [
-          for (final m in const [15, 30, 45, 60])
+          for (final m in SleepSchedule.durations)
             PopupMenuItem(value: m, child: Text(l.sleepMinutes(m))),
           if (_p.sections.length > 1)
             PopupMenuItem(value: -1, child: Text(l.sleepEndOfTrack)),

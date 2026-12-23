@@ -1,7 +1,7 @@
 //! Comic Vine: sucht Reihen („volumes“) und, wenn eine Heftnummer bekannt ist, in einer
 //! zweiten Abfrage genau dieses Heft aus allen gefundenen Reihen (eigenes Cover, Titel, Datum).
 
-use super::{Candidate, MAX_RESULTS, Query, SeriesHit, series_number, text};
+use super::{Candidate, MAX_RESULTS, Query, SearchError, SeriesHit, series_number, text};
 use reqwest::Client;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -12,7 +12,7 @@ pub(super) async fn search(
     client: &Client,
     q: &Query<'_>,
     key: &str,
-) -> reqwest::Result<Vec<Candidate>> {
+) -> Result<Vec<Candidate>, SearchError> {
     let limit = MAX_RESULTS.to_string();
     let volumes: Value = client
         .get(format!("{API}/search/"))
@@ -32,6 +32,10 @@ pub(super) async fn search(
         .error_for_status()?
         .json()
         .await?;
+    // Comic Vine meldet das Limit auch mit HTTP 200 und Code 107 im Text
+    if volumes["status_code"].as_i64() == Some(107) {
+        return Err(SearchError::Limited);
+    }
     let Some(number) = wanted_issue(q) else {
         return Ok(parse(&volumes, None));
     };

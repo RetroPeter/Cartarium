@@ -1,3 +1,4 @@
+import 'package:cartarium/audio/sleep_schedule.dart';
 import 'package:cartarium/core/api.dart';
 import 'package:cartarium/core/app_settings.dart';
 import 'package:cartarium/core/models.dart';
@@ -112,4 +113,21 @@ void main() {
       expect((server.data['reader_books'] as Json).containsKey('7'), isFalse);
     },
   );
+
+  test('automatischer Schlaftimer gehört zum Konto', () async {
+    final server = _Server({});
+    final phone = await _device({});
+    await phone.connect(server);
+    expect(phone.autoSleep, isNull);
+    await phone.setAutoSleep(const SleepSchedule(from: 1380, minutes: 45));
+    await pumpEventQueue();
+
+    final pc = await _device({});
+    await pc.connect(server);
+    expect((pc.autoSleep?.from, pc.autoSleep?.minutes), (1380, 45));
+    await pc.setAutoSleep(null);
+    await pumpEventQueue();
+    await phone.connect(server);
+    expect(phone.autoSleep, isNull);
+  });
 }

@@ -326,7 +326,7 @@ async function open({ url, token, name, pages, locator, style: s, annotations: l
   status.textContent = '…'
   try {
     const headers = token ? { Authorization: `Bearer ${token}` } : {}
-    isComic = /\.(cbz|cbr|cb7|cbt)$/i.test(name)
+    isComic = /\.cbz$/i.test(name)
     isPdf = /\.pdf$/i.test(name)
     const file = pages?.count > 0
       ? pagedComic(pages, headers, name)

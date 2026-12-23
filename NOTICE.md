@@ -21,6 +21,8 @@ presented as the original.
 | Bestandteil / Component | Lizenz / License |
 | --- | --- |
 | Rust-Bibliotheken des Servers / Rust libraries of the server (axum, tokio, sqlx, serde, image, lofty, zip, quick-xml, reqwest, lettre, openidconnect, argon2 u. a.) | MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, CDLA-Permissive-2.0 (je Paket, siehe `cargo metadata` / per package) |
+| rars (CBR lesen / reading CBR; bitplane) | Apache-2.0 |
+| sevenz-rust2 (CB7 lesen / reading CB7) | Apache-2.0 |
 | SQLite (in den Server eingebaut / bundled) | Public Domain |
 | PDFium (im Docker-Image, für PDF-Cover / in the Docker image, for PDF covers; Builds von / builds by bblanchon/pdfium-binaries) | BSD-3-Clause, Apache-2.0 (Bestandteile siehe `/usr/share/doc/pdfium` im Image / components see `/usr/share/doc/pdfium` in the image) |
 | Schrift Cinzel (Schriftzug im Logo, in Pfade umgewandelt) / Cinzel typeface (wordmark, converted to paths) | SIL Open Font License 1.1 |

@@ -37,6 +37,10 @@ impl Config {
     pub fn covers_dir(&self) -> PathBuf {
         self.data_dir.join("covers")
     }
+
+    pub fn comics_dir(&self) -> PathBuf {
+        self.data_dir.join("comics")
+    }
 }
 
 /// Liest `<Datenordner>/config.toml`, falls vorhanden. Umgebungsvariablen gewinnen.

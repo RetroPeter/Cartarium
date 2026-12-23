@@ -2580,4 +2580,30 @@ class LDe extends L {
     );
     return '$_temp0';
   }
+
+  @override
+  String get err_provider_paused =>
+      'Die Quelle pausiert gerade (Abfragelimit erreicht oder gestört). Bitte später noch einmal versuchen.';
+
+  @override
+  String providerPausedUntil(String provider, String time) {
+    return '$provider pausiert bis $time (Limit erreicht oder gestört)';
+  }
+
+  @override
+  String get err_comic_unreadable =>
+      'Dieser Comic lässt sich nicht entpacken. Er ist beschädigt, hat ein Passwort oder ist auf eine Art gepackt, die Cartarium nicht lesen kann.';
+
+  @override
+  String get autoSleep => 'Nachts automatisch einschalten';
+
+  @override
+  String get autoSleepHint =>
+      'Startet beim Hören in diesem Zeitraum von selbst. Schaltest du ihn dabei aus, bleibt er bis zum Ende des Zeitraums aus.';
+
+  @override
+  String get autoSleepFrom => 'Von';
+
+  @override
+  String get autoSleepTo => 'Bis';
 }

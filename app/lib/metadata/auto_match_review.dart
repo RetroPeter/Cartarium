@@ -8,6 +8,7 @@ import '../theme/skin.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
 import 'editor_page.dart' show openMetadataEditor;
+import 'match_panel.dart' show providerName;
 import 'match_widgets.dart' show HitCover, SourceBadge;
 
 /// „Abgleich prüfen“: was der automatische Abgleich nicht allein übernommen hat,
@@ -115,6 +116,25 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
                     summary.pending,
                   ),
                   style: TextStyle(color: skin.muted, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        for (final p in summary.paused)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                Icon(Icons.pause_circle_outline, size: 16, color: skin.accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l.providerPausedUntil(
+                      providerName(p.provider),
+                      TimeOfDay.fromDateTime(p.until).format(context),
+                    ),
+                    style: TextStyle(color: skin.muted, fontSize: 13),
+                  ),
                 ),
               ],
             ),

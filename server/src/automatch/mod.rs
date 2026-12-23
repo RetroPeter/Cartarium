@@ -248,7 +248,19 @@ async fn next(state: &AppState) -> ApiResult<Option<(i64, i64)>> {
          JOIN books b ON b.id = a.book_id
          JOIN auto_match_settings s ON s.library_id = b.library_id
          WHERE a.status = 'pending' AND json_extract(s.config, '$.enabled')
+           -- Bibliotheken mit pausierter Quelle warten, die übrigen laufen weiter
+           AND NOT EXISTS (SELECT 1 FROM json_each(s.config, '$.providers') p
+                           WHERE p.value IN (SELECT value FROM json_each(?)))
          ORDER BY a.updated_at, a.book_id LIMIT 1",
+    )
+    .bind(
+        json!(
+            crate::providers::paused()
+                .iter()
+                .map(|(id, _)| *id)
+                .collect::<Vec<_>>()
+        )
+        .to_string(),
     )
     .fetch_optional(&state.db)
     .await?)
@@ -334,6 +346,7 @@ pub async fn process(state: &AppState, book_id: i64, library_id: i64) -> ApiResu
     };
     let mut found = Vec::new();
     let mut answered = 0;
+    let mut paused = false;
     for provider in cfg.providers() {
         // Audible beschreibt die Hörbuch-Ausgabe; für E-Books und Comics nur, wenn gewählt
         match metadata::search_provider(state, provider, &query).await {
@@ -341,10 +354,15 @@ pub async fn process(state: &AppState, book_id: i64, library_id: i64) -> ApiResu
                 answered += 1;
                 found.extend(list);
             }
-            Err(e) => tracing::info!("Abgleich Buch {book_id}, {}: {}", provider.id(), e.code),
+            Err(e) => {
+                tracing::info!("Abgleich Buch {book_id}, {}: {}", provider.id(), e.code);
+                paused |= e.code == "provider_paused";
+            }
         }
     }
-    if answered == 0 && !cfg.providers.is_empty() {
+    // Ohne eine gewählte Quelle wird nicht entschieden: sonst landet ein Comic ohne
+    // Comic Vine dauerhaft bei „Kein Treffer“
+    if paused || (answered == 0 && !cfg.providers.is_empty()) {
         // Später noch einmal versuchen; andere Bücher kommen zuerst dran
         touch(state, book_id).await?;
         return Ok(cfg);

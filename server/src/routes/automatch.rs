@@ -113,6 +113,14 @@ pub struct Summary {
     pending: i64,
     /// Bibliothek, die gerade an der Reihe ist
     current_library: Option<String>,
+    /// Quellen, die wegen Limit oder Störung gerade pausieren
+    paused: Vec<Paused>,
+}
+
+#[derive(Serialize)]
+struct Paused {
+    provider: &'static str,
+    until: i64,
 }
 
 pub async fn summary(State(state): State<AppState>, user: CurrentUser) -> ApiResult<Json<Summary>> {
@@ -122,7 +130,13 @@ pub async fn summary(State(state): State<AppState>, user: CurrentUser) -> ApiRes
     );
     push_visible(&mut qb, &user);
     qb.push(" GROUP BY a.status");
-    let mut out = Summary::default();
+    let mut out = Summary {
+        paused: crate::providers::paused()
+            .into_iter()
+            .map(|(provider, until)| Paused { provider, until })
+            .collect(),
+        ..Summary::default()
+    };
     for (status, n) in qb
         .build_query_as::<(String, i64)>()
         .fetch_all(&state.db)

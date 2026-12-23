@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../audio/sleep_schedule.dart';
 import '../../core/app_settings.dart';
 import '../../core/models.dart';
 import '../../core/scope.dart';
@@ -221,6 +222,9 @@ class ViewPage extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 20),
+        SectionHeading(l.sleepTimer),
+        ..._autoSleep(context),
+        const SizedBox(height: 20),
         SectionHeading(l.homeLibraries),
         const SizedBox(height: 4),
         ListTile(
@@ -245,6 +249,55 @@ class ViewPage extends StatelessWidget {
         const _HomeLibraries(),
       ]),
     );
+  }
+
+  List<Widget> _autoSleep(BuildContext context) {
+    final l = context.l;
+    final settings = context.app.settings;
+    final schedule = settings.autoSleep;
+    Widget time(String label, int minutes, SleepSchedule Function(int) change) {
+      final value = TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(label),
+        trailing: Text(
+          value.format(context),
+          style: const TextStyle(fontSize: 16),
+        ),
+        onTap: () async {
+          final t = await showTimePicker(context: context, initialTime: value);
+          if (t != null)
+            await settings.setAutoSleep(change(t.hour * 60 + t.minute));
+        },
+      );
+    }
+
+    return [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.autoSleep),
+        subtitle: Text(l.autoSleepHint),
+        value: schedule != null,
+        onChanged: (on) =>
+            settings.setAutoSleep(on ? const SleepSchedule() : null),
+      ),
+      if (schedule != null) ...[
+        time(l.autoSleepFrom, schedule.from, (v) => schedule.copyWith(from: v)),
+        time(l.autoSleepTo, schedule.to, (v) => schedule.copyWith(to: v)),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final m in SleepSchedule.durations)
+              ChoiceChip(
+                label: Text(l.sleepMinutes(m)),
+                selected: m == schedule.minutes,
+                onSelected: (_) =>
+                    settings.setAutoSleep(schedule.copyWith(minutes: m)),
+              ),
+          ],
+        ),
+      ],
+    ];
   }
 }
 

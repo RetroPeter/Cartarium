@@ -676,4 +676,7 @@ typedef AutoMatchSummary = ({
   int none,
   int pending,
   String? currentLibrary,
+
+  /// Quelle und Ende der Pause (Limit oder Störung)
+  List<({String provider, DateTime until})> paused,
 });

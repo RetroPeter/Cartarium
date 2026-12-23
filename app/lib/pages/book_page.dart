@@ -301,12 +301,12 @@ class BookActions extends StatelessWidget {
           onSelected: (action) async {
             final repo = context.repo;
             switch (action) {
-              case 'read':
+              case 'read' || 'unread':
                 if (await run(
                   context,
                   () => repo.setStatus(
                     book.id,
-                    read ? ReadStatus.unread : ReadStatus.read,
+                    action == 'read' ? ReadStatus.read : ReadStatus.unread,
                   ),
                 ))
                   onChanged();
@@ -340,14 +340,17 @@ class BookActions extends StatelessWidget {
             }
           },
           itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'read',
-              child: Text(
-                audio
-                    ? (read ? l.markUnheard : l.markHeard)
-                    : (read ? l.markUnread : l.markRead),
+            if (!read)
+              PopupMenuItem(
+                value: 'read',
+                child: Text(audio ? l.markHeard : l.markRead),
               ),
-            ),
+            // Auch für angefangene Bücher: setzt den Fortschritt zurück
+            if (progress != null && progress.status != ReadStatus.unread)
+              PopupMenuItem(
+                value: 'unread',
+                child: Text(audio ? l.markUnheard : l.markUnread),
+              ),
             if (!audio) ...[
               PopupMenuItem(value: 'peek', child: Text(l.peek)),
               PopupMenuItem(value: 'send', child: Text(l.sendToReader)),

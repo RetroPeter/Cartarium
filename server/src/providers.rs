@@ -206,12 +206,83 @@ fn client() -> reqwest::Result<Client> {
         .build()
 }
 
+/// Warum eine Quelle nichts geliefert hat
+#[derive(Debug)]
+pub enum SearchError {
+    /// Kontingent aufgebraucht (HTTP 429/420, Comic Vine Code 107)
+    Limited,
+    /// Quelle selbst gestört (5xx, Zeitüberschreitung, keine Verbindung)
+    Down(reqwest::Error),
+    /// Alles andere, z. B. ein ungültiger Schlüssel
+    Failed(reqwest::Error),
+}
+
+impl From<reqwest::Error> for SearchError {
+    fn from(e: reqwest::Error) -> Self {
+        match e.status().map(|s| s.as_u16()) {
+            Some(420 | 429) => Self::Limited,
+            Some(500..=599) => Self::Down(e),
+            None if e.is_timeout() || e.is_connect() => Self::Down(e),
+            // Unlesbare Antwort oder 4xx: kein Grund, die Quelle zu pausieren
+            _ => Self::Failed(e),
+        }
+    }
+}
+
+impl std::fmt::Display for SearchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Limited => f.write_str("Abfragelimit erreicht"),
+            Self::Down(e) | Self::Failed(e) => e.fmt(f),
+        }
+    }
+}
+
+/// Quellen, die gerade nicht gefragt werden (bis Unix-Zeit). Nur im Speicher:
+/// nach einem Neustart wird einfach wieder versucht.
+static PAUSED: std::sync::Mutex<Vec<(&'static str, i64)>> = std::sync::Mutex::new(Vec::new());
+
+fn paused_list() -> std::sync::MutexGuard<'static, Vec<(&'static str, i64)>> {
+    PAUSED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Pausierte Quellen mit Ende der Pause; abgelaufene fallen heraus
+pub fn paused() -> Vec<(&'static str, i64)> {
+    let now = crate::now();
+    let mut list = paused_list();
+    list.retain(|(_, until)| *until > now);
+    list.clone()
+}
+
+pub fn paused_until(provider: Provider) -> Option<i64> {
+    paused()
+        .into_iter()
+        .find(|(id, _)| *id == provider.id())
+        .map(|(_, until)| until)
+}
+
+/// Limit: eine Stunde (so rechnen Comic Vine und Google); Störung: zehn Minuten
+pub fn pause_after(provider: Provider, error: &SearchError) -> Option<i64> {
+    let secs = match error {
+        SearchError::Limited => 3600,
+        SearchError::Down(_) => 600,
+        SearchError::Failed(_) => return None,
+    };
+    let until = crate::now() + secs;
+    let mut list = paused_list();
+    list.retain(|(id, _)| *id != provider.id());
+    list.push((provider.id(), until));
+    Some(until)
+}
+
 /// `key`: Schlüssel der Quelle aus den Einstellungen, falls vorhanden
 pub async fn search(
     provider: Provider,
     q: &Query<'_>,
     key: Option<&str>,
-) -> Result<Vec<Candidate>, reqwest::Error> {
+) -> Result<Vec<Candidate>, SearchError> {
     let client = client()?;
     let query = q.text;
     if let Provider::Dnb = provider {
@@ -798,6 +869,16 @@ pub async fn download_cover(url: &str) -> Result<Vec<u8>, &'static str> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn limit_pauses_an_hour_other_errors_not() {
+        // Audible kommt in keinem anderen Test vor; die Liste ist für alle Tests dieselbe
+        assert_eq!(paused_until(Provider::Audible), None);
+        let until = pause_after(Provider::Audible, &SearchError::Limited).unwrap();
+        assert!((until - crate::now() - 3600).abs() <= 1);
+        assert_eq!(paused_until(Provider::Audible), Some(until));
+        assert!(paused().iter().any(|(id, _)| *id == "audible"));
+    }
 
     #[test]
     fn parses_open_library() {

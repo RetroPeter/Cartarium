@@ -121,7 +121,7 @@ pub fn is_valid(format: &str, path: &Path) -> bool {
         "epub" => epub::read(path).is_ok(),
         "fb2" | "fbz" => fb2::read(path).is_ok(),
         "mobi" | "azw3" | "azw" => mobi::read(path).is_ok(),
-        "cbz" => comic::read_cbz(path).is_ok(),
+        "cbz" | "cbr" | "cb7" => comic::read(path).is_ok(),
         "pdf" => std::fs::File::open(path)
             .and_then(|mut f| {
                 let mut head = [0u8; 5];
@@ -129,7 +129,6 @@ pub fn is_valid(format: &str, path: &Path) -> bool {
             })
             .unwrap_or(false),
         "m4b" | "m4a" | "mp3" | "opus" => audio::read(&[path.to_path_buf()]).is_ok(),
-        // shortcut: CBR/CB7 werden nur auf Inhalt geprüft, bis es dafür einen Leser gibt.
         _ => std::fs::metadata(path).is_ok_and(|m| m.len() > 0),
     }
 }
@@ -141,10 +140,9 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
         (Kind::Ebook, "epub") => epub::read(first),
         (Kind::Ebook, "fb2" | "fbz") => fb2::read(first),
         (Kind::Ebook, "mobi" | "azw3" | "azw") => mobi::read(first),
-        (Kind::Comic, "cbz") => comic::read_cbz(first),
+        (Kind::Comic, _) => comic::read(first),
         (Kind::Ebook, "pdf") => pdf::read(first),
         (Kind::Audiobook, _) => audio::read(files),
-        // shortcut: CBR und CB7 liefern vorerst nur den Dateinamen, bis es RAR/7z-Unterstützung gibt.
         _ => Ok(Meta::default()),
     };
     let mut meta = result.unwrap_or_else(|e| {
