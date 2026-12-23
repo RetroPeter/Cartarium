@@ -242,7 +242,13 @@ class Api {
     final data = e.response?.data;
     if (data is Map && data['code'] is String)
       return ApiException(data['code'] as String, e.response?.statusCode);
-    if (e.response == null) return ApiException('network');
+    if (e.response == null) {
+      // Kein stiller Rückfall auf http, wenn das Zertifikat nicht stimmt
+      final certificate =
+          e.type == DioExceptionType.badCertificate ||
+          '${e.error}'.contains('CERTIFICATE_VERIFY_FAILED');
+      return ApiException(certificate ? 'certificate' : 'network');
+    }
     return ApiException(
       'http_${e.response!.statusCode}',
       e.response!.statusCode,

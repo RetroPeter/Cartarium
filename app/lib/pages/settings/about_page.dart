@@ -74,12 +74,41 @@ class AboutPage extends StatelessWidget {
             _Heading(l.aboutNotesTitle),
             for (final (title, text) in notes) _Note(title, text, style: body),
             const Divider(height: 32),
+            _Heading(l.imprintTitle),
+            Text(l.imprintBasis, style: TextStyle(color: skin.muted)),
+            const SizedBox(height: 10),
+            _Legal(l.imprintBody, style: body),
+            const Divider(height: 32),
             _Heading(l.privacyTitle),
-            for (final text in [l.privacy1, l.privacy2, l.privacy3, l.privacy4])
+            Text(l.privacyScope, style: TextStyle(color: skin.muted)),
+            const SizedBox(height: 10),
+            for (final (title, text) in [
+              (l.privacyShortTitle, l.privacyShortBody),
+              (l.privacyControllerTitle, l.privacyControllerBody),
+              (l.privacyAppsTitle, l.privacyAppsBody),
+              (l.privacyServerTitle, l.privacyServerBody),
+              (l.privacyStoresTitle, l.privacyStoresBody),
+              (l.privacyRightsTitle, l.privacyRightsBody),
+            ]) ...[
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Text(text, style: body),
+                padding: const EdgeInsets.only(top: 8, bottom: 6),
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
               ),
+              _Legal(text, style: body),
+            ],
+            _Links([
+              (
+                l.privacyWebsite,
+                () => _open(
+                  Localizations.localeOf(context).languageCode == 'de'
+                      ? 'https://www.cartarium.de/datenschutz.html'
+                      : 'https://www.cartarium.de/en/privacy.html',
+                ),
+              ),
+            ]),
           ],
         ),
       ),
@@ -121,6 +150,31 @@ class _Note extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+/// Rechtstext: Absätze durch Leerzeile getrennt, ein Vorspann steht in **…**
+class _Legal extends StatelessWidget {
+  const _Legal(this.text, {required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  static final _lead = RegExp(r'^\*\*(.+?)\*\* ?');
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final paragraph in text.split('\n\n'))
+        if (_lead.firstMatch(paragraph) case final lead?)
+          _Note(lead[1]!, paragraph.substring(lead.end), style: style)
+        else
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(paragraph, style: style),
+          ),
+    ],
   );
 }
 

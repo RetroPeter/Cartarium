@@ -10,6 +10,7 @@ import '../offline/offline_store.dart';
 import 'api.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'server_url.dart';
 
 /// Verbindung zum Server und angemeldeter Benutzer. Die Oberfläche hört auf Änderungen.
 class Session extends ChangeNotifier {
@@ -61,7 +62,9 @@ class Session extends ChangeNotifier {
 
   Future<void> _restore() async {
     final url = fixedServer ? Uri.base.origin : serverUrl;
-    if (url == null) return;
+    // Eine früher gemerkte http-Adresse im Internet verbindet nicht mehr;
+    // die Anmeldeseite zeigt dann den Grund.
+    if (url == null || !fixedServer && !serverAllowed(url)) return;
     _connectTo(url);
     final refresh = await _secure.read(key: _refreshKey);
     if (refresh == null) return;
@@ -143,14 +146,23 @@ class Session extends ChangeNotifier {
     await _prefs.remove(_lastUserKey);
   }
 
-  /// Prüft eine Server-Adresse und merkt sie sich.
+  /// Prüft eine Server-Adresse und merkt sie sich. Antwortet unter `https://`
+  /// niemand, folgt im eigenen Netz `http://`; ein Zertifikatsfehler bricht sofort ab.
   Future<SystemInfo> connect(String url) async {
-    final normalized = normalizeServerUrl(url);
-    _connectTo(normalized);
-    _system = SystemInfo.fromJson(
-      await api.request<Json>('GET', '/system', auth: false),
-    );
-    if (!fixedServer) await _prefs.setString(_serverKey, normalized);
+    final candidates = fixedServer ? [url] : serverCandidates(url);
+    for (final candidate in candidates) {
+      _connectTo(candidate);
+      try {
+        _system = SystemInfo.fromJson(
+          await api.request<Json>('GET', '/system', auth: false),
+        );
+      } on ApiException catch (e) {
+        if (e.code == 'network' && candidate != candidates.last) continue;
+        rethrow;
+      }
+      if (!fixedServer) await _prefs.setString(_serverKey, candidate);
+      break;
+    }
     notifyListeners();
     return _system!;
   }
@@ -216,11 +228,4 @@ class Session extends ChangeNotifier {
   }
 
   static String get _device => kIsWeb ? 'Browser' : defaultTargetPlatform.name;
-}
-
-/// `192.168.1.5:6060` → `http://192.168.1.5:6060`; Schrägstriche am Ende fallen weg.
-String normalizeServerUrl(String input) {
-  var url = input.trim().replaceAll(RegExp(r'/+$'), '');
-  if (!url.contains('://')) url = 'http://$url';
-  return url;
 }

@@ -204,6 +204,9 @@ bis ein Administrator sie freigibt.
 **Die App** spricht nur mit deinem eigenen Server. Sie enthält keine Werbung, keine
 Nutzungsanalyse und keine Absturzberichte. Auf dem Gerät speichert sie die Anmeldung,
 die Einstellungen sowie zwischengespeicherte und offline gespeicherte Bücher.
+Unverschlüsselt (http) verbindet sie nur ins eigene Netz und ins VPN, überall sonst
+verlangt sie https. Impressum und vollständiger Datenschutztext stehen in der App
+unter Einstellungen → Über.
 
 **Der Server** sammelt keine Daten für Dritte und sendet nur auf ausdrückliche Aktion
 etwas nach außen:

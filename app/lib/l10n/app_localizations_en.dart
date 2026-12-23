@@ -88,23 +88,7 @@ class LEn extends L {
       'Please report bugs and security issues via “Report a problem” on GitHub.';
 
   @override
-  String get privacyTitle => 'Privacy';
-
-  @override
-  String get privacy1 =>
-      'The app only talks to your own server. It contains no ads, no usage analytics and no crash reports.';
-
-  @override
-  String get privacy2 =>
-      'On the device it stores your sign-in, your settings, and cached and offline books.';
-
-  @override
-  String get privacy3 =>
-      'The server only sends something outside when you explicitly ask for it: the metadata search sends the search term to Open Library, Google Books, Hardcover or Comic Vine (the last two only with your own key) and loads covers from there and from archive.org. Sending e-mail uses the configured mail server, OIDC sign-in the configured provider.';
-
-  @override
-  String get privacy4 =>
-      'For every sign-in and every failed attempt the server writes the user name and IP address to its log. The entries stay as long as Docker keeps the container log.';
+  String get privacyTitle => 'Privacy policy';
 
   @override
   String get zoomFitHeight => 'Page height';
@@ -269,7 +253,8 @@ class LEn extends L {
   String get serverAddress => 'Server address';
 
   @override
-  String get serverAddressHint => 'e.g. http://192.168.178.30:6060';
+  String get serverAddressHint =>
+      'e.g. 192.168.178.30:6060 or https://books.example.org';
 
   @override
   String get username => 'Username';
@@ -2648,4 +2633,75 @@ class LEn extends L {
   @override
   String get err_library_scanning =>
       'The library is being scanned right now. Please try again afterwards.';
+
+  @override
+  String get imprintTitle => 'Legal notice';
+
+  @override
+  String get imprintBasis =>
+      'Information pursuant to § 5 DDG (German Digital Services Act)';
+
+  @override
+  String get imprintBody =>
+      '**Provider**\nPeter Schäfer\nMartin-Luther-Straße 6\n72108 Rottenburg am Neckar\nGermany\n\n**Contact**\nPhone: +49 171 1406028\nEmail: info@retropeter.de\n\n**Responsible for the content**\nPeter Schäfer, address as above\n\n**Note**\nCartarium is an open-source project (AGPL v3 or later). The name and logo are not covered by the licence.';
+
+  @override
+  String get privacyScope =>
+      'for the Cartarium apps and www.cartarium.de · Last updated: December 2026';
+
+  @override
+  String get privacyWebsite => 'Full text including the website';
+
+  @override
+  String get privacyShortTitle => 'In short';
+
+  @override
+  String get privacyShortBody =>
+      'Cartarium does not build user profiles and does not track you. The app only talks to the Cartarium server you enter yourself. There is no account with us, no advertising and no analytics.';
+
+  @override
+  String get privacyControllerTitle => 'Controller';
+
+  @override
+  String get privacyControllerBody =>
+      'Peter Schäfer\nMartin-Luther-Straße 6\n72108 Rottenburg am Neckar\nGermany\nPhone: +49 171 1406028\nEmail: info@retropeter.de\nFurther details in the legal notice.';
+
+  @override
+  String get privacyAppsTitle => 'The apps (Android and iOS)';
+
+  @override
+  String get privacyAppsBody =>
+      'The apps are clients for self-hosted Cartarium servers. They do not send any data to us.\n\n**Connection to your server only.** The apps only connect to the server address you enter. The operator of that server – usually you – is responsible for processing there (accounts, books, reading progress, notes). The apps accept unencrypted http only for addresses on your local network and in a VPN; everywhere else they require https. If you sign in with OIDC, the app opens the page of the provider the operator has configured.\n\n**Stored on your device.** Server address, your sign-in, your user name, your settings, recently opened books in the cache and the books you deliberately save for offline use, including reading progress. The sign-in consists of access keys, not your password, and is kept in the protected key store of the system (Android Keystore or iOS Keychain). Books and settings are stored unencrypted in the app\'s own area. This data does not leave your device except to your server.\n\n**Files, camera and microphone.** The apps use neither camera nor microphone. They only access files and photos when you pick something to upload; it is sent to your server and nowhere else. Notifications are only used to control audiobook playback.\n\n**No analytics, no advertising, no crash reports** to us or third parties.\n\n**Deletion.** If you sign out, the app deletes the sign-in, the cache and the books saved for offline use. Uninstalling deletes books and settings. On iOS the sign-in remains in the keychain of the device; sign out in the app first if you do not want that.';
+
+  @override
+  String get privacyServerTitle => 'Server and web interface';
+
+  @override
+  String get privacyServerBody =>
+      'The server software is run by you or another operator. Accounts (user name, display name, password only as a hash, an email address if you add one), reading progress, reading times, notes, ratings, shelves and the wish list are stored there unencrypted and can be read by the operator. On every sign-in and every failed attempt the server writes the user name and IP address to its log; the entries stay as long as Docker keeps the container log.\n\n**What the server sends out.** The metadata search and automatic matching, when switched on, send search terms such as title, author or ISBN to Open Library, Google Books, the German National Library, Audible, Hardcover or Comic Vine (the last two only with your own key) and load covers from there and from archive.org. Each source can be switched off in the settings. Sending by email uses the configured mail server, signing in with OIDC the configured provider. Otherwise the server sends nothing out, not to us either.\n\n**Web interface.** It keeps your sign-in and your settings in your browser\'s local storage. It sets no cookies. Anyone running a server for others has to inform about the processing themselves.';
+
+  @override
+  String get privacyStoresTitle => 'App Store and GitHub';
+
+  @override
+  String get privacyStoresBody =>
+      'When you get Cartarium through TestFlight or the App Store, as an APK from GitHub or as a server image from the GitHub Container Registry, Apple or GitHub process data under their own privacy policies. From there we receive at most aggregated statistics that do not identify you.';
+
+  @override
+  String get privacyRightsTitle => 'Your rights';
+
+  @override
+  String get privacyRightsBody =>
+      'You have the right of access, rectification, erasure, restriction of processing, data portability and objection (Art. 15–21 GDPR). Please contact the address above. You can also lodge a complaint with a data protection supervisory authority, for example the State Commissioner for Data Protection and Freedom of Information of Baden-Württemberg.';
+
+  @override
+  String get err_http_not_local =>
+      'The app only connects without encryption (http) inside your own network. Please use https for this address.';
+
+  @override
+  String get err_invalid_server_url => 'This is not a valid server address.';
+
+  @override
+  String get err_certificate =>
+      'The server\'s certificate is not valid, so the app does not connect.';
 }

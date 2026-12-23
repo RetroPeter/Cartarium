@@ -238,30 +238,6 @@ abstract class L {
   /// **'Datenschutz'**
   String get privacyTitle;
 
-  /// No description provided for @privacy1.
-  ///
-  /// In de, this message translates to:
-  /// **'Die App spricht nur mit deinem eigenen Server. Sie enthält keine Werbung, keine Nutzungsanalyse und keine Absturzberichte.'**
-  String get privacy1;
-
-  /// No description provided for @privacy2.
-  ///
-  /// In de, this message translates to:
-  /// **'Auf dem Gerät speichert sie deine Anmeldung, deine Einstellungen, zwischengespeicherte und offline gespeicherte Bücher.'**
-  String get privacy2;
-
-  /// No description provided for @privacy3.
-  ///
-  /// In de, this message translates to:
-  /// **'Der Server sendet nur auf deine ausdrückliche Aktion etwas nach außen: Die Metadatensuche schickt den Suchbegriff an Open Library, Google Books, Hardcover oder Comic Vine (die beiden letzten nur mit eigenem Schlüssel) und lädt Cover von dort und von archive.org. Der E-Mail-Versand nutzt den eingestellten Mailserver, die Anmeldung per OIDC den eingestellten Anbieter.'**
-  String get privacy3;
-
-  /// No description provided for @privacy4.
-  ///
-  /// In de, this message translates to:
-  /// **'Bei jeder Anmeldung und jedem Fehlversuch schreibt der Server Benutzername und IP-Adresse in sein Protokoll. Die Einträge bleiben so lange, wie Docker das Container-Protokoll aufbewahrt.'**
-  String get privacy4;
-
   /// No description provided for @zoomFitHeight.
   ///
   /// In de, this message translates to:
@@ -571,7 +547,7 @@ abstract class L {
   /// No description provided for @serverAddressHint.
   ///
   /// In de, this message translates to:
-  /// **'z. B. http://192.168.178.30:6060'**
+  /// **'z. B. 192.168.178.30:6060 oder https://buecher.example.org'**
   String get serverAddressHint;
 
   /// No description provided for @username.
@@ -4617,6 +4593,126 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Die Bibliothek wird gerade eingelesen. Bitte danach noch einmal versuchen.'**
   String get err_library_scanning;
+
+  /// No description provided for @imprintTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Impressum'**
+  String get imprintTitle;
+
+  /// No description provided for @imprintBasis.
+  ///
+  /// In de, this message translates to:
+  /// **'Angaben gemäß § 5 DDG'**
+  String get imprintBasis;
+
+  /// No description provided for @imprintBody.
+  ///
+  /// In de, this message translates to:
+  /// **'**Anbieter**\nPeter Schäfer\nMartin-Luther-Straße 6\n72108 Rottenburg am Neckar\nDeutschland\n\n**Kontakt**\nTelefon: 0171 1406028\nE-Mail: info@retropeter.de\n\n**Verantwortlich für den Inhalt**\nPeter Schäfer, Anschrift wie oben\n\n**Hinweis**\nCartarium ist ein Open-Source-Projekt (AGPL v3 oder neuer). Der Name und das Logo sind nicht von der Lizenz abgedeckt.'**
+  String get imprintBody;
+
+  /// No description provided for @privacyScope.
+  ///
+  /// In de, this message translates to:
+  /// **'für die Apps von Cartarium und www.cartarium.de · Stand: Dezember 2026'**
+  String get privacyScope;
+
+  /// No description provided for @privacyWebsite.
+  ///
+  /// In de, this message translates to:
+  /// **'Vollständiger Text mit den Angaben zur Website'**
+  String get privacyWebsite;
+
+  /// No description provided for @privacyShortTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Kurz gesagt'**
+  String get privacyShortTitle;
+
+  /// No description provided for @privacyShortBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Cartarium erstellt keine Nutzerprofile und trackt dich nicht. Die App spricht nur mit dem Cartarium Server, den du selbst angibst. Es gibt kein Konto bei uns, keine Werbung und keine Analyse.'**
+  String get privacyShortBody;
+
+  /// No description provided for @privacyControllerTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Verantwortlich'**
+  String get privacyControllerTitle;
+
+  /// No description provided for @privacyControllerBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Peter Schäfer\nMartin-Luther-Straße 6\n72108 Rottenburg am Neckar\nDeutschland\nTelefon: 0171 1406028\nE-Mail: info@retropeter.de\nWeitere Angaben im Impressum.'**
+  String get privacyControllerBody;
+
+  /// No description provided for @privacyAppsTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Apps (Android und iOS)'**
+  String get privacyAppsTitle;
+
+  /// No description provided for @privacyAppsBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Apps sind Clients für selbst gehostete Cartarium Server. Sie übertragen keine Daten an uns.\n\n**Verbindung nur zu deinem Server.** Die Apps verbinden sich ausschließlich mit der Server-Adresse, die du eingibst. Für die Verarbeitung dort (Konten, Bücher, Lesestände, Notizen) ist der Betreiber dieses Servers verantwortlich – in der Regel du selbst. Unverschlüsseltes http akzeptieren die Apps nur für Adressen im lokalen Netz und im VPN; überall sonst verlangen sie https. Meldest du dich per OIDC an, öffnet die App dafür die Seite des Anbieters, den der Betreiber eingestellt hat.\n\n**Auf deinem Gerät gespeichert.** Server-Adresse, deine Anmeldung, dein Benutzername, deine Einstellungen, zuletzt geöffnete Bücher im Zwischenspeicher und die Bücher, die du bewusst offline speicherst, samt Lesestand. Die Anmeldung besteht aus Zugangsschlüsseln, nicht aus deinem Passwort, und liegt im geschützten Schlüsselspeicher des Systems (Android Keystore bzw. iOS-Schlüsselbund). Bücher und Einstellungen liegen unverschlüsselt im eigenen Bereich der App. Diese Daten verlassen dein Gerät nicht, außer zu deinem Server.\n\n**Dateien, Kamera und Mikrofon.** Die Apps nutzen weder Kamera noch Mikrofon. Auf Dateien und Fotos greifen sie nur zu, wenn du selbst etwas zum Hochladen auswählst; es wird an deinen Server übertragen, nirgendwo sonst hin. Mitteilungen dienen nur der Steuerung der Hörbuch-Wiedergabe.\n\n**Keine Analyse, keine Werbung, keine Absturzberichte** an uns oder Dritte.\n\n**Löschen.** Meldest du dich ab, löscht die App die Anmeldung, den Zwischenspeicher und die offline gespeicherten Bücher. Beim Deinstallieren werden Bücher und Einstellungen gelöscht. Unter iOS bleibt die Anmeldung im Schlüsselbund des Geräts erhalten; melde dich vorher in der App ab, wenn du das nicht möchtest.'**
+  String get privacyAppsBody;
+
+  /// No description provided for @privacyServerTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Server und Weboberfläche'**
+  String get privacyServerTitle;
+
+  /// No description provided for @privacyServerBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Server-Software wird von dir oder einem anderen Betreiber selbst betrieben. Konten (Benutzername, Anzeigename, Passwort nur als Hash, auf Wunsch eine E-Mail-Adresse), Lesestände, Lesezeiten, Notizen, Bewertungen, Regale und die Merkliste liegen dort unverschlüsselt und sind für den Betreiber lesbar. Bei jeder Anmeldung und jedem Fehlversuch schreibt der Server Benutzername und IP-Adresse in sein Protokoll; die Einträge bleiben so lange, wie Docker das Container-Protokoll aufbewahrt.\n\n**Was der Server nach außen sendet.** Die Metadatensuche und der automatische Abgleich, wenn er eingeschaltet ist, schicken Suchbegriffe wie Titel, Autor oder ISBN an Open Library, Google Books, die Deutsche Nationalbibliothek, Audible, Hardcover oder Comic Vine (die beiden letzten nur mit eigenem Schlüssel) und laden Cover von dort und von archive.org. Jede Quelle lässt sich in den Einstellungen abschalten. Der E-Mail-Versand nutzt den eingestellten Mailserver, die Anmeldung per OIDC den eingestellten Anbieter. Sonst sendet der Server nichts nach außen, auch nicht an uns.\n\n**Weboberfläche.** Sie speichert deine Anmeldung und deine Einstellungen im lokalen Speicher deines Browsers. Sie setzt keine Cookies. Wer einen Server für andere betreibt, muss selbst über die Verarbeitung informieren.'**
+  String get privacyServerBody;
+
+  /// No description provided for @privacyStoresTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'App Store und GitHub'**
+  String get privacyStoresTitle;
+
+  /// No description provided for @privacyStoresBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Wenn du Cartarium über TestFlight oder den App Store, als APK von GitHub oder als Server-Image aus der GitHub Container Registry lädst, verarbeiten Apple bzw. GitHub dabei Daten nach ihren eigenen Datenschutzbestimmungen. Wir erhalten von dort höchstens zusammengefasste Statistiken, aus denen du nicht erkennbar bist.'**
+  String get privacyStoresBody;
+
+  /// No description provided for @privacyRightsTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Deine Rechte'**
+  String get privacyRightsTitle;
+
+  /// No description provided for @privacyRightsBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15–21 DSGVO). Wende dich dafür an die oben genannte Adresse. Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel beim Landesbeauftragten für den Datenschutz und die Informationsfreiheit Baden-Württemberg.'**
+  String get privacyRightsBody;
+
+  /// No description provided for @err_http_not_local.
+  ///
+  /// In de, this message translates to:
+  /// **'Unverschlüsselt (http) verbindet die App nur ins eigene Netz. Für diese Adresse bitte https verwenden.'**
+  String get err_http_not_local;
+
+  /// No description provided for @err_invalid_server_url.
+  ///
+  /// In de, this message translates to:
+  /// **'Das ist keine gültige Server-Adresse.'**
+  String get err_invalid_server_url;
+
+  /// No description provided for @err_certificate.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Zertifikat des Servers ist ungültig. Die App verbindet deshalb nicht.'**
+  String get err_certificate;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

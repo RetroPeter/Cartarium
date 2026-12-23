@@ -196,7 +196,9 @@ administrator grants them.
 
 **The app** only talks to your own server. It contains no ads, no usage analytics and
 no crash reports. On the device it stores the sign-in, the settings, and cached and
-offline books.
+offline books. It connects without encryption (http) only inside your own network and
+VPN and requires https everywhere else. The legal notice and the full privacy policy
+are in the app under Settings → About.
 
 **The server** collects no data for third parties and only sends something outside on
 an explicit action:
