@@ -404,10 +404,15 @@ class MissingBooks {
 class LibraryStats {
   LibraryStats.fromJson(Json j)
     : books = j['books'] as int,
+      audiobooks = j['audiobooks'] as int,
+      // Fehlt bei Servern vor 1.0.11
+      audiodramas = j['audiodramas'] as int? ?? 0,
       authors = j['authors'] as int,
       series = j['series'] as int;
 
   final int books;
+  final int audiobooks;
+  final int audiodramas;
   final int authors;
   final int series;
 }

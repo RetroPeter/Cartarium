@@ -65,6 +65,8 @@ class ShellState extends State<Shell> {
   /// Hörbücher und Hörspiele: Ohne Titel in den sichtbaren Bibliotheken gibt es den Bereich nicht
   Set<BookKind> _audioKinds = const {};
 
+  Timer? _poll;
+
   bool hasAudio(BookKind kind) => _audioKinds.contains(kind);
 
   @override
@@ -77,6 +79,7 @@ class ShellState extends State<Shell> {
   // Abmelden: die Shell verschwindet, die Wiedergabe endet mit ihr
   @override
   void dispose() {
+    _poll?.cancel();
     Repository.librariesChanged.removeListener(_loadOverview);
     unawaited(Playback.stop());
     super.dispose();
@@ -85,19 +88,23 @@ class ShellState extends State<Shell> {
   Future<void> _loadOverview() async {
     final repo = context.repo;
     try {
-      Future<bool> any(BookKind kind) async =>
-          (await repo.books(BookQuery(kind: kind), limit: 1)).items.isNotEmpty;
-      final (libraries, books, dramas) = await (
+      // Die Zahlen gelten auch für ausgeblendete Arten: So kommt der Menüpunkt beim
+      // Einblenden gleich wieder
+      final (libraries, stats) = await (
         repo.libraries(),
-        any(BookKind.audiobook),
-        any(BookKind.audiodrama),
+        repo.libraryStats(),
       ).wait;
       if (!mounted) return;
+      // Während eines Scans nachsehen, ob ein Bereich dazugekommen ist
+      _poll?.cancel();
+      if (libraries.any((l) => l.busy)) {
+        _poll = Timer(const Duration(seconds: 5), _loadOverview);
+      }
       setState(() {
         _libraries = libraries;
         _audioKinds = {
-          if (books) BookKind.audiobook,
-          if (dramas) BookKind.audiodrama,
+          if (stats.audiobooks > 0) BookKind.audiobook,
+          if (stats.audiodramas > 0) BookKind.audiodrama,
         };
         // Gelöschte Bibliothek war gewählt: zurück zu allen
         if (_libraryId != null && !libraries.any((l) => l.id == _libraryId)) {

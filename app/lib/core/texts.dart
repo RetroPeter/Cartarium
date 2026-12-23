@@ -14,6 +14,7 @@ String errorText(BuildContext context, Object error) {
   if (error is! ApiException) return l.errorGeneric('app');
   return switch (error.code) {
     'network' => l.errorNetwork,
+    'wrong_server' => l.err_wrong_server,
     'invalid_credentials' => l.err_invalid_credentials,
     'too_many_attempts' => l.err_too_many_attempts,
     'unauthorized' => l.err_unauthorized,

@@ -2704,4 +2704,7 @@ class LEn extends L {
   @override
   String get err_certificate =>
       'The server\'s certificate is not valid, so the app does not connect.';
+
+  @override
+  String get err_wrong_server => 'This is not a Cartarium server.';
 }

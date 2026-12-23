@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
-import '../../core/repository.dart';
 import '../../core/scope.dart';
 import '../../core/texts.dart';
 import '../../theme/skin.dart';
@@ -207,10 +206,6 @@ class _LibrariesState extends State<_Libraries> {
     try {
       final libs = await context.repo.libraries();
       if (!mounted) return;
-      // Scan fertig: Menü und Startseite sollen die neuen Bücher sofort kennen
-      final wasBusy = _libraries?.any((l) => l.busy) ?? false;
-      if (wasBusy && !libs.any((l) => l.busy))
-        Repository.librariesChanged.value++;
       setState(() {
         _libraries = libs;
         _error = null;

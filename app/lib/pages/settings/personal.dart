@@ -14,7 +14,7 @@ import '../../widgets/common.dart';
 import '../book_page.dart' show formatBytes;
 import '../fonts_page.dart';
 import '../home_layout.dart';
-import '../shell.dart' show Area, orderedAreas, areaIcon, areaLabel;
+import '../shell.dart' show Area, Shell, orderedAreas, areaIcon, areaLabel;
 import '../home_page.dart' show hiddenLibrariesKey;
 
 /// Einstellungsseite mit Titelleiste und Inhalt in einer Spalte
@@ -102,25 +102,32 @@ class AccountPage extends StatelessWidget {
             session.serverUrl ?? '',
             style: TextStyle(color: skin.muted),
           ),
-          onTap: session.changeServer,
+          onTap: () => _leave(context, l.changeServer, session.changeServer),
         ),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.logout, color: Skin.danger),
         title: Text(l.logout),
-        onTap: () async {
-          final count = context.offline?.books.length ?? 0;
-          if (count == 0 ||
-              await confirm(
-                context,
-                l.logoutOffline(count),
-                action: l.logout,
-                danger: true,
-              ))
-            await session.logout();
-        },
+        onTap: () => _leave(context, l.logout, session.logout),
       ),
     ]);
+  }
+
+  /// Abmelden und Server wechseln löschen die offline gespeicherten Bücher: vorher fragen
+  static Future<void> _leave(
+    BuildContext context,
+    String action,
+    Future<void> Function() leave,
+  ) async {
+    final count = context.offline?.books.length ?? 0;
+    if (count == 0 ||
+        await confirm(
+          context,
+          context.l.logoutOffline(count),
+          action: action,
+          danger: true,
+        ))
+      await leave();
   }
 }
 
@@ -132,6 +139,14 @@ class ViewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l;
     final settings = context.app.settings;
+    final kinds = [
+      (BookKind.ebook, l.hideEbooks),
+      (BookKind.comic, l.hideComics),
+      (BookKind.audiobook, l.hideAudiobooks),
+      // Nur wer Hörspiele hat, kann sie ausblenden
+      if (Shell.of(context)?.hasAudio(BookKind.audiodrama) ?? false)
+        (BookKind.audiodrama, l.hideAudiodramas),
+    ];
     Widget chips<T>(
       List<(T, String)> options,
       T selected,
@@ -185,12 +200,7 @@ class ViewPage extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         SectionHeading(l.contentSection),
-        for (final (kind, label) in [
-          (BookKind.ebook, l.hideEbooks),
-          (BookKind.comic, l.hideComics),
-          (BookKind.audiobook, l.hideAudiobooks),
-          (BookKind.audiodrama, l.hideAudiodramas),
-        ])
+        for (final (kind, label) in kinds)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(label),
@@ -198,7 +208,10 @@ class ViewPage extends StatelessWidget {
             // Eine Art bleibt immer sichtbar, sonst wäre die Bibliothek leer
             onChanged:
                 settings.hiddenKinds.contains(kind) ||
-                    settings.hiddenKinds.length < BookKind.values.length - 1
+                    kinds
+                            .where((k) => !settings.hiddenKinds.contains(k.$1))
+                            .length >
+                        1
                 ? (hide) => settings.setKindShown(kind, !hide)
                 : null,
           ),

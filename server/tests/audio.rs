@@ -135,3 +135,105 @@ async fn existing_libraries_stay_audiobooks_per_folder() {
         (&json!(1), &json!(0))
     );
 }
+
+/// Eine neue Datei, die vor alle anderen sortiert wird, macht aus dem Hörbuch kein neues Buch:
+/// Hörstand und von Hand gepflegte Angaben bleiben.
+#[tokio::test]
+async fn new_first_file_keeps_the_book() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let dir = ctx.books_dir.join("Schatzinsel");
+    std::fs::create_dir_all(&dir).unwrap();
+    write_mp3(&dir.join("01.mp3"));
+    write_mp3(&dir.join("02.mp3"));
+    let library = library(&ctx, &token).await;
+    let find = || async {
+        let uri = "/api/v1/books?kind=audiobook";
+        let (_, v) = call(&ctx, "GET", uri, Some(&token), None).await;
+        let items = v["items"].as_array().unwrap().clone();
+        assert_eq!(items.len(), 1, "{v}");
+        items[0]["id"].as_i64().unwrap()
+    };
+    let id = find().await;
+    let uri = format!("/api/v1/books/{id}/progress");
+    let progress = json!({"percent": 40.0, "status": "reading"});
+    let (s, v) = call(&ctx, "PUT", &uri, Some(&token), Some(progress)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+
+    write_mp3(&dir.join("00 Vorwort.mp3"));
+    rescan(&ctx, library).await;
+    assert_eq!(find().await, id);
+    let uri = format!("/api/v1/books/{id}");
+    let (_, book) = call(&ctx, "GET", &uri, Some(&token), None).await;
+    assert_eq!(book["files"].as_array().unwrap().len(), 3);
+    assert_eq!(book["progress"]["percent"], 40.0);
+}
+
+/// Hörspiele aus dem Eingang: Der Dateiname nennt die Folge, nicht das Album, und ein
+/// ganzer Ordner wird in einzelne Folgen aufgeteilt.
+#[tokio::test]
+async fn inbox_imports_episodes() {
+    use cartarium_server::media::write::{Fields, write_audio};
+    use cartarium_server::media::{AudioUnit, SeriesEntry};
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let dramas = ctx.dir.path().join("audiodramas");
+    let inbox = ctx.dir.path().join("Eingang");
+    std::fs::create_dir_all(&dramas).unwrap();
+    std::fs::create_dir_all(inbox.join("Box")).unwrap();
+    let episode = |path: std::path::PathBuf, title: &str| {
+        write_mp3(&path);
+        let series = vec![SeriesEntry {
+            name: "Asterix".into(),
+            number: None,
+        }];
+        let fields = Fields {
+            title: title.into(),
+            authors: vec!["Goscinny".into()],
+            series,
+            ..Fields::default()
+        };
+        write_audio(&[path], &fields, AudioUnit::File).unwrap();
+    };
+    episode(inbox.join("a.mp3"), "Der Gallier");
+    episode(inbox.join("Box/1.mp3"), "Die Goten");
+    episode(inbox.join("Box/2.mp3"), "Kleopatra");
+    let settings = json!({"inbox_path": inbox});
+    let uri = "/api/v1/settings";
+    let (s, _) = call(&ctx, "PATCH", uri, Some(&token), Some(settings)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let library = json!({"name": "Hörspiele", "paths": [dramas], "audio_kind": "audiodrama", "audio_unit": "file"});
+    let (_, v) = call(
+        &ctx,
+        "POST",
+        "/api/v1/libraries",
+        Some(&token),
+        Some(library),
+    )
+    .await;
+    let library = v["id"].as_i64().unwrap();
+    rescan(&ctx, library).await;
+
+    let import = |path: &'static str| {
+        let body = json!({"path": path, "library_id": library});
+        let (ctx, token) = (&ctx, &token);
+        async move {
+            let uri = "/api/v1/inbox/import";
+            let (s, v) = call(ctx, "POST", uri, Some(token), Some(body)).await;
+            assert_eq!(s, StatusCode::OK, "{v}");
+            v["target"].as_str().unwrap().to_owned()
+        }
+    };
+    let target = import("a.mp3").await;
+    assert!(target.ends_with("Der Gallier.mp3"), "{target}");
+    import("Box").await;
+    rescan(&ctx, library).await;
+    let all = pairs(&[
+        ("Der Gallier", "audiodrama"),
+        ("Die Goten", "audiodrama"),
+        ("Kleopatra", "audiodrama"),
+    ]);
+    let mut found = books(&ctx, &token).await;
+    found.sort();
+    assert_eq!(found, all);
+}

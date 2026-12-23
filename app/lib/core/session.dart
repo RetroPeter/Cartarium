@@ -48,6 +48,13 @@ class Session extends ChangeNotifier {
   /// Server nicht erreichbar, aber gespeicherte Bücher da: die App zeigt nur diese.
   bool get offlineMode => _user == null && _offlineUser != null;
 
+  /// Warum die App beim Start nicht verbinden konnte
+  ApiException? get offlineReason => _offlineReason;
+  ApiException? _offlineReason;
+
+  /// So lange wartet die App auf https, wenn danach noch http möglich ist.
+  static const httpsWait = Duration(seconds: 4);
+
   /// Im Browser kommt die App vom Server selbst, die Adresse steht also fest.
   static bool get fixedServer => kIsWeb;
 
@@ -66,18 +73,25 @@ class Session extends ChangeNotifier {
     // die Anmeldeseite zeigt dann den Grund.
     if (url == null || !fixedServer && !serverAllowed(url)) return;
     _connectTo(url);
+    try {
+      await _resume();
+    } on ApiException catch (e) {
+      _offlineReason = e;
+      await _startOffline();
+    }
+  }
+
+  /// Mit der gespeicherten Anmeldung weitermachen, sofern es eine gibt. Nur wenn der
+  /// Server sie ablehnt, ist sie weg; bei jedem anderen Fehler bleibt sie gespeichert.
+  Future<void> _resume() async {
     final refresh = await _secure.read(key: _refreshKey);
     if (refresh == null) return;
-    _api!.useTokens(Tokens(await _secure.read(key: _accessKey) ?? '', refresh));
+    api.useTokens(Tokens(await _secure.read(key: _accessKey) ?? '', refresh));
     try {
       await refreshAccount();
-    } on ApiException catch (e) {
-      // Ohne Netz oder bei Serverfehler bleibt die Anmeldung gespeichert
-      if (e.code == 'network' || (e.status ?? 0) >= 500) {
-        await _startOffline();
-      } else {
-        await _forget();
-      }
+    } on ApiException {
+      if (api.signedIn) rethrow;
+      await _forget();
     }
   }
 
@@ -123,7 +137,12 @@ class Session extends ChangeNotifier {
 
   /// Abgemeldet oder Anmeldung abgelehnt (Konto gelöscht, Passwort geändert):
   /// offline gespeicherte Bücher gehen mit.
-  Future<void> _forget() async {
+  /// Server und App lösen das beim Abmelden mehrfach aus; gelöscht wird nur einmal.
+  Future<void> _forget() =>
+      _forgetting ??= _deleteAccount().whenComplete(() => _forgetting = null);
+  Future<void>? _forgetting;
+
+  Future<void> _deleteAccount() async {
     _user = null;
     _offlineUser = null;
     await _secure.delete(key: _refreshKey);
@@ -146,60 +165,73 @@ class Session extends ChangeNotifier {
     await _prefs.remove(_lastUserKey);
   }
 
-  /// Prüft eine Server-Adresse und merkt sie sich. Antwortet unter `https://`
+  /// Prüft eine Server-Adresse und merkt sie sich, wenn dort ein Cartarium Server
+  /// läuft; eine gespeicherte Anmeldung gilt nur für dieselbe Adresse. Antwortet unter `https://`
   /// niemand, folgt im eigenen Netz `http://`; ein Zertifikatsfehler bricht sofort ab.
   Future<SystemInfo> connect(String url) async {
     final candidates = fixedServer ? [url] : serverCandidates(url);
+    _system = null;
     for (final candidate in candidates) {
       _connectTo(candidate);
       try {
+        final check = api.identify();
         _system = SystemInfo.fromJson(
-          await api.request<Json>('GET', '/system', auth: false),
+          // Schweigt https, soll http im eigenen Netz bald drankommen
+          await (candidate == candidates.last
+              ? check
+              : check.timeout(
+                  httpsWait,
+                  onTimeout: () => throw ApiException('network'),
+                )),
         );
       } on ApiException catch (e) {
         if (e.code == 'network' && candidate != candidates.last) continue;
         rethrow;
       }
-      if (!fixedServer) await _prefs.setString(_serverKey, candidate);
+      if (!fixedServer && candidate != serverUrl) {
+        _offline = null;
+        await _secure.delete(key: _refreshKey);
+        await _secure.delete(key: _accessKey);
+        await _prefs.setString(_serverKey, candidate);
+      }
       break;
     }
+    await _resume();
     notifyListeners();
     return _system!;
   }
 
-  Future<void> login(String username, String password) async {
-    await api.signIn('/auth/login', {
-      'username': username,
-      'password': password,
-      'device': _device,
-    });
+  /// Meldet an. Läuft unter der Adresse inzwischen etwas anderes, geht es
+  /// zurück zur Eingabe der Adresse.
+  Future<void> _signIn(String path, Json body) async {
+    try {
+      await api.signIn(path, body);
+    } on ApiException catch (e) {
+      if (e.code == 'wrong_server') _system = null;
+      rethrow;
+    }
     await refreshAccount();
   }
 
-  Future<void> setup(
-    String username,
-    String password,
-    String displayName,
-  ) async {
-    await api.signIn('/system/setup', {
-      'username': username,
-      'password': password,
-      'display_name': displayName,
-      'device': _device,
-    });
-    await refreshAccount();
-  }
+  Future<void> login(String username, String password) => _signIn(
+    '/auth/login',
+    {'username': username, 'password': password, 'device': _device},
+  );
+
+  Future<void> setup(String username, String password, String displayName) =>
+      _signIn('/system/setup', {
+        'username': username,
+        'password': password,
+        'display_name': displayName,
+        'device': _device,
+      });
 
   /// Zweiter Schritt der OIDC-Anmeldung: Einmal-Code gegen Tokens tauschen.
-  Future<void> exchangeOidcCode(String code) async {
-    await api.signIn('/auth/oidc/exchange', {'code': code});
-    await refreshAccount();
-  }
+  Future<void> exchangeOidcCode(String code) =>
+      _signIn('/auth/oidc/exchange', {'code': code});
 
   Future<void> refreshAccount() async {
-    _system ??= SystemInfo.fromJson(
-      await api.request<Json>('GET', '/system', auth: false),
-    );
+    _system = SystemInfo.fromJson(await api.identify());
     final user = User.fromJson(await api.get<Json>('/me'));
     _user = user;
     _offlineUser = null;
@@ -224,6 +256,30 @@ class Session extends ChangeNotifier {
     await _prefs.remove(_serverKey);
     _api = null;
     _system = null;
+    notifyListeners();
+  }
+
+  /// Aus dem Offline-Modus zur Eingabe der Adresse. Bücher, Anmeldung und bisherige
+  /// Adresse bleiben gespeichert, bis eine andere Adresse verbunden ist.
+  void editServer() {
+    _offlineUser = null;
+    _api = null;
+    _system = null;
+    notifyListeners();
+  }
+
+  /// Gibt es Bücher, zu denen man von der Eingabe der Adresse zurückkann?
+  bool get canGoOffline => !signedIn && _offline != null;
+
+  /// Von der Eingabe der Adresse zurück zu den offline gespeicherten Büchern
+  Future<void> showOffline() async {
+    final url = serverUrl;
+    if (url == null) return;
+    _connectTo(url);
+    final refresh = await _secure.read(key: _refreshKey);
+    if (refresh != null)
+      api.useTokens(Tokens(await _secure.read(key: _accessKey) ?? '', refresh));
+    await _startOffline();
     notifyListeners();
   }
 

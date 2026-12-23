@@ -769,5 +769,6 @@
   "privacyRightsBody": "You have the right of access, rectification, erasure, restriction of processing, data portability and objection (Art. 15–21 GDPR). Please contact the address above. You can also lodge a complaint with a data protection supervisory authority, for example the State Commissioner for Data Protection and Freedom of Information of Baden-Württemberg.",
   "err_http_not_local": "The app only connects without encryption (http) inside your own network. Please use https for this address.",
   "err_invalid_server_url": "This is not a valid server address.",
-  "err_certificate": "The server's certificate is not valid, so the app does not connect."
+  "err_certificate": "The server's certificate is not valid, so the app does not connect.",
+  "err_wrong_server": "This is not a Cartarium server."
 }

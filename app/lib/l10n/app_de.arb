@@ -1503,5 +1503,6 @@
   "privacyRightsBody": "Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15–21 DSGVO). Wende dich dafür an die oben genannte Adresse. Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel beim Landesbeauftragten für den Datenschutz und die Informationsfreiheit Baden-Württemberg.",
   "err_http_not_local": "Unverschlüsselt (http) verbindet die App nur ins eigene Netz. Für diese Adresse bitte https verwenden.",
   "err_invalid_server_url": "Das ist keine gültige Server-Adresse.",
-  "err_certificate": "Das Zertifikat des Servers ist ungültig. Die App verbindet deshalb nicht."
+  "err_certificate": "Das Zertifikat des Servers ist ungültig. Die App verbindet deshalb nicht.",
+  "err_wrong_server": "Dies ist kein Cartarium Server."
 }

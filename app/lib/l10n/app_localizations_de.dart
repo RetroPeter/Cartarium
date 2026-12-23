@@ -2724,4 +2724,7 @@ class LDe extends L {
   @override
   String get err_certificate =>
       'Das Zertifikat des Servers ist ungültig. Die App verbindet deshalb nicht.';
+
+  @override
+  String get err_wrong_server => 'Dies ist kein Cartarium Server.';
 }

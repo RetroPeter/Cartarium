@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
@@ -6,7 +7,7 @@ import 'package:dio/dio.dart';
 class ApiException implements Exception {
   ApiException(this.code, [this.status]);
 
-  /// `network`, wenn der Server gar nicht antwortet
+  /// `network`, wenn der Server gar nicht antwortet; `wrong_server`, wenn dort etwas anderes läuft
   final String code;
   final int? status;
 
@@ -27,6 +28,9 @@ class Tokens {
 
 /// Der einzige Weg zum Server. Erneuert das Zugriffstoken bei 401 selbst,
 /// und zwar nur einmal gleichzeitig, auch wenn viele Anfragen parallel scheitern.
+///
+/// Bevor irgendetwas anderes hinausgeht, muss sich die Gegenstelle als Cartarium Server
+/// ausweisen ([identify]); vor Passwort und Erneuerungs-Token jedes Mal neu.
 class Api {
   Api(String baseUrl, {this.onTokens, this.onSignedOut})
     : _dio = Dio(
@@ -38,7 +42,16 @@ class Api {
       ) {
     _dio.interceptors.add(
       InterceptorsWrapper(
-        onRequest: (options, handler) {
+        onRequest: (options, handler) async {
+          if (options.extra['identify'] != true) {
+            try {
+              await (_identified ??= identify());
+            } on ApiException catch (e) {
+              return handler.reject(
+                DioException(requestOptions: options, error: e),
+              );
+            }
+          }
           final access = _tokens?.access;
           if (access != null && options.extra['auth'] != false) {
             options.headers['Authorization'] = 'Bearer $access';
@@ -46,6 +59,8 @@ class Api {
           handler.next(options);
         },
         onError: (e, handler) async {
+          // Nach einem Abbruch kann hinter der Adresse etwas anderes antworten (fremdes WLAN)
+          if (e.response == null) _identified = null;
           final retried = e.requestOptions.extra['retried'] == true;
           if (e.response?.statusCode != 401 ||
               retried ||
@@ -71,11 +86,68 @@ class Api {
   Tokens? _tokens;
   Future<bool>? _refreshing;
 
+  /// Laufende oder bestandene Prüfung der Gegenstelle
+  Future<Map<String, dynamic>>? _identified;
+
+  /// Diesen Namen meldet der Server seit der ersten Version unter `/system`.
+  static const serverName = 'Cartarium Server';
+
   String get baseUrl => _dio.options.baseUrl;
   String? get accessToken => _tokens?.access;
   bool get signedIn => _tokens != null;
 
   void useTokens(Tokens? tokens) => _tokens = tokens;
+
+  /// Fragt ohne Zugangsdaten, wer dort antwortet, und liefert die Angaben des Servers.
+  /// Alles außer einem Cartarium Server ergibt `wrong_server`: HTML, 404, fremdes JSON,
+  /// Weiterleitungen. Serverfehler (5xx) bleiben Serverfehler, etwa vom Proxy beim Neustart.
+  Future<Map<String, dynamic>> identify() {
+    final check = _askIdentity();
+    _identified = check;
+    // Nur eine bestandene Prüfung merken
+    check.ignore();
+    check.then<void>(
+      (_) {},
+      onError: (_) {
+        if (identical(_identified, check)) _identified = null;
+      },
+    );
+    return check;
+  }
+
+  Future<Map<String, dynamic>> _askIdentity() async {
+    final Response<String> r;
+    try {
+      r = await _dio.get<String>(
+        '/system',
+        options: Options(
+          extra: {'identify': true, 'auth': false},
+          responseType: ResponseType.plain,
+          followRedirects: false,
+          validateStatus: (_) => true,
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+    } on DioException catch (e) {
+      throw _toApiException(e);
+    }
+    final status = r.statusCode ?? 0;
+    if (status >= 500) throw ApiException('http_$status', status);
+    Object? data;
+    try {
+      data = jsonDecode(r.data ?? '');
+    } on FormatException {
+      // kein JSON, also nicht unser Server
+    }
+    if (data is Map<String, dynamic>) {
+      if (status == 200 && data['name'] == serverName) return data;
+      // Im Modus „nur Heimnetz“ nennt der Server seinen Namen nicht
+      if (status == 403 && data['code'] == 'network_not_allowed') {
+        throw ApiException('network_not_allowed');
+      }
+    }
+    throw ApiException('wrong_server');
+  }
 
   Future<bool> _refreshOnce() =>
       _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
@@ -83,6 +155,7 @@ class Api {
   Future<bool> _refresh() async {
     final refresh = _tokens?.refresh;
     if (refresh == null) return false;
+    _identified = null;
     try {
       final r = await _dio.post<Map<String, dynamic>>(
         '/auth/refresh',
@@ -108,6 +181,7 @@ class Api {
 
   /// Anmeldung, Einrichtung und OIDC-Austausch liefern alle neue Tokens.
   Future<void> signIn(String path, Map<String, dynamic> body) async {
+    _identified = null;
     final data = await request<Map<String, dynamic>>(
       'POST',
       path,
@@ -120,6 +194,7 @@ class Api {
   Future<void> signOut() async {
     final refresh = _tokens?.refresh;
     if (refresh != null) {
+      _identified = null;
       try {
         await request<void>(
           'POST',
@@ -239,6 +314,7 @@ class Api {
       request<List<int>>('GET', path, query: query, type: ResponseType.bytes);
 
   static ApiException _toApiException(DioException e) {
+    if (e.error case final ApiException own) return own;
     final data = e.response?.data;
     if (data is Map && data['code'] is String)
       return ApiException(data['code'] as String, e.response?.statusCode);

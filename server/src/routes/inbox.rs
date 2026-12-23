@@ -143,12 +143,13 @@ pub async fn import(
         .await?
         .unwrap_or_else(|| DEFAULT_NAMING_PATTERN.to_owned());
 
+    // Benannt wird nach denselben Regeln, nach denen die Bibliothek ihre Titel liest
+    let (_, unit) = scan::audio_mode(&state, req.library_id).await?;
     let metadata = req.metadata;
     let (metadata, moved) = tokio::task::spawn_blocking(move || {
         let moved = (|| {
             let entry = inbox::entry(&source)?;
-            let mut meta: Meta =
-                media::read(entry.kind, entry.format, &entry.files, AudioUnit::Folder);
+            let mut meta: Meta = media::read(entry.kind, entry.format, &entry.files, unit);
             if let Some(edit) = &metadata {
                 edit.name_meta(&mut meta);
             }
@@ -169,6 +170,8 @@ pub async fn import(
 
     // Die Datei liegt jetzt in der Bibliothek; klappt das Aufnehmen nicht, holt sie der Scan.
     let files = inbox::entry(&target).map(|e| e.files).unwrap_or_default();
+    // Ein ganzer Ordner, aber jede Datei ist ein Titel: Der Scan teilt ihn auf
+    let split = kind.is_audio() && unit == AudioUnit::File && files.len() > 1;
     let book_id = match scan::add_entry(&state, req.library_id, kind, format, files).await {
         Ok(id) => Some(id),
         Err(e) => {
@@ -182,6 +185,9 @@ pub async fn import(
             metadata::set_cover(&state, id, bytes).await?;
         }
         metadata::apply(&state, id, edit).await?;
+    }
+    if split {
+        scan::start(state.clone(), req.library_id);
     }
 
     let target = target.to_string_lossy().into_owned();

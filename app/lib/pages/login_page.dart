@@ -35,7 +35,6 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void initState() {
     super.initState();
-    _server.text = _session.serverUrl ?? '';
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 
@@ -49,6 +48,7 @@ class _LoginPageState extends State<LoginPage> {
 
   /// Im Browser und bei bekannter Adresse gleich verbinden; im Browser auch eine OIDC-Rückkehr annehmen.
   Future<void> _start() async {
+    _server.text = _session.serverUrl ?? '';
     final url = Session.fixedServer ? Uri.base.origin : _session.serverUrl;
     if (url == null) return;
     await _guard(() async {
@@ -301,6 +301,15 @@ class _LoginPageState extends State<LoginPage> {
                                     label: Text(
                                       l.loginWith(system.oidcLabel ?? 'OIDC'),
                                     ),
+                                  ),
+                                ],
+                                if (_session.canGoOffline) ...[
+                                  const SizedBox(height: 8),
+                                  TextButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : _session.showOffline,
+                                    child: Text(l.offlineBooks),
                                   ),
                                 ],
                                 if (!Session.fixedServer && system != null) ...[

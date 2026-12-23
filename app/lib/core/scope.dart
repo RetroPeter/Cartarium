@@ -19,8 +19,10 @@ class AppScope extends InheritedWidget {
 
   Repository get repo => Repository(session.api);
 
+  /// Ohne Abhängigkeit: Sitzung und Einstellungen bleiben dieselben Objekte, auf ihre
+  /// Änderungen hört die App selbst. So geht der Zugriff auch in `initState`.
   static AppScope of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<AppScope>()!;
+      context.getInheritedWidgetOfExactType<AppScope>()!;
 
   @override
   bool updateShouldNotify(AppScope old) =>

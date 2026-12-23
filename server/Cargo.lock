@@ -311,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "cartarium-server"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "argon2",
  "axum",

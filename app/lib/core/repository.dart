@@ -645,7 +645,10 @@ class Repository {
     librariesChanged.value++;
   }
 
-  Future<void> scanLibrary(int id) => _api.post<void>('/libraries/$id/scan');
+  Future<void> scanLibrary(int id) async {
+    await _api.post<void>('/libraries/$id/scan');
+    librariesChanged.value++;
+  }
 
   /// Einstellung des automatischen Abgleichs, dazu wartende und nie abgeglichene Bücher
   Future<(AutoMatchConfig, int queued, int unmatched)> autoMatchSetting(

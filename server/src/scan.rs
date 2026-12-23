@@ -217,7 +217,7 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
 }
 
 /// Wozu die Audiodateien der Bibliothek zählen und was dabei ein Titel ist
-async fn audio_mode(state: &AppState, library_id: i64) -> sqlx::Result<(Kind, AudioUnit)> {
+pub async fn audio_mode(state: &AppState, library_id: i64) -> sqlx::Result<(Kind, AudioUnit)> {
     sqlx::query_as("SELECT audio_kind, audio_unit FROM libraries WHERE id = ?")
         .bind(library_id)
         .fetch_one(&state.db)
@@ -318,15 +318,20 @@ fn collect(roots: &[String], audio_kind: Kind, audio_unit: AudioUnit) -> (Vec<Un
     (units, unreadable)
 }
 
-/// Buch zur ersten Datei finden; `true`, wenn alle Dateien unverändert sind.
+/// Buch zu den Dateien finden; `true`, wenn alle unverändert sind. Bei mehreren Dateien zählt die
+/// erste bekannte: Kommt vorne eine neue dazu, bleibt es dasselbe Buch.
 async fn existing_book(state: &AppState, unit: &Unit) -> Result<Option<(i64, bool)>, BoxError> {
-    let first = unit.files[0].path.to_string_lossy();
-    let Some(book_id): Option<i64> =
-        sqlx::query_scalar("SELECT book_id FROM book_files WHERE path = ?")
-            .bind(first.as_ref())
+    let mut known: Option<i64> = None;
+    for file in &unit.files {
+        known = sqlx::query_scalar("SELECT book_id FROM book_files WHERE path = ?")
+            .bind(file.path.to_string_lossy().as_ref())
             .fetch_optional(&state.db)
-            .await?
-    else {
+            .await?;
+        if known.is_some() {
+            break;
+        }
+    }
+    let Some(book_id) = known else {
         return Ok(None);
     };
     let stored: Vec<(String, i64, i64)> = sqlx::query_as(

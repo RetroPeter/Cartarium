@@ -156,6 +156,10 @@ class _FolderPickerState extends State<_FolderPicker> {
     final l = context.l;
     final skin = context.skin;
     final listing = _listing;
+    final height = (MediaQuery.sizeOf(context).height * .55).clamp(
+      480.0,
+      560.0,
+    );
     final parent = listing?.parent;
     // Anzeige relativ zum Bücherordner, z. B. „/books › Krimi“
     final crumbs = listing == null
@@ -167,10 +171,12 @@ class _FolderPickerState extends State<_FolderPicker> {
         : '${listing.root} › ${listing.path.substring(listing.root.length + 1).replaceAll('/', ' › ')}';
 
     return AlertDialog(
+      // Mit offener Tastatur bleibt auf dem Handy wenig Platz
+      scrollable: true,
       title: Text(l.addLibrary),
       content: SizedBox(
         width: 480,
-        height: 560,
+        height: height,
         child: _error != null && listing == null
             ? ErrorView(_error!, onRetry: () => _open(null))
             : Column(
@@ -241,7 +247,7 @@ class _FolderPickerState extends State<_FolderPicker> {
                       style: TextStyle(color: skin.muted, fontSize: 12),
                     ),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 250),
+                      constraints: BoxConstraints(maxHeight: height * .4),
                       child: ListView(
                         shrinkWrap: true,
                         children: [

@@ -4713,6 +4713,12 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Das Zertifikat des Servers ist ungültig. Die App verbindet deshalb nicht.'**
   String get err_certificate;
+
+  /// No description provided for @err_wrong_server.
+  ///
+  /// In de, this message translates to:
+  /// **'Dies ist kein Cartarium Server.'**
+  String get err_wrong_server;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../audio/audiobook_page.dart';
 import '../core/models.dart';
 import '../core/scope.dart';
+import '../core/session.dart';
 import '../core/texts.dart';
 import '../reader/reader_page.dart';
 import '../theme/skin.dart';
@@ -20,6 +21,7 @@ class OfflinePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l;
     final skin = context.skin;
+    final session = context.app.session;
     final store = context.offline!;
     return Scaffold(
       appBar: AppBar(
@@ -43,14 +45,26 @@ class OfflinePage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (session.offlineReason case final reason?
+                          when reason.code == 'wrong_server') ...[
+                        Text(
+                          errorText(context, reason),
+                          style: const TextStyle(color: Skin.danger),
+                        ),
+                        const SizedBox(height: 6),
+                      ],
                       Text(l.offlineBanner, style: TextStyle(color: skin.body)),
                       const SizedBox(height: 10),
                       FilledButton.icon(
                         icon: const Icon(Icons.refresh),
                         label: Text(l.reconnect),
-                        onPressed: () =>
-                            run(context, context.app.session.reconnect),
+                        onPressed: () => run(context, session.reconnect),
                       ),
+                      if (!Session.fixedServer)
+                        TextButton(
+                          onPressed: session.editServer,
+                          child: Text(l.changeServer),
+                        ),
                     ],
                   ),
                 ),
