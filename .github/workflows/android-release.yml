@@ -1,4 +1,5 @@
 name: Android-Release
+run-name: Android-Release ${{ github.ref_name }}
 
 # Release-Tag vX.Y.Z -> signierte APK samt SHA256SUMS am GitHub-Release dieses Tags.
 # Das Release gibt es meist schon (beim Veröffentlichen entsteht der Tag); ein allein

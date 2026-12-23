@@ -223,8 +223,9 @@ Container-Protokoll aufbewahrt.
 
 ## Build (GitHub Actions)
 
-`.github/workflows/docker.yml` baut das Server-Image bei jedem Versions-Tag (`v*`)
-sowie manuell über „Run workflow“. Vorher laufen `cargo clippy` (Warnungen gelten als
+Alle Builds starten mit einem Release-Tag `vX.Y.Z`, keiner von Hand.
+
+`.github/workflows/docker.yml` baut das Server-Image. Vorher laufen `cargo clippy` (Warnungen gelten als
 Fehler) und `cargo test`; schlägt eines davon fehl, entsteht kein Image. Das Image
 wird unter `ghcr.io/retropeter/cartarium` mit `latest` und der Versionsnummer
 veröffentlicht.
@@ -233,10 +234,10 @@ Die Android-App entsteht mit jedem Release: `android-release.yml` startet bei ei
 Release-Tag `vX.Y.Z` und hängt die signierte APK samt `SHA256SUMS` an das GitHub-Release.
 Version und Build-Nummer kommen aus `app/pubspec.yaml`.
 
-Die iOS-Apps entstehen nur auf Knopfdruck („Run workflow“):
+Die iOS-Apps entstehen ebenfalls mit jedem Release:
 
 - `ios.yml`: unsignierte IPA zum Testen
-- `ios-store.yml`: signierte IPA für den App Store, wahlweise direkt zu TestFlight
+- `ios-store.yml`: signierte IPA für den App Store, direkt zu TestFlight hochgeladen
 
 Dort ist die Build-Nummer die Laufnummer des jeweiligen Workflows. Schlüssel und Zertifikate
 liegen als Repository-Secrets bei GitHub (`ANDROID_*`, `APPLE_*`, `APPSTORE_*`), nie im Repo.

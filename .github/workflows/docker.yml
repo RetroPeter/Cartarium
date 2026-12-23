@@ -1,9 +1,10 @@
 name: Server-Image
+run-name: Server-Image ${{ github.ref_name }}
 
+# Release-Tag vX.Y.Z -> Image mit dieser Versionsnummer und als latest.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: read

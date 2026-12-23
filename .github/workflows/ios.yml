@@ -1,8 +1,10 @@
 name: iOS-App
+run-name: iOS-App ${{ github.ref_name }}
 
-# Unsignierte IPA für iPhone und iPad; läuft nur von Hand („Run workflow“).
+# Release-Tag vX.Y.Z -> unsignierte IPA für iPhone und iPad als Download am Lauf.
 on:
-  workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read

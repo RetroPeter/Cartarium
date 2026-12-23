@@ -1,15 +1,11 @@
 name: iOS-Store
+run-name: iOS-Store ${{ github.ref_name }}
 
-# Signierte IPA für den App Store; läuft nur von Hand („Run workflow“).
-# Wahlweise direkt zu TestFlight hochladen, die IPA liegt immer auch als Download bereit.
-# Build-Nummer = Laufnummer dieses Workflows.
+# Release-Tag vX.Y.Z -> signierte IPA für den App Store, direkt zu TestFlight hochgeladen;
+# die IPA liegt auch als Download am Lauf. Build-Nummer = Laufnummer dieses Workflows.
 on:
-  workflow_dispatch:
-    inputs:
-      testflight:
-        description: "Direkt zu TestFlight hochladen"
-        type: boolean
-        default: true
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -125,7 +121,6 @@ jobs:
           name: Cartarium-iOS-Store
           path: app/Cartarium-*.ipa
       - name: Zu TestFlight hochladen
-        if: inputs.testflight
         uses: apple-actions/upload-testflight-build@v5
         with:
           app-path: app/${{ steps.name.outputs.ipa }}

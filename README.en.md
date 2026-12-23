@@ -214,8 +214,9 @@ address to its log. The entries stay as long as Docker keeps the container log.
 
 ## Build (GitHub Actions)
 
-`.github/workflows/docker.yml` builds the server image for every version tag (`v*`)
-and manually via "Run workflow". Before that, `cargo clippy` (warnings count as
+All builds start with a release tag `vX.Y.Z`, none by hand.
+
+`.github/workflows/docker.yml` builds the server image. Before that, `cargo clippy` (warnings count as
 errors) and `cargo test` run; if either fails, no image is built. The image is
 published as `ghcr.io/retropeter/cartarium` with `latest` and the version number.
 
@@ -223,10 +224,10 @@ The Android app is built with every release: `android-release.yml` starts on a r
 tag `vX.Y.Z` and attaches the signed APK with `SHA256SUMS` to the GitHub release. Version
 and build number come from `app/pubspec.yaml`.
 
-The iOS apps are only built on demand ("Run workflow"):
+The iOS apps are built with every release as well:
 
 - `ios.yml`: unsigned IPA for testing
-- `ios-store.yml`: signed IPA for the App Store, optionally straight to TestFlight
+- `ios-store.yml`: signed IPA for the App Store, uploaded straight to TestFlight
 
 There the build number is the run number of the respective workflow. Keys and certificates are
 stored as repository secrets on GitHub (`ANDROID_*`, `APPLE_*`, `APPSTORE_*`), never in the repo.
