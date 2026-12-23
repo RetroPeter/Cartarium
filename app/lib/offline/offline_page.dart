@@ -97,7 +97,7 @@ class _OfflineTile extends StatelessWidget {
             : ColoredBox(
                 color: skin.panel,
                 child: Icon(
-                  book.kind == BookKind.audiobook
+                  book.kind.isAudio
                       ? Icons.headphones
                       : Icons.menu_book_outlined,
                   color: skin.muted,
@@ -125,7 +125,7 @@ class _OfflineTile extends StatelessWidget {
             await store.remove(book.id);
         },
       ),
-      onTap: () => book.kind == BookKind.audiobook
+      onTap: () => book.kind.isAudio
           ? openAudiobook(context, book)
           : openReader(context, book),
     );

@@ -141,7 +141,7 @@ class _BookPanelState extends State<BookPanel> {
                   author: b.authors.firstOrNull ?? '',
                   hasCover: b.hasCover,
                   width: 54,
-                  square: b.kind == BookKind.audiobook,
+                  square: b.kind.isAudio,
                 ),
                 const SizedBox(width: 14),
                 Expanded(

@@ -653,6 +653,51 @@ async fn folder_browser_stays_inside_books_root() {
     assert_eq!(s, StatusCode::UNAUTHORIZED);
 }
 
+#[tokio::test]
+async fn folder_browser_lists_several_roots() {
+    let mut ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let audio = ctx.dir.path().join("Hörbücher");
+    std::fs::create_dir_all(audio.join("Krimi")).unwrap();
+    let missing = ctx.dir.path().join("fehlt");
+    let mut cfg = (*ctx.state.cfg).clone();
+    cfg.books_roots = vec![ctx.books_dir.clone(), audio.clone(), missing];
+    ctx.state.cfg = cfg.into();
+    let uri = |p: &str| format!("/api/v1/libraries/browse?path={}", urlencode(p));
+
+    // Übersicht: nur Ordner, die es gibt
+    for start in ["/api/v1/libraries/browse", "/api/v1/libraries/browse?path="] {
+        let (_, v) = call(&ctx, "GET", start, Some(&token), None).await;
+        let folders = v["folders"].as_array().unwrap();
+        let names: Vec<_> = folders
+            .iter()
+            .map(|f| f["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["Bücher", "Hörbücher"]);
+        assert_eq!(
+            (&v["path"], &v["multiple_roots"]),
+            (&"".into(), &true.into())
+        );
+    }
+
+    let audio = std::fs::canonicalize(audio).unwrap();
+    let krimi = audio.join("Krimi");
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        &uri(krimi.to_str().unwrap()),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(v["root"], audio.to_str().unwrap());
+
+    // Der gemeinsame Oberordner bleibt gesperrt
+    let outside = ctx.dir.path().to_str().unwrap();
+    let (s, _) = call(&ctx, "GET", &uri(outside), Some(&token), None).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
 fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {

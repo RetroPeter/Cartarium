@@ -1,5 +1,6 @@
 use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
+use crate::media::{AUDIO_KINDS, AudioUnit, Kind};
 use crate::state::AppState;
 use crate::{now, scan};
 use axum::Json;
@@ -7,12 +8,16 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
+use std::path::PathBuf;
 
 #[derive(Serialize)]
 pub struct Library {
     id: i64,
     name: String,
     paths: Vec<String>,
+    /// Wozu die Audiodateien zählen (Hörbuch oder Hörspiel) und was dabei ein Titel ist
+    audio_kind: Kind,
+    audio_unit: AudioUnit,
     book_count: i64,
     scanning: bool,
     /// Wartet in der Warteschlange auf ihren Scan
@@ -34,8 +39,8 @@ pub async fn can_access(db: &SqlitePool, user: &CurrentUser, library_id: i64) ->
 }
 
 async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
-    let (name, book_count): (String, i64) =
-        sqlx::query_as("SELECT name, (SELECT COUNT(*) FROM books WHERE library_id = l.id AND missing_since IS NULL) FROM libraries l WHERE id = ?")
+    let (name, audio_kind, audio_unit, book_count): (String, Kind, AudioUnit, i64) =
+        sqlx::query_as("SELECT name, audio_kind, audio_unit, (SELECT COUNT(*) FROM books WHERE library_id = l.id AND missing_since IS NULL) FROM libraries l WHERE id = ?")
             .bind(id)
             .fetch_optional(&state.db)
             .await?
@@ -51,6 +56,8 @@ async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
         id,
         name,
         paths,
+        audio_kind,
+        audio_unit,
         book_count,
         scanning,
         waiting,
@@ -84,6 +91,17 @@ pub async fn list(
 pub struct LibraryInput {
     name: Option<String>,
     paths: Option<Vec<String>>,
+    audio_kind: Option<Kind>,
+    audio_unit: Option<AudioUnit>,
+}
+
+impl LibraryInput {
+    fn audio_kind(&self) -> ApiResult<Option<Kind>> {
+        match self.audio_kind {
+            Some(kind) if !kind.is_audio() => Err(ApiError::bad_request("invalid_audio_kind")),
+            kind => Ok(kind),
+        }
+    }
 }
 
 /// Prüft, dass jeder Pfad ein vorhandener Ordner ist, und gibt ihn bereinigt zurück.
@@ -130,13 +148,17 @@ pub async fn create(
         .filter(|n| !n.is_empty())
         .ok_or(ApiError::bad_request("name_required"))?;
     let paths = checked_paths(req.paths.as_deref().unwrap_or_default())?;
+    let audio_kind = req.audio_kind()?.unwrap_or(Kind::Audiobook);
     let mut tx = state.db.begin().await?;
-    let id: i64 =
-        sqlx::query_scalar("INSERT INTO libraries (name, created_at) VALUES (?, ?) RETURNING id")
-            .bind(name)
-            .bind(now())
-            .fetch_one(&mut *tx)
-            .await?;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO libraries (name, audio_kind, audio_unit, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+    )
+    .bind(name)
+    .bind(audio_kind)
+    .bind(req.audio_unit.unwrap_or(AudioUnit::Folder))
+    .bind(now())
+    .fetch_one(&mut *tx)
+    .await?;
     set_paths(&mut tx, id, &paths).await?;
     tx.commit().await?;
     scan::start(state.clone(), id);
@@ -149,8 +171,14 @@ pub async fn update(
     Path(id): Path<i64>,
     Json(req): Json<LibraryInput>,
 ) -> ApiResult<Json<Library>> {
-    load(&state, id).await?;
+    let current = load(&state, id).await?;
     let paths = req.paths.as_deref().map(checked_paths).transpose()?;
+    let audio_kind = req.audio_kind()?.filter(|k| *k != current.audio_kind);
+    let audio_unit = req.audio_unit.filter(|u| *u != current.audio_unit);
+    // Ein laufender Scan arbeitet noch nach den alten Angaben
+    if (audio_kind.is_some() || audio_unit.is_some()) && scan::busy(&state, id) {
+        return Err(ApiError::new(StatusCode::CONFLICT, "library_scanning"));
+    }
     let mut tx = state.db.begin().await?;
     if let Some(name) = req.name.as_deref().map(str::trim) {
         if name.is_empty() {
@@ -165,8 +193,31 @@ pub async fn update(
     if let Some(paths) = &paths {
         set_paths(&mut tx, id, paths).await?;
     }
+    if let Some(kind) = audio_kind {
+        // Hörbuch oder Hörspiel ist nur ein Etikett: sofort umstellen, der Hörstand bleibt
+        sqlx::query(&format!(
+            "UPDATE books SET kind = ?1 WHERE library_id = ?2 AND kind IN {AUDIO_KINDS};
+             UPDATE libraries SET audio_kind = ?1 WHERE id = ?2"
+        ))
+        .bind(kind)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    if let Some(unit) = audio_unit {
+        // Anders aufteilen heißt neu einlesen: Änderungsdatum zurücksetzen wie bei „Neu einlesen“
+        sqlx::query(&format!(
+            "UPDATE book_files SET modified_at = 0 WHERE book_id IN
+                (SELECT id FROM books WHERE library_id = ?2 AND kind IN {AUDIO_KINDS});
+             UPDATE libraries SET audio_unit = ?1 WHERE id = ?2"
+        ))
+        .bind(unit)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     tx.commit().await?;
-    if paths.is_some() {
+    if paths.is_some() || audio_unit.is_some() {
         scan::start(state.clone(), id);
     }
     Ok(Json(load(&state, id).await?))
@@ -219,61 +270,79 @@ pub struct Folder {
 
 #[derive(Serialize)]
 pub struct Browse {
-    /// Bücherordner des Servers (Wurzel der Auswahl)
+    /// Bücherordner, in dem `path` liegt; in der Übersicht aller Bücherordner sind beide leer
     root: String,
     path: String,
+    /// Oberhalb des Bücherordners gibt es eine Übersicht
+    multiple_roots: bool,
     folders: Vec<Folder>,
 }
 
 /// Unterordner für die Ordnerauswahl beim Anlegen einer Bibliothek. Nur für Admins und
-/// nur unterhalb des Bücherordners: `..` und Verknüpfungen nach außen werden abgewiesen.
+/// nur unterhalb der Bücherordner: `..` und Verknüpfungen nach außen werden abgewiesen.
 pub async fn browse(
     State(state): State<AppState>,
     _admin: Admin,
     Query(q): Query<BrowseQuery>,
 ) -> ApiResult<Json<Browse>> {
-    let root = std::fs::canonicalize(&state.cfg.books_root)
-        .map_err(|_| ApiError::not_found("books_root_missing"))?;
-    let dir = match q.path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
-        Some(p) => std::fs::canonicalize(p).map_err(|_| ApiError::not_found("path_not_found"))?,
-        None => root.clone(),
+    let configured = state.cfg.books_roots.iter();
+    let mut roots: Vec<PathBuf> = configured
+        .filter_map(|r| std::fs::canonicalize(r).ok())
+        .collect();
+    roots.sort();
+    roots.dedup();
+    let multiple_roots = roots.len() > 1;
+
+    let dir = match (q.path.as_deref().map(str::trim), roots.as_slice()) {
+        (_, []) => return Err(ApiError::not_found("books_root_missing")),
+        (None | Some(""), [only]) => only.clone(),
+        (None | Some(""), _) => {
+            return Ok(Json(Browse {
+                root: String::new(),
+                path: String::new(),
+                multiple_roots,
+                folders: roots.into_iter().filter_map(folder).collect(),
+            }));
+        }
+        (Some(p), _) => {
+            std::fs::canonicalize(p).map_err(|_| ApiError::not_found("path_not_found"))?
+        }
     };
-    if !dir.starts_with(&root) || !dir.is_dir() {
+    let root = roots.into_iter().find(|r| dir.starts_with(r));
+    let Some(root) = root.filter(|_| dir.is_dir()) else {
         return Err(ApiError::bad_request("path_outside_books"));
-    }
+    };
     let listing = tokio::task::spawn_blocking(move || {
-        let mut folders: Vec<Folder> = std::fs::read_dir(&dir)
-            .map(|entries| {
-                entries
-                    .flatten()
-                    .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-                    .filter_map(|e| {
-                        let name = e.file_name().to_string_lossy().into_owned();
-                        // Versteckte Ordner und Synology-Systemordner (@eaDir, #recycle)
-                        if name.starts_with(['.', '@', '#']) {
-                            return None;
-                        }
-                        let path = e.path();
-                        let has_children = std::fs::read_dir(&path).is_ok_and(|mut r| {
-                            r.any(|c| c.is_ok_and(|c| c.file_type().is_ok_and(|t| t.is_dir())))
-                        });
-                        Some(Folder {
-                            name,
-                            path: path.to_string_lossy().into_owned(),
-                            has_children,
-                        })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut folders: Vec<Folder> = subfolders(&dir).filter_map(folder).collect();
         folders.sort_by_key(|f| f.name.to_lowercase());
         Browse {
             root: root.to_string_lossy().into_owned(),
             path: dir.to_string_lossy().into_owned(),
+            multiple_roots,
             folders,
         }
     })
     .await
     .map_err(|_| ApiError::INTERNAL)?;
     Ok(Json(listing))
+}
+
+fn subfolders(dir: &std::path::Path) -> impl Iterator<Item = PathBuf> + use<> {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    entries
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+}
+
+/// `None` für versteckte Ordner und Synology-Systemordner (@eaDir, #recycle)
+fn folder(path: PathBuf) -> Option<Folder> {
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    if name.starts_with(['.', '@', '#']) {
+        return None;
+    }
+    Some(Folder {
+        name,
+        has_children: subfolders(&path).next().is_some(),
+        path: path.to_string_lossy().into_owned(),
+    })
 }

@@ -11,9 +11,9 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// Ordner mit der Weboberfläche (Web-Build der App); fehlt er, gibt es nur die Schnittstelle.
     pub web_dir: PathBuf,
-    /// Ordner, in dem die Ordnerauswahl beim Anlegen einer Bibliothek stöbern darf
-    /// (im Container der eingebundene Bücherordner)
-    pub books_root: PathBuf,
+    /// Ordner, in denen die Ordnerauswahl beim Anlegen einer Bibliothek stöbern darf
+    /// (im Container die eingebundenen Bücherordner); fehlende werden übergangen
+    pub books_roots: Vec<PathBuf>,
     /// Eigene Reverse-Proxys, z. B. „private“ oder „172.16.0.0/12“ (siehe netguard)
     pub trusted_proxies: String,
     /// „lan“: nur Absender aus privaten Netzen; leer: alle
@@ -26,7 +26,9 @@ impl Default for Config {
             bind: "0.0.0.0:6060".into(),
             data_dir: PathBuf::from("data"),
             web_dir: PathBuf::from("web"),
-            books_root: PathBuf::from("/books"),
+            books_roots: ["/books", "/audiobooks", "/audiodramas"]
+                .map(PathBuf::from)
+                .to_vec(),
             trusted_proxies: String::new(),
             network: String::new(),
         }
@@ -61,8 +63,9 @@ pub fn load() -> Config {
     if let Some(web) = std::env::var_os("CARTARIUM_WEB") {
         cfg.web_dir = PathBuf::from(web);
     }
-    if let Some(root) = std::env::var_os("CARTARIUM_BOOKS") {
-        cfg.books_root = PathBuf::from(root);
+    // Mehrere Ordner getrennt wie bei PATH: „/books:/audiobooks“
+    if let Some(roots) = std::env::var_os("CARTARIUM_BOOKS") {
+        cfg.books_roots = std::env::split_paths(&roots).collect();
     }
     if let Ok(v) = std::env::var("CARTARIUM_TRUSTED_PROXIES") {
         cfg.trusted_proxies = v;

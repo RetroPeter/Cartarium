@@ -74,6 +74,7 @@ pub struct LibraryStats {
     ebooks: i64,
     comics: i64,
     audiobooks: i64,
+    audiodramas: i64,
     authors: i64,
     series: i64,
     total_bytes: i64,
@@ -86,8 +87,8 @@ pub async fn library(
     user: CurrentUser,
 ) -> ApiResult<Json<LibraryStats>> {
     const VISIBLE: &str = "(SELECT id FROM books WHERE missing_since IS NULL AND (?1 OR library_id IN (SELECT library_id FROM library_access WHERE user_id = ?2)))";
-    let (books, ebooks, comics, audiobooks, total_duration_ms): (i64, i64, i64, i64, i64) = sqlx::query_as(&format!(
-        "SELECT COUNT(*), COALESCE(SUM(kind = 'ebook'), 0), COALESCE(SUM(kind = 'comic'), 0), COALESCE(SUM(kind = 'audiobook'), 0),
+    let (books, ebooks, comics, audiobooks, audiodramas, total_duration_ms): (i64, i64, i64, i64, i64, i64) = sqlx::query_as(&format!(
+        "SELECT COUNT(*), COALESCE(SUM(kind = 'ebook'), 0), COALESCE(SUM(kind = 'comic'), 0), COALESCE(SUM(kind = 'audiobook'), 0), COALESCE(SUM(kind = 'audiodrama'), 0),
                 COALESCE(SUM(duration_ms), 0) FROM books WHERE id IN {VISIBLE}"
     ))
     .bind(user.is_admin)
@@ -108,6 +109,7 @@ pub async fn library(
         ebooks,
         comics,
         audiobooks,
+        audiodramas,
         authors,
         series,
         total_bytes,

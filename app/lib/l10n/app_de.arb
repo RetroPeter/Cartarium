@@ -830,7 +830,7 @@
   "ownEmailHint": "Nicht hinterlegt – Vorschlag beim Senden an den eReader",
   "err_invalid_email": "Bitte eine gültige E-Mail-Adresse eingeben.",
   "settingMaxUpload": "Größte Datei beim Hochladen in MB (leer = 2048)",
-  "orderNavigation": "Seitenleiste anordnen",
+  "orderNavigation": "Menü anpassen",
   "statusNew": "{count} neu",
   "@statusNew": {
     "placeholders": {
@@ -1446,5 +1446,46 @@
   "autoSleep": "Nachts automatisch einschalten",
   "autoSleepHint": "Startet beim Hören in diesem Zeitraum von selbst. Schaltest du ihn dabei aus, bleibt er bis zum Ende des Zeitraums aus.",
   "autoSleepFrom": "Von",
-  "autoSleepTo": "Bis"
+  "autoSleepTo": "Bis",
+  "bookFolders": "Bücherordner",
+  "navAudiodramas": "Hörspiele",
+  "hideAudiodramas": "Hörspiele ausblenden",
+  "customizeMenuHint": "Ziehen ändert die Reihenfolge, der Schalter blendet einen Punkt aus dem Menü aus.",
+  "showInMenu": "{name} im Menü zeigen",
+  "@showInMenu": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "audioAppearsUnder": "Erscheint im Menü unter „{name}“",
+  "@audioAppearsUnder": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "audioUnitQuestion": "Was ist ein Titel?",
+  "audioUnitFolder": "Jeder Ordner",
+  "audioUnitFile": "Jede Datei",
+  "audioUnitFolderHint": "Alle Dateien eines Ordners gehören zusammen, z. B. Kapitel oder CDs.",
+  "audioUnitFileHint": "Jede Datei ist ein eigener Titel, auch wenn viele in einem Ordner liegen.",
+  "audioKindQuestion": "Audiodateien gehören zu",
+  "audioKindHint": "E-Books und Comics in dieser Bibliothek bleiben, was sie sind.",
+  "audioSummary": "Audiodateien: {kind} · {unit}",
+  "@audioSummary": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "audioUnitChangeConfirm": "Die Bibliothek wird neu eingelesen und anders aufgeteilt. Der Hörstand bleibt dabei nur für einen Teil der Titel erhalten.",
+  "audioUnitChangeAction": "Umstellen",
+  "err_library_scanning": "Die Bibliothek wird gerade eingelesen. Bitte danach noch einmal versuchen."
 }

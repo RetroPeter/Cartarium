@@ -1,5 +1,10 @@
 # Cartarium Server – für Synology Container Manager (Projekt) oder docker compose.
-# Vor dem ersten Start: Ordner "data" neben dieser Datei anlegen (z. B. in der File Station).
+#
+# So geht es los:
+#   1. Neben dieser Datei einen leeren Ordner "data" anlegen (z. B. in der File Station).
+#   2. Unten bei "volumes" die eigenen Ordner eintragen.
+#   3. Unten bei "user" die Nummer des eigenen NAS-Benutzers eintragen.
+#   4. Projekt starten und im Browser http://<Adresse der NAS>:6060 öffnen.
 
 services:
   cartarium:
@@ -7,15 +12,36 @@ services:
     container_name: cartarium
     restart: unless-stopped
     # Benutzer-ID und Gruppen-ID deines NAS-Benutzers (siehe Anleitung in der README).
+    # Er braucht Lese- und Schreibrechte auf "data" und auf alle Ordner unten.
     user: "1026:100"
     ports:
       - "6060:6060"
     volumes:
+      # Aufbau jeder Zeile:   Ordner auf der NAS : Name im Server
+      # Links steht dein eigener Ordner, den passt du an.
+      # Rechts steht der feste Name, unter dem Cartarium ihn findet, der bleibt so.
+      # Zeilen mit # davor sind ausgeschaltet; zum Einschalten nur das # entfernen.
+
+      # Datenbank, Cover und Sicherungen (wird immer gebraucht)
       - ./data:/data
-      # Bücherordner der NAS; im Server als Bibliothekspfad "/books" eintragen.
+
+      # books = Bücher: E-Books und Comics
       - /volume1/ebooks:/books
+
+      # audiobooks = Hörbücher (je Hörbuch ein eigener Unterordner)
+      # - /volume1/hoerbuecher:/audiobooks
+
+      # audiodramas = Hörspiele (jede Datei ist eine Folge; in der App umstellbar)
+      # - /volume1/hoerspiele:/audiodramas
+
+      # Noch ein eigener Ordner, hier als Beispiel Comics. Dafür zusätzlich unten
+      # die Zeile CARTARIUM_BOOKS einschalten.
+      # - /volume1/comics:/comics
     environment:
       - TZ=Europe/Berlin
+      # Nur nötig, wenn oben andere Namen als books, audiobooks und audiodramas stehen:
+      # alle Namen von der rechten Seite nennen, mit Doppelpunkt getrennt.
+      # - CARTARIUM_BOOKS=/books:/audiobooks:/audiodramas:/comics
       # Läuft der Zugriff über den Reverse-Proxy der Synology (HTTPS), diese Zeile aktivieren:
       # Dann zählen Anmeldesperre und Protokoll die echte Adresse statt die des Proxys.
       # - CARTARIUM_TRUSTED_PROXIES=172.16.0.0/12

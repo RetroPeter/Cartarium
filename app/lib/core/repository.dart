@@ -612,8 +612,31 @@ class Repository {
         await _api.get<Json>('/libraries/browse', {'path': path}),
       );
 
-  Future<void> createLibrary(String name, List<String> paths) async {
-    await _api.post<void>('/libraries', {'name': name, 'paths': paths});
+  Future<void> createLibrary(
+    String name,
+    List<String> paths, {
+    BookKind audioKind = BookKind.audiobook,
+    AudioUnit audioUnit = AudioUnit.folder,
+  }) async {
+    await _api.post<void>('/libraries', {
+      'name': name,
+      'paths': paths,
+      'audio_kind': audioKind.name,
+      'audio_unit': audioUnit.name,
+    });
+    librariesChanged.value++;
+  }
+
+  /// Hörbuch oder Hörspiel, ein Titel je Ordner oder je Datei
+  Future<void> setLibraryAudio(
+    int id,
+    BookKind audioKind,
+    AudioUnit audioUnit,
+  ) async {
+    await _api.patch<void>('/libraries/$id', {
+      'audio_kind': audioKind.name,
+      'audio_unit': audioUnit.name,
+    });
     librariesChanged.value++;
   }
 

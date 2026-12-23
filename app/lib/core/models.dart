@@ -11,10 +11,25 @@ double? _double(Object? v) => (v as num?)?.toDouble();
 enum BookKind {
   ebook,
   comic,
-  audiobook;
+  audiobook,
+
+  /// Hörspiel: wird gehört wie ein Hörbuch, hat aber einen eigenen Bereich
+  audiodrama;
+
+  /// Wird gehört statt gelesen
+  bool get isAudio => this == audiobook || this == audiodrama;
 
   static BookKind parse(String s) =>
       values.firstWhere((k) => k.name == s, orElse: () => ebook);
+}
+
+/// Was in einer Bibliothek als ein Titel zum Hören zählt
+enum AudioUnit {
+  /// Alle Dateien eines Ordners zusammen (Kapitel, CDs)
+  folder,
+
+  /// Jede Datei für sich (einzelne Folgen)
+  file,
 }
 
 enum ReadStatus {
@@ -323,6 +338,10 @@ class Library {
     : id = j['id'] as int,
       name = j['name'] as String,
       paths = _strings(j['paths']),
+      audioKind = j['audio_kind'] == 'audiodrama'
+          ? BookKind.audiodrama
+          : BookKind.audiobook,
+      audioUnit = j['audio_unit'] == 'file' ? AudioUnit.file : AudioUnit.folder,
       bookCount = j['book_count'] as int,
       scanning = j['scanning'] as bool,
       waiting = j['waiting'] == true;
@@ -330,8 +349,14 @@ class Library {
   final int id;
   final String name;
   final List<String> paths;
+
+  /// Wozu die Audiodateien zählen (Hörbuch oder Hörspiel) und was dabei ein Titel ist
+  final BookKind audioKind;
+  final AudioUnit audioUnit;
   final int bookCount;
   final bool scanning;
+
+  bool get busy => scanning || waiting;
 
   /// Wartet, bis die Scans der anderen Bibliotheken durch sind (immer nur einer zur Zeit)
   final bool waiting;
@@ -505,6 +530,7 @@ class FolderListing {
   FolderListing.fromJson(Json j)
     : root = j['root'] as String,
       path = j['path'] as String,
+      multipleRoots = j['multiple_roots'] as bool? ?? false,
       folders = [
         for (final f in j['folders'] as List)
           (
@@ -516,7 +542,18 @@ class FolderListing {
 
   final String root;
   final String path;
+  final bool multipleRoots;
   final List<({String name, String path, bool hasChildren})> folders;
+
+  /// Übersicht aller Bücherordner
+  bool get isOverview => path.isEmpty;
+
+  /// Ordner darüber: leer = Übersicht, `null` = es geht nicht höher
+  String? get parent => path != root
+      ? path.substring(0, path.lastIndexOf('/'))
+      : multipleRoots && !isOverview
+      ? ''
+      : null;
 }
 
 /// Eigene Schrift für den Leser (gehört dem Benutzer)

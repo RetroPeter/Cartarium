@@ -1818,7 +1818,7 @@ class LEn extends L {
   String get settingMaxUpload => 'Largest upload in MB (empty = 2048)';
 
   @override
-  String get orderNavigation => 'Order navigation';
+  String get orderNavigation => 'Customize menu';
 
   @override
   String statusNew(int count) {
@@ -2585,4 +2585,67 @@ class LEn extends L {
 
   @override
   String get autoSleepTo => 'To';
+
+  @override
+  String get bookFolders => 'Book folders';
+
+  @override
+  String get navAudiodramas => 'Audio dramas';
+
+  @override
+  String get hideAudiodramas => 'Hide audio dramas';
+
+  @override
+  String get customizeMenuHint =>
+      'Drag to reorder. The switch hides an entry from the menu.';
+
+  @override
+  String showInMenu(String name) {
+    return 'Show $name in the menu';
+  }
+
+  @override
+  String audioAppearsUnder(String name) {
+    return 'Appears in the menu under “$name”';
+  }
+
+  @override
+  String get audioUnitQuestion => 'What counts as one title?';
+
+  @override
+  String get audioUnitFolder => 'Each folder';
+
+  @override
+  String get audioUnitFile => 'Each file';
+
+  @override
+  String get audioUnitFolderHint =>
+      'All files in a folder belong together, e.g. chapters or CDs.';
+
+  @override
+  String get audioUnitFileHint =>
+      'Each file is a title of its own, even if many share a folder.';
+
+  @override
+  String get audioKindQuestion => 'Audio files belong to';
+
+  @override
+  String get audioKindHint =>
+      'E-books and comics in this library stay what they are.';
+
+  @override
+  String audioSummary(String kind, String unit) {
+    return 'Audio files: $kind · $unit';
+  }
+
+  @override
+  String get audioUnitChangeConfirm =>
+      'The library will be read again and split differently. Listening progress is kept for only some of the titles.';
+
+  @override
+  String get audioUnitChangeAction => 'Change';
+
+  @override
+  String get err_library_scanning =>
+      'The library is being scanned right now. Please try again afterwards.';
 }

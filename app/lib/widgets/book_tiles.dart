@@ -29,7 +29,7 @@ BookCover coverOf(Book b, {double? width}) => BookCover(
   author: b.authorLine,
   hasCover: b.hasCover,
   width: width,
-  square: b.kind == BookKind.audiobook,
+  square: b.kind.isAudio,
 );
 
 /// Cover mit Titel und Autor für Raster und Leisten.
@@ -227,7 +227,7 @@ class ContinueCard extends StatelessWidget {
         book: book,
         onTap: () => openBook(context, book.id, onChanged: onChanged),
         // Kein Interesse mehr: zurück auf ungelesen, dann verschwindet es von der Startseite
-        removeLabel: book.kind == BookKind.audiobook
+        removeLabel: book.kind.isAudio
             ? context.l.markUnheard
             : context.l.markUnread,
         onRemove: () async {

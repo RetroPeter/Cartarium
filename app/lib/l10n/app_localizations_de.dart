@@ -1829,7 +1829,7 @@ class LDe extends L {
       'Größte Datei beim Hochladen in MB (leer = 2048)';
 
   @override
-  String get orderNavigation => 'Seitenleiste anordnen';
+  String get orderNavigation => 'Menü anpassen';
 
   @override
   String statusNew(int count) {
@@ -2606,4 +2606,67 @@ class LDe extends L {
 
   @override
   String get autoSleepTo => 'Bis';
+
+  @override
+  String get bookFolders => 'Bücherordner';
+
+  @override
+  String get navAudiodramas => 'Hörspiele';
+
+  @override
+  String get hideAudiodramas => 'Hörspiele ausblenden';
+
+  @override
+  String get customizeMenuHint =>
+      'Ziehen ändert die Reihenfolge, der Schalter blendet einen Punkt aus dem Menü aus.';
+
+  @override
+  String showInMenu(String name) {
+    return '$name im Menü zeigen';
+  }
+
+  @override
+  String audioAppearsUnder(String name) {
+    return 'Erscheint im Menü unter „$name“';
+  }
+
+  @override
+  String get audioUnitQuestion => 'Was ist ein Titel?';
+
+  @override
+  String get audioUnitFolder => 'Jeder Ordner';
+
+  @override
+  String get audioUnitFile => 'Jede Datei';
+
+  @override
+  String get audioUnitFolderHint =>
+      'Alle Dateien eines Ordners gehören zusammen, z. B. Kapitel oder CDs.';
+
+  @override
+  String get audioUnitFileHint =>
+      'Jede Datei ist ein eigener Titel, auch wenn viele in einem Ordner liegen.';
+
+  @override
+  String get audioKindQuestion => 'Audiodateien gehören zu';
+
+  @override
+  String get audioKindHint =>
+      'E-Books und Comics in dieser Bibliothek bleiben, was sie sind.';
+
+  @override
+  String audioSummary(String kind, String unit) {
+    return 'Audiodateien: $kind · $unit';
+  }
+
+  @override
+  String get audioUnitChangeConfirm =>
+      'Die Bibliothek wird neu eingelesen und anders aufgeteilt. Der Hörstand bleibt dabei nur für einen Teil der Titel erhalten.';
+
+  @override
+  String get audioUnitChangeAction => 'Umstellen';
+
+  @override
+  String get err_library_scanning =>
+      'Die Bibliothek wird gerade eingelesen. Bitte danach noch einmal versuchen.';
 }

@@ -3,7 +3,7 @@
 use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
 use crate::inbox;
-use crate::media::{self, Meta};
+use crate::media::{self, AudioUnit, Meta};
 use crate::routes::admin::{DEFAULT_NAMING_PATTERN, audit, setting};
 use crate::routes::metadata::{self, BookEdit};
 use crate::scan;
@@ -66,7 +66,7 @@ pub async fn list(
             .into_iter()
             .take(MAX_LISTED)
             .map(|e| {
-                let meta = media::read(e.kind, e.format, &e.files);
+                let meta = media::read(e.kind, e.format, &e.files, AudioUnit::Folder);
                 InboxItem {
                     path: e
                         .path
@@ -147,7 +147,8 @@ pub async fn import(
     let (metadata, moved) = tokio::task::spawn_blocking(move || {
         let moved = (|| {
             let entry = inbox::entry(&source)?;
-            let mut meta: Meta = media::read(entry.kind, entry.format, &entry.files);
+            let mut meta: Meta =
+                media::read(entry.kind, entry.format, &entry.files, AudioUnit::Folder);
             if let Some(edit) = &metadata {
                 edit.name_meta(&mut meta);
             }

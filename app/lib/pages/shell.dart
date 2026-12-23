@@ -24,6 +24,7 @@ enum Area {
   series,
   authors,
   audiobooks,
+  audiodramas,
   shelves,
   search,
   metadata,
@@ -61,8 +62,10 @@ class ShellState extends State<Shell> {
   /// Bücher, mit denen der Metadaten-Editor geöffnet wurde; `null` = alle
   List<int>? _metadataIds;
 
-  /// Ohne Hörbücher in den sichtbaren Bibliotheken gibt es den Bereich nicht
-  bool _hasAudiobooks = false;
+  /// Hörbücher und Hörspiele: Ohne Titel in den sichtbaren Bibliotheken gibt es den Bereich nicht
+  Set<BookKind> _audioKinds = const {};
+
+  bool hasAudio(BookKind kind) => _audioKinds.contains(kind);
 
   @override
   void initState() {
@@ -82,14 +85,20 @@ class ShellState extends State<Shell> {
   Future<void> _loadOverview() async {
     final repo = context.repo;
     try {
-      final (libraries, audio) = await (
+      Future<bool> any(BookKind kind) async =>
+          (await repo.books(BookQuery(kind: kind), limit: 1)).items.isNotEmpty;
+      final (libraries, books, dramas) = await (
         repo.libraries(),
-        repo.books(const BookQuery(kind: BookKind.audiobook), limit: 1),
+        any(BookKind.audiobook),
+        any(BookKind.audiodrama),
       ).wait;
       if (!mounted) return;
       setState(() {
         _libraries = libraries;
-        _hasAudiobooks = audio.items.isNotEmpty;
+        _audioKinds = {
+          if (books) BookKind.audiobook,
+          if (dramas) BookKind.audiodrama,
+        };
         // Gelöschte Bibliothek war gewählt: zurück zu allen
         if (_libraryId != null && !libraries.any((l) => l.id == _libraryId)) {
           _libraryId = null;
@@ -101,14 +110,20 @@ class ShellState extends State<Shell> {
     }
   }
 
-  bool _shown(Area tab) => switch (tab) {
-    Area.metadata =>
-      context.app.session.user!.isAdmin || context.app.session.user!.canEdit,
-    Area.audiobooks =>
-      _hasAudiobooks &&
-          !context.app.settings.hiddenKinds.contains(BookKind.audiobook),
-    _ => true,
-  };
+  bool _shown(Area tab) {
+    final settings = context.app.settings;
+    bool audio(BookKind kind) =>
+        hasAudio(kind) && !settings.hiddenKinds.contains(kind);
+    return !settings.hiddenAreas.contains(tab.name) &&
+        switch (tab) {
+          Area.metadata =>
+            context.app.session.user!.isAdmin ||
+                context.app.session.user!.canEdit,
+          Area.audiobooks => audio(BookKind.audiobook),
+          Area.audiodramas => audio(BookKind.audiodrama),
+          _ => true,
+        };
+  }
 
   void selectLibrary(int? id) {
     setState(() {
@@ -151,6 +166,10 @@ class ShellState extends State<Shell> {
     Area.audiobooks => const LibraryPage(
       key: ValueKey('audiobooks'),
       kind: BookKind.audiobook,
+    ),
+    Area.audiodramas => const LibraryPage(
+      key: ValueKey('audiodramas'),
+      kind: BookKind.audiodrama,
     ),
     Area.shelves => const ShelvesPage(),
     Area.search => const LibraryPage(
@@ -269,6 +288,11 @@ class ShellState extends State<Shell> {
                       selectedIcon: const Icon(Icons.headphones),
                       label: l.navAudiobooks,
                     ),
+                    Area.audiodramas => NavigationDestination(
+                      icon: const Icon(Icons.theater_comedy_outlined),
+                      selectedIcon: const Icon(Icons.theater_comedy),
+                      label: l.navAudiodramas,
+                    ),
                     Area.shelves => NavigationDestination(
                       icon: const Icon(Icons.collections_bookmark_outlined),
                       selectedIcon: const Icon(Icons.collections_bookmark),
@@ -293,6 +317,7 @@ List<Area> orderedAreas(List<String> order) {
     Area.series,
     Area.authors,
     Area.audiobooks,
+    Area.audiodramas,
     Area.shelves,
     Area.search,
   ];
@@ -310,6 +335,7 @@ IconData areaIcon(Area a) => switch (a) {
   Area.series => Icons.layers_outlined,
   Area.authors => Icons.people_outline,
   Area.audiobooks => Icons.headphones_outlined,
+  Area.audiodramas => Icons.theater_comedy_outlined,
   Area.shelves => Icons.collections_bookmark_outlined,
   Area.search => Icons.search,
   Area.metadata => Icons.edit_note,
@@ -322,6 +348,7 @@ String areaLabel(L l, Area a) => switch (a) {
   Area.series => l.navSeries,
   Area.authors => l.navAuthors,
   Area.audiobooks => l.navAudiobooks,
+  Area.audiodramas => l.navAudiodramas,
   Area.shelves => l.navShelves,
   Area.search => l.navSearch,
   Area.metadata => l.navMetadata,
@@ -517,8 +544,7 @@ class _Sidebar extends StatelessWidget {
                                 ),
                               ),
                         ],
-                        Area.audiobooks when !shown(Area.audiobooks) =>
-                          const <Widget>[],
+                        _ when !shown(a) => const <Widget>[],
                         _ => [item(a, areaIcon(a), areaLabel(l, a))],
                       },
                     if (shown(Area.metadata))

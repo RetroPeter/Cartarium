@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../../core/scope.dart';
 import '../../core/texts.dart';
 import '../../theme/skin.dart';
@@ -206,12 +207,16 @@ class _LibrariesState extends State<_Libraries> {
     try {
       final libs = await context.repo.libraries();
       if (!mounted) return;
+      // Scan fertig: Menü und Startseite sollen die neuen Bücher sofort kennen
+      final wasBusy = _libraries?.any((l) => l.busy) ?? false;
+      if (wasBusy && !libs.any((l) => l.busy))
+        Repository.librariesChanged.value++;
       setState(() {
         _libraries = libs;
         _error = null;
       });
       _poll?.cancel();
-      if (libs.any((l) => l.scanning || l.waiting))
+      if (libs.any((l) => l.busy))
         _poll = Timer(const Duration(seconds: 4), _load);
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -228,7 +233,7 @@ class _LibrariesState extends State<_Libraries> {
       for (final lib in _libraries ?? const <Library>[]) (lib.name, lib.paths),
     ];
     final clashes = <String>[];
-    for (final (name, path) in picked) {
+    for (final (:name, :path, audio: _) in picked) {
       final other = overlappingLibrary(path, known);
       if (other != null) clashes.add('• ${l.libraryOverlapItem(path, other)}');
       known.add((name, [path]));
@@ -244,10 +249,39 @@ class _LibrariesState extends State<_Libraries> {
     if (!mounted) return;
     // Jeder Ordner eine eigene Bibliothek
     if (await run(context, () async {
-      for (final (name, path) in picked) {
-        await repo.createLibrary(name, [path]);
+      for (final (:name, :path, :audio) in picked) {
+        await repo.createLibrary(
+          name,
+          [path],
+          audioKind: audio.kind,
+          audioUnit: audio.unit,
+        );
       }
     }))
+      _load();
+  }
+
+  Future<void> _audioSettings(Library lib) async {
+    final l = context.l;
+    final picked = await showDialog<AudioMode>(
+      context: context,
+      builder: (_) => _AudioDialog(lib),
+    );
+    if (picked == null || !mounted) return;
+    // Anders aufteilen liest neu ein; dabei geht ein Teil des Hörstands verloren
+    if (picked.unit != lib.audioUnit &&
+        !await confirm(
+          context,
+          l.audioUnitChangeConfirm,
+          action: l.audioUnitChangeAction,
+        )) {
+      return;
+    }
+    if (mounted &&
+        await run(
+          context,
+          () => context.repo.setLibraryAudio(lib.id, picked.kind, picked.unit),
+        ))
       _load();
   }
 
@@ -295,6 +329,29 @@ class _LibrariesState extends State<_Libraries> {
                         Text(
                           '${lib.paths.join(', ')} · ${l.bookCount(lib.bookCount)}',
                           style: TextStyle(color: skin.muted, fontSize: 13),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              textStyle: const TextStyle(fontSize: 13),
+                            ),
+                            onPressed: lib.busy
+                                ? null
+                                : () => _audioSettings(lib),
+                            icon: const Icon(Icons.tune, size: 16),
+                            label: Text(
+                              l.audioSummary(
+                                lib.audioKind == BookKind.audiodrama
+                                    ? l.navAudiodramas
+                                    : l.navAudiobooks,
+                                lib.audioUnit == AudioUnit.file
+                                    ? l.audioUnitFile
+                                    : l.audioUnitFolder,
+                              ),
+                            ),
+                          ),
                         ),
                         if (_overlap(lib, libs) case final other?)
                           Padding(
@@ -386,6 +443,72 @@ class _LibrariesState extends State<_Libraries> {
           onPressed: _add,
           icon: const Icon(Icons.create_new_folder_outlined),
           label: Text(l.addLibrary),
+        ),
+      ],
+    );
+  }
+}
+
+/// Hörbücher oder Hörspiele, ein Titel je Ordner oder je Datei
+class _AudioDialog extends StatefulWidget {
+  const _AudioDialog(this.library);
+
+  final Library library;
+
+  @override
+  State<_AudioDialog> createState() => _AudioDialogState();
+}
+
+class _AudioDialogState extends State<_AudioDialog> {
+  late BookKind _kind = widget.library.audioKind;
+  late AudioUnit _unit = widget.library.audioUnit;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    return AlertDialog(
+      title: Text(widget.library.name),
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l.audioKindQuestion),
+              const SizedBox(height: 6),
+              SegmentedButton<BookKind>(
+                segments: [
+                  ButtonSegment(
+                    value: BookKind.audiobook,
+                    label: Text(l.navAudiobooks),
+                  ),
+                  ButtonSegment(
+                    value: BookKind.audiodrama,
+                    label: Text(l.navAudiodramas),
+                  ),
+                ],
+                selected: {_kind},
+                onSelectionChanged: (s) => setState(() => _kind = s.first),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                l.audioKindHint,
+                style: TextStyle(color: context.skin.muted, fontSize: 13),
+              ),
+              const SizedBox(height: 20),
+              AudioUnitChoice(_unit, (u) => setState(() => _unit = u)),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (kind: _kind, unit: _unit)),
+          child: Text(l.save),
         ),
       ],
     );

@@ -48,6 +48,7 @@ class StatsPage extends StatelessWidget {
                     (
                       switch (key) {
                         'audiobook' => l.kindAudiobook,
+                        'audiodrama' => l.navAudiodramas,
                         'comic' => l.kindComic,
                         _ => l.kindEbook,
                       },
@@ -63,6 +64,8 @@ class StatsPage extends StatelessWidget {
                 (l.kindEbook, '${lib['ebooks']}'),
                 (l.kindComic, '${lib['comics']}'),
                 (l.kindAudiobook, '${lib['audiobooks']}'),
+                if ((lib['audiodramas'] ?? 0) != 0)
+                  (l.navAudiodramas, '${lib['audiodramas']}'),
                 (l.navAuthors, '${lib['authors']}'),
                 (l.navSeries, '${lib['series']}'),
                 (l.statsSize, formatBytes((lib['total_bytes'] as num).toInt())),

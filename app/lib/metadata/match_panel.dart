@@ -866,7 +866,7 @@ MatchCurrent matchCurrentOf(BookDetail b, {Set<String>? locked}) =>
       values: {
         'title': b.title,
         'authors': b.authors.join(', '),
-        if (b.kind == BookKind.audiobook) 'narrators': b.narrators.join(', '),
+        if (b.kind.isAudio) 'narrators': b.narrators.join(', '),
         'series': b.series.firstOrNull?.label ?? '',
         'publisher': b.publisher ?? '',
         'tags': b.tags.join(', '),

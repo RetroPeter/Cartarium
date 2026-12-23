@@ -352,7 +352,8 @@ pub async fn find(
         qb.push(")");
     }
     if q.without_audiobooks {
-        qb.push(" AND b.kind != 'audiobook'");
+        qb.push(" AND b.kind NOT IN ")
+            .push(crate::media::AUDIO_KINDS);
     }
     if let Some(kind) = q.kind.filter(|k| !k.is_empty()) {
         qb.push(" AND b.kind = ").push_bind(kind);

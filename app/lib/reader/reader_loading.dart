@@ -42,7 +42,7 @@ class ReaderLoading extends StatelessWidget {
                   author: book.authorLine,
                   hasCover: book.hasCover,
                   width: 170,
-                  square: book.kind == BookKind.audiobook,
+                  square: book.kind.isAudio,
                 ),
               ),
               const SizedBox(height: 22),

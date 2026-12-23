@@ -3367,7 +3367,7 @@ abstract class L {
   /// No description provided for @orderNavigation.
   ///
   /// In de, this message translates to:
-  /// **'Seitenleiste anordnen'**
+  /// **'Menü anpassen'**
   String get orderNavigation;
 
   /// No description provided for @statusNew.
@@ -4515,6 +4515,108 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Bis'**
   String get autoSleepTo;
+
+  /// No description provided for @bookFolders.
+  ///
+  /// In de, this message translates to:
+  /// **'Bücherordner'**
+  String get bookFolders;
+
+  /// No description provided for @navAudiodramas.
+  ///
+  /// In de, this message translates to:
+  /// **'Hörspiele'**
+  String get navAudiodramas;
+
+  /// No description provided for @hideAudiodramas.
+  ///
+  /// In de, this message translates to:
+  /// **'Hörspiele ausblenden'**
+  String get hideAudiodramas;
+
+  /// No description provided for @customizeMenuHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Ziehen ändert die Reihenfolge, der Schalter blendet einen Punkt aus dem Menü aus.'**
+  String get customizeMenuHint;
+
+  /// No description provided for @showInMenu.
+  ///
+  /// In de, this message translates to:
+  /// **'{name} im Menü zeigen'**
+  String showInMenu(String name);
+
+  /// No description provided for @audioAppearsUnder.
+  ///
+  /// In de, this message translates to:
+  /// **'Erscheint im Menü unter „{name}“'**
+  String audioAppearsUnder(String name);
+
+  /// No description provided for @audioUnitQuestion.
+  ///
+  /// In de, this message translates to:
+  /// **'Was ist ein Titel?'**
+  String get audioUnitQuestion;
+
+  /// No description provided for @audioUnitFolder.
+  ///
+  /// In de, this message translates to:
+  /// **'Jeder Ordner'**
+  String get audioUnitFolder;
+
+  /// No description provided for @audioUnitFile.
+  ///
+  /// In de, this message translates to:
+  /// **'Jede Datei'**
+  String get audioUnitFile;
+
+  /// No description provided for @audioUnitFolderHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Dateien eines Ordners gehören zusammen, z. B. Kapitel oder CDs.'**
+  String get audioUnitFolderHint;
+
+  /// No description provided for @audioUnitFileHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Jede Datei ist ein eigener Titel, auch wenn viele in einem Ordner liegen.'**
+  String get audioUnitFileHint;
+
+  /// No description provided for @audioKindQuestion.
+  ///
+  /// In de, this message translates to:
+  /// **'Audiodateien gehören zu'**
+  String get audioKindQuestion;
+
+  /// No description provided for @audioKindHint.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Books und Comics in dieser Bibliothek bleiben, was sie sind.'**
+  String get audioKindHint;
+
+  /// No description provided for @audioSummary.
+  ///
+  /// In de, this message translates to:
+  /// **'Audiodateien: {kind} · {unit}'**
+  String audioSummary(String kind, String unit);
+
+  /// No description provided for @audioUnitChangeConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Bibliothek wird neu eingelesen und anders aufgeteilt. Der Hörstand bleibt dabei nur für einen Teil der Titel erhalten.'**
+  String get audioUnitChangeConfirm;
+
+  /// No description provided for @audioUnitChangeAction.
+  ///
+  /// In de, this message translates to:
+  /// **'Umstellen'**
+  String get audioUnitChangeAction;
+
+  /// No description provided for @err_library_scanning.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Bibliothek wird gerade eingelesen. Bitte danach noch einmal versuchen.'**
+  String get err_library_scanning;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

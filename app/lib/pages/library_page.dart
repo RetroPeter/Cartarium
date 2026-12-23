@@ -89,6 +89,7 @@ class _LibraryPageState extends State<LibraryPage> {
   /// Unter diesem Namen merkt sich das Gerät Sortierung und Ansicht; `null` = gar nicht
   late final String? _layoutKey = switch (widget) {
     LibraryPage(kind: BookKind.audiobook) => 'audiobooks',
+    LibraryPage(kind: BookKind.audiodrama) => 'audiodramas',
     LibraryPage(searchFirst: true) => 'search',
     LibraryPage(title: null) => 'library-${widget.query.libraryId ?? 'all'}',
     LibraryPage(query: BookQuery(shelfId: final int id)) => 'shelf-$id',
@@ -200,6 +201,7 @@ class _LibraryPageState extends State<LibraryPage> {
         widget.title ??
         switch ((widget.kind, widget.searchFirst)) {
           (BookKind.audiobook, _) => l.navAudiobooks,
+          (BookKind.audiodrama, _) => l.navAudiodramas,
           (_, true) => l.navSearch,
           _ => l.navLibrary,
         };
@@ -388,6 +390,9 @@ class _LibraryPageState extends State<LibraryPage> {
                   (BookKind.ebook, l.kindEbook),
                   (BookKind.comic, l.kindComic),
                   (BookKind.audiobook, l.kindAudiobook),
+                  // Nur wer Hörspiele hat, bekommt den Filter dafür
+                  if (Shell.of(context)?.hasAudio(BookKind.audiodrama) ?? false)
+                    (BookKind.audiodrama, l.navAudiodramas),
                 ])
                   if (!hidden.contains(kind))
                     Padding(
@@ -481,6 +486,7 @@ class _LibraryPageState extends State<LibraryPage> {
           BookKind.ebook => l.kindEbook,
           BookKind.comic => l.kindComic,
           BookKind.audiobook => l.kindAudiobook,
+          BookKind.audiodrama => l.navAudiodramas,
           _ => l.filterAll,
         },
         sortLabel(l, _query.sort),
@@ -562,7 +568,7 @@ class _LibraryPageState extends State<LibraryPage> {
             itemCount: rows,
             itemBuilder: (context, r) {
               final row = books.skip(r * columns).take(columns).toList();
-              final square = row.every((b) => b.kind == BookKind.audiobook);
+              final square = row.every((b) => b.kind.isAudio);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 22),
                 child: Row(

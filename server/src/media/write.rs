@@ -5,7 +5,7 @@
 //!
 //! Geht etwas schief, bleibt das Original unangetastet.
 
-use super::epub;
+use super::{AudioUnit, epub};
 use lofty::config::WriteOptions;
 use lofty::prelude::*;
 use lofty::probe::Probe;
@@ -241,8 +241,25 @@ pub fn write_epub(path: &Path, f: &Fields) -> WriteResult<()> {
 
 // ---------- Hörbücher ----------
 
-fn set_tags(tag: &mut Tag, f: &Fields) {
-    tag.insert_text(ItemKey::AlbumTitle, f.title.clone());
+/// Wo der Titel steht: beim Hörbuch im Album, bei einzelnen Folgen in der Datei selbst
+fn title_key(unit: AudioUnit) -> ItemKey {
+    match unit {
+        AudioUnit::Folder => ItemKey::AlbumTitle,
+        AudioUnit::File => ItemKey::TrackTitle,
+    }
+}
+
+fn set_tags(tag: &mut Tag, f: &Fields, unit: AudioUnit) {
+    tag.insert_text(title_key(unit), f.title.clone());
+    // Einzelne Folgen: Die Reihe steht als Album in der Datei (so liest sie audio::read).
+    if unit == AudioUnit::File
+        && let Some(series) = f.series.first()
+    {
+        tag.insert_text(ItemKey::AlbumTitle, series.name.clone());
+        if let Some(n) = series.number.filter(|n| n.fract() == 0.0 && *n >= 0.0) {
+            tag.set_track(n as u32);
+        }
+    }
     let mut set = |key: ItemKey, value: Option<String>| match value.filter(|v| !v.is_empty()) {
         Some(v) => {
             tag.insert_text(key, v);
@@ -261,7 +278,7 @@ fn set_tags(tag: &mut Tag, f: &Fields) {
 }
 
 /// Schreibt die Angaben in alle Dateien eines Hörbuchs. Erst wenn alle Kopien geprüft sind, wird ersetzt.
-pub fn write_audio(paths: &[PathBuf], f: &Fields) -> WriteResult<()> {
+pub fn write_audio(paths: &[PathBuf], f: &Fields, unit: AudioUnit) -> WriteResult<()> {
     let mut temps = Vec::with_capacity(paths.len());
     let cleanup = |temps: &[PathBuf]| temps.iter().for_each(|t| drop(std::fs::remove_file(t)));
     for path in paths {
@@ -275,13 +292,13 @@ pub fn write_audio(paths: &[PathBuf], f: &Fields) -> WriteResult<()> {
                 tagged.insert_tag(Tag::new(tag_type));
             }
             if let Some(tag) = tagged.primary_tag_mut() {
-                set_tags(tag, f);
+                set_tags(tag, f, unit);
             }
             tagged.save_to_path(&temp, WriteOptions::default())?;
             let check = Probe::open(&temp)?.guess_file_type()?.read()?;
             let title = check
                 .primary_tag()
-                .and_then(|t| t.get_string(&ItemKey::AlbumTitle))
+                .and_then(|t| t.get_string(&title_key(unit)))
                 .map(str::to_owned);
             if title.as_deref() != Some(f.title.as_str()) {
                 return Err("Prüfung der neuen Fassung fehlgeschlagen".into());
@@ -375,8 +392,8 @@ mod tests {
             publisher: Some("Hörverlag".into()),
             ..Fields::default()
         };
-        write_audio(&files, &f).unwrap();
-        let meta = super::super::audio::read(&files).unwrap();
+        write_audio(&files, &f, AudioUnit::Folder).unwrap();
+        let meta = super::super::audio::read(&files, AudioUnit::Folder).unwrap();
         assert_eq!(meta.publisher.as_deref(), Some("Hörverlag"));
         assert_eq!(meta.title.as_deref(), Some("Die Schatzinsel"));
         assert_eq!(meta.authors, ["R. L. Stevenson", "Zweiter Autor"]);
@@ -387,5 +404,28 @@ mod tests {
             2,
             "keine Reste der Kopien"
         );
+    }
+
+    #[test]
+    fn episodes_keep_title_in_the_file_and_series_as_album() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = [dir.path().join("folge.mp3")];
+        tiny_mp3(&file[0]);
+        let f = Fields {
+            title: "Der Gallier".into(),
+            series: vec![SeriesEntry {
+                name: "Asterix".into(),
+                number: Some(3.0),
+            }],
+            ..Fields::default()
+        };
+        write_audio(&file, &f, AudioUnit::File).unwrap();
+        let episode = super::super::audio::read(&file, AudioUnit::File).unwrap();
+        assert_eq!(episode.title.as_deref(), Some("Der Gallier"));
+        assert_eq!(episode.series, f.series);
+        // Dieselbe Datei als Hörbuch gelesen: Das Album ist der Titel
+        let book = super::super::audio::read(&file, AudioUnit::Folder).unwrap();
+        assert_eq!(book.title.as_deref(), Some("Asterix"));
+        assert!(book.series.is_empty());
     }
 }

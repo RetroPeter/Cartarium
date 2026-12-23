@@ -2,8 +2,8 @@
 
 use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
-use crate::media::SeriesEntry;
 use crate::media::write::{self, Fields};
+use crate::media::{AudioUnit, SeriesEntry};
 use crate::names::{self, Names};
 use crate::providers::{self, Candidate, Provider};
 use crate::routes::admin::{audit, setting};
@@ -615,6 +615,12 @@ pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
     let paths: Vec<PathBuf> = files.iter().map(|(_, p, _)| PathBuf::from(p)).collect();
     let format = files.first().map(|(_, _, f)| f.clone()).unwrap_or_default();
 
+    let unit: AudioUnit = sqlx::query_scalar(
+        "SELECT l.audio_unit FROM libraries l JOIN books b ON b.library_id = l.id WHERE b.id = ?",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
     let is_epub = format == "epub";
     if !is_epub && !matches!(format.as_str(), "m4b" | "m4a" | "mp3" | "opus") {
         return Err(ApiError::new(
@@ -626,7 +632,7 @@ pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
         if is_epub {
             write::write_epub(&paths[0], &fields)
         } else {
-            write::write_audio(&paths, &fields)
+            write::write_audio(&paths, &fields, unit)
         }
         .map(|()| paths)
     })

@@ -4,7 +4,7 @@
 pub mod score;
 
 use crate::error::{ApiError, ApiResult};
-use crate::media::SeriesEntry;
+use crate::media::{Kind, SeriesEntry};
 use crate::now;
 use crate::providers::{self, Candidate, Provider, Query};
 use crate::routes::metadata::{self, BookEdit};
@@ -268,7 +268,7 @@ async fn next(state: &AppState) -> ApiResult<Option<(i64, i64)>> {
 
 #[derive(sqlx::FromRow)]
 struct Book {
-    kind: String,
+    kind: Kind,
     title: String,
     description: Option<String>,
     language: Option<String>,
@@ -323,7 +323,7 @@ pub async fn process(state: &AppState, book_id: i64, library_id: i64) -> ApiResu
         published: book.published.clone(),
         series: series.first().map(|s| s.name.clone()),
         number: series.first().and_then(|s| s.number),
-        comic: book.kind == "comic",
+        comic: book.kind == Kind::Comic,
     };
     let number = target.wanted_number().map(|n| n.to_string());
     let search_title = target.search_title().to_owned();
@@ -367,7 +367,7 @@ pub async fn process(state: &AppState, book_id: i64, library_id: i64) -> ApiResu
         touch(state, book_id).await?;
         return Ok(cfg);
     }
-    let audiobook = book.kind == "audiobook";
+    let audiobook = book.kind.is_audio();
     // Hörbuch-Ausgaben (mit Sprecher) beschreiben nicht das E-Book oder den Comic
     found.retain(|c| audiobook || c.narrators.is_empty());
     for c in &mut found {
@@ -386,7 +386,7 @@ pub async fn process(state: &AppState, book_id: i64, library_id: i64) -> ApiResu
     let sure_isbn = cfg.isbn_sure && score::same_isbn(&target, &best.result);
     let reason = if sure_isbn {
         "isbn"
-    } else if book.kind == "comic"
+    } else if book.kind == Kind::Comic
         && cfg.comic_issue
         && !score::issue_matches(&target, best.result.series.as_ref())
     {

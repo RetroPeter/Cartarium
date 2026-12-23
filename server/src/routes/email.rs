@@ -2,6 +2,7 @@
 
 use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
+use crate::media::Kind;
 use crate::routes::admin::{audit, setting};
 use crate::routes::books::require_visible;
 use crate::state::AppState;
@@ -66,14 +67,14 @@ pub async fn send(
     require_visible(&state.db, &user, id).await?;
     let to = recipient(&req.to)?;
     let smtp = smtp(&state).await?;
-    let (title, kind, path, format, size): (String, String, String, String, i64) = sqlx::query_as(
+    let (title, kind, path, format, size): (String, Kind, String, String, i64) = sqlx::query_as(
         "SELECT b.title, b.kind, f.path, f.format, f.size FROM books b JOIN book_files f ON f.book_id = b.id
          WHERE b.id = ? AND f.position = 0",
     )
     .bind(id)
     .fetch_one(&state.db)
     .await?;
-    if kind == "audiobook" {
+    if kind.is_audio() {
         return Err(ApiError::new(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "unsupported_format",

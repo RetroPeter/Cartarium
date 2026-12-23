@@ -251,7 +251,7 @@ class _Row extends StatelessWidget {
           author: item.authors.join(', '),
           hasCover: item.hasCover,
           width: 44,
-          square: item.kind == BookKind.audiobook,
+          square: item.kind.isAudio,
         ),
         const SizedBox(width: 12),
         Expanded(

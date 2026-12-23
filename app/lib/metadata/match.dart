@@ -25,7 +25,7 @@ class MatchTarget {
       published = b.published,
       number = b.series.firstOrNull?.number,
       series = b.series.firstOrNull?.name,
-      audiobook = b.kind == BookKind.audiobook,
+      audiobook = b.kind.isAudio,
       comic = b.kind == BookKind.comic;
 
   final String title;

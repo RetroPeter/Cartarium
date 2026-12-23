@@ -132,7 +132,7 @@ class _MetadataFormState extends State<MetadataForm>
     return [
       for (final c in _fields)
         // Sprecher gibt es nur bei Hörbüchern
-        if (c != _narrators || b.kind == BookKind.audiobook) _isChanged(c),
+        if (c != _narrators || b.kind.isAudio) _isChanged(c),
       series != saved,
       _coverUrl != null,
       !_sameSet(_locked, b.lockedFields),
@@ -213,9 +213,7 @@ class _MetadataFormState extends State<MetadataForm>
   BookEdit _edit() => BookEdit(
     title: _title.text.trim(),
     authors: _split(_authors.text),
-    narrators: widget.book.kind == BookKind.audiobook
-        ? _split(_narrators.text)
-        : null,
+    narrators: widget.book.kind.isAudio ? _split(_narrators.text) : null,
     tags: _split(_tags.text),
     series: [
       for (final s in _series)
@@ -275,7 +273,7 @@ class _MetadataFormState extends State<MetadataForm>
         authors: _split(_authors.text),
         isbn: _isbn.text,
         published: _published.text,
-        audiobook: widget.book.kind == BookKind.audiobook,
+        audiobook: widget.book.kind.isAudio,
       ),
       current: MatchCurrent(
         bookId: widget.book.id,
@@ -284,8 +282,7 @@ class _MetadataFormState extends State<MetadataForm>
         values: {
           'title': _title.text,
           'authors': _authors.text,
-          if (widget.book.kind == BookKind.audiobook)
-            'narrators': _narrators.text,
+          if (widget.book.kind.isAudio) 'narrators': _narrators.text,
           'series': _series.firstOrNull == null
               ? ''
               : SeriesRef(
@@ -463,7 +460,7 @@ class _MetadataFormState extends State<MetadataForm>
                       suggest: (q) => repo.catalogNames(Catalog.authors, q),
                     ),
                   ),
-                  if (widget.book.kind == BookKind.audiobook)
+                  if (widget.book.kind.isAudio)
                     SizedBox(
                       width: w,
                       child: field(

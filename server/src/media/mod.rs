@@ -10,11 +10,29 @@ pub mod write;
 
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
 pub enum Kind {
     Ebook,
     Comic,
     Audiobook,
+    /// Hörspiel: technisch ein Hörbuch, in der App ein eigener Bereich
+    AudioDrama,
+}
+
+/// Beide Arten zum Hören, für SQL (`kind IN …`)
+pub const AUDIO_KINDS: &str = "('audiobook', 'audiodrama')";
+
+/// Was in einer Bibliothek als ein Titel zum Hören zählt
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum AudioUnit {
+    /// Alle Dateien eines Ordners zusammen (Kapitel, CDs)
+    Folder,
+    /// Jede Datei für sich (einzelne Folgen)
+    File,
 }
 
 impl Kind {
@@ -23,7 +41,12 @@ impl Kind {
             Kind::Ebook => "ebook",
             Kind::Comic => "comic",
             Kind::Audiobook => "audiobook",
+            Kind::AudioDrama => "audiodrama",
         }
+    }
+
+    pub fn is_audio(self) -> bool {
+        matches!(self, Kind::Audiobook | Kind::AudioDrama)
     }
 }
 
@@ -128,13 +151,15 @@ pub fn is_valid(format: &str, path: &Path) -> bool {
                 std::io::Read::read_exact(&mut f, &mut head).map(|_| head == *b"%PDF-")
             })
             .unwrap_or(false),
-        "m4b" | "m4a" | "mp3" | "opus" => audio::read(&[path.to_path_buf()]).is_ok(),
+        "m4b" | "m4a" | "mp3" | "opus" => {
+            audio::read(&[path.to_path_buf()], AudioUnit::Folder).is_ok()
+        }
         _ => std::fs::metadata(path).is_ok_and(|m| m.len() > 0),
     }
 }
 
 /// Liest die Angaben. Fehler in der Datei führen nur zu weniger Angaben, nie zum Abbruch.
-pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
+pub fn read(kind: Kind, format: &str, files: &[PathBuf], unit: AudioUnit) -> Meta {
     let first = &files[0];
     let result = match (kind, format) {
         (Kind::Ebook, "epub") => epub::read(first),
@@ -142,7 +167,7 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
         (Kind::Ebook, "mobi" | "azw3" | "azw") => mobi::read(first),
         (Kind::Comic, _) => comic::read(first),
         (Kind::Ebook, "pdf") => pdf::read(first),
-        (Kind::Audiobook, _) => audio::read(files),
+        (Kind::Audiobook | Kind::AudioDrama, _) => audio::read(files, unit),
         _ => Ok(Meta::default()),
     };
     let mut meta = result.unwrap_or_else(|e| {
@@ -158,7 +183,7 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf]) -> Meta {
         .published
         .map(|p| text::date(&text::clean(&p)))
         .filter(|p| !p.is_empty());
-    if kind != Kind::Audiobook {
+    if !kind.is_audio() {
         meta.file_hashes = files.iter().map(|f| koreader_hash(f)).collect();
     }
     if meta.title.as_deref().is_none_or(|t| t.trim().is_empty()) {

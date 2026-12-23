@@ -19,6 +19,7 @@ String errorText(BuildContext context, Object error) {
     'unauthorized' => l.err_unauthorized,
     'forbidden' => l.err_forbidden,
     'comic_unreadable' => l.err_comic_unreadable,
+    'library_scanning' => l.err_library_scanning,
     'already_exists' => l.err_already_exists,
     'already_set_up' => l.err_already_set_up,
     'password_too_short' => l.err_password_too_short,

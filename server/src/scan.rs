@@ -1,4 +1,4 @@
-use crate::media::{self, Kind, Meta};
+use crate::media::{self, AudioUnit, Kind, Meta};
 use crate::names::{self, Names};
 use crate::now;
 use crate::state::AppState;
@@ -36,7 +36,7 @@ impl FileInfo {
     }
 }
 
-/// Was ein Buch ergibt: eine Datei, oder bei Hörbüchern alle Audiodateien eines Ordners.
+/// Was ein Buch ergibt: eine Datei, oder beim Hören je nach Bibliothek alle Audiodateien eines Ordners.
 #[derive(Debug)]
 struct Unit {
     kind: Kind,
@@ -99,6 +99,8 @@ pub async fn add_entry(
         tokio::time::sleep(WAIT).await;
     }
     let result = async {
+        let (audio_kind, audio_unit) = audio_mode(state, library_id).await?;
+        let kind = if kind.is_audio() { audio_kind } else { kind };
         let (unit, meta) = tokio::task::spawn_blocking(move || -> std::io::Result<_> {
             let infos = files
                 .iter()
@@ -110,7 +112,7 @@ pub async fn add_entry(
                     format,
                     files: infos,
                 },
-                media::read(kind, format, &files),
+                media::read(kind, format, &files, audio_unit),
             ))
         })
         .await??;
@@ -173,7 +175,9 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
             .bind(library_id)
             .fetch_all(&state.db)
             .await?;
-    let (units, unreadable) = tokio::task::spawn_blocking(move || collect(&roots)).await?;
+    let (audio_kind, audio_unit) = audio_mode(state, library_id).await?;
+    let (units, unreadable) =
+        tokio::task::spawn_blocking(move || collect(&roots, audio_kind, audio_unit)).await?;
 
     let mut seen = HashSet::new();
     let mut changed = 0;
@@ -194,7 +198,9 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
         }
         let paths: Vec<PathBuf> = unit.files.iter().map(|f| f.path.clone()).collect();
         let (kind, format) = (unit.kind, unit.format);
-        let meta = tokio::task::spawn_blocking(move || media::read(kind, format, &paths)).await?;
+        let meta =
+            tokio::task::spawn_blocking(move || media::read(kind, format, &paths, audio_unit))
+                .await?;
         save(state, library_id, existing.map(|(id, _)| id), &unit, meta).await?;
         changed += 1;
     }
@@ -206,7 +212,32 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
         );
     }
     mark_missing(state, library_id, &seen, unreadable == 0).await?;
+    delete_fileless(state, library_id).await?;
     Ok(changed)
+}
+
+/// Wozu die Audiodateien der Bibliothek zählen und was dabei ein Titel ist
+async fn audio_mode(state: &AppState, library_id: i64) -> sqlx::Result<(Kind, AudioUnit)> {
+    sqlx::query_as("SELECT audio_kind, audio_unit FROM libraries WHERE id = ?")
+        .bind(library_id)
+        .fetch_one(&state.db)
+        .await
+}
+
+/// Titel ohne Datei bleiben zurück, wenn ihre Dateien zu einem anderen Titel gewandert sind
+/// (neue Datei im Ordner, Bibliothek anders aufgeteilt). Wiederfinden kann sie kein Scan.
+async fn delete_fileless(state: &AppState, library_id: i64) -> sqlx::Result<()> {
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "DELETE FROM books WHERE library_id = ?
+         AND NOT EXISTS (SELECT 1 FROM book_files f WHERE f.book_id = books.id) RETURNING id",
+    )
+    .bind(library_id)
+    .fetch_all(&state.db)
+    .await?;
+    for id in ids {
+        remove_cover(state, id);
+    }
+    Ok(())
 }
 
 fn skip_dir(name: &str) -> bool {
@@ -219,10 +250,10 @@ fn skip_dir(name: &str) -> bool {
 }
 
 /// Findet alle Medien; zählt dazu die Einträge, die nicht gelesen werden konnten.
-fn collect(roots: &[String]) -> (Vec<Unit>, usize) {
+fn collect(roots: &[String], audio_kind: Kind, audio_unit: AudioUnit) -> (Vec<Unit>, usize) {
     let mut units = Vec::new();
     let mut unreadable = 0;
-    let mut audio_dirs: BTreeMap<PathBuf, Vec<(FileInfo, &'static str)>> = BTreeMap::new();
+    let mut audio_groups: BTreeMap<PathBuf, Vec<(FileInfo, &'static str)>> = BTreeMap::new();
     for root in roots {
         let walker = walkdir::WalkDir::new(root)
             .follow_links(false)
@@ -256,13 +287,14 @@ fn collect(roots: &[String]) -> (Vec<Unit>, usize) {
                 }
             };
             let info = FileInfo::new(entry.path(), &md);
-            if kind == Kind::Audiobook {
-                let dir = entry
-                    .path()
-                    .parent()
-                    .unwrap_or(Path::new(root))
-                    .to_path_buf();
-                audio_dirs.entry(dir).or_default().push((info, format));
+            if kind.is_audio() {
+                let file = entry.path();
+                let group = match audio_unit {
+                    AudioUnit::Folder => file.parent().unwrap_or(Path::new(root)),
+                    AudioUnit::File => file,
+                };
+                let group = audio_groups.entry(group.to_path_buf()).or_default();
+                group.push((info, format));
             } else {
                 units.push(Unit {
                     kind,
@@ -272,13 +304,13 @@ fn collect(roots: &[String]) -> (Vec<Unit>, usize) {
             }
         }
     }
-    for (_, mut files) in audio_dirs {
+    for (_, mut files) in audio_groups {
         files.sort_by(|a, b| {
             media::natural_cmp(&a.0.path.to_string_lossy(), &b.0.path.to_string_lossy())
         });
         let format = files[0].1;
         units.push(Unit {
-            kind: Kind::Audiobook,
+            kind: audio_kind,
             format,
             files: files.into_iter().map(|(f, _)| f).collect(),
         });

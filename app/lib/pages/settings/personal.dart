@@ -14,7 +14,7 @@ import '../../widgets/common.dart';
 import '../book_page.dart' show formatBytes;
 import '../fonts_page.dart';
 import '../home_layout.dart';
-import '../shell.dart' show orderedAreas, areaIcon, areaLabel;
+import '../shell.dart' show Area, orderedAreas, areaIcon, areaLabel;
 import '../home_page.dart' show hiddenLibrariesKey;
 
 /// Einstellungsseite mit Titelleiste und Inhalt in einer Spalte
@@ -189,6 +189,7 @@ class ViewPage extends StatelessWidget {
           (BookKind.ebook, l.hideEbooks),
           (BookKind.comic, l.hideComics),
           (BookKind.audiobook, l.hideAudiobooks),
+          (BookKind.audiodrama, l.hideAudiodramas),
         ])
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -678,12 +679,13 @@ class _NavigationOrder extends StatelessWidget {
       title: Text(l.orderNavigation),
       content: SizedBox(
         width: 360,
-        height: 420,
+        height: 480,
         child: ListenableBuilder(
           listenable: settings,
           builder: (context, _) {
             final areas = orderedAreas(settings.sidebarOrder);
-            return ReorderableListView(
+            final hidden = settings.hiddenAreas;
+            final list = ReorderableListView(
               buildDefaultDragHandles: false,
               onReorder: (from, to) {
                 final next = [...areas];
@@ -699,9 +701,38 @@ class _NavigationOrder extends StatelessWidget {
                     child: ListTile(
                       leading: Icon(areaIcon(a)),
                       title: Text(areaLabel(l, a)),
-                      trailing: DragHandle(i),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Start und Bibliothek bleiben: Von dort erreicht man alles
+                          if (a != Area.home && a != Area.library)
+                            Semantics(
+                              label: l.showInMenu(areaLabel(l, a)),
+                              child: Switch(
+                                value: !hidden.contains(a.name),
+                                onChanged: (on) => settings.setHiddenAreas(
+                                  on
+                                      ? hidden.difference({a.name})
+                                      : hidden.union({a.name}),
+                                ),
+                              ),
+                            ),
+                          DragHandle(i),
+                        ],
+                      ),
                     ),
                   ),
+              ],
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l.customizeMenuHint,
+                  style: TextStyle(color: context.skin.muted),
+                ),
+                const SizedBox(height: 8),
+                Expanded(child: list),
               ],
             );
           },
@@ -709,7 +740,10 @@ class _NavigationOrder extends StatelessWidget {
       ),
       actions: [
         TextButton(
-          onPressed: () => settings.setSidebarOrder(const []),
+          onPressed: () {
+            settings.setSidebarOrder(const []);
+            settings.setHiddenAreas(const {});
+          },
           child: Text(l.resetFilters),
         ),
         FilledButton(

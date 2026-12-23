@@ -358,9 +358,7 @@ class _FieldsTabState extends State<_FieldsTab> {
   NumberMode _numbers = NumberMode.keep;
   TagMode _tagMode = TagMode.add;
 
-  late final bool _audio = widget.books.any(
-    (b) => b.kind == BookKind.audiobook,
-  );
+  late final bool _audio = widget.books.any((b) => b.kind.isAudio);
 
   @override
   void dispose() {

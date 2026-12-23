@@ -111,6 +111,20 @@ class AppSettings extends ChangeNotifier {
     _push({_sidebarKey: order});
   }
 
+  static const _hiddenAreasKey = 'sidebar_hidden';
+
+  /// Im Menü ausgeblendete Bereiche (Namen). Nur der Menüpunkt verschwindet, die
+  /// Inhalte bleiben in der Bibliothek. Gilt auf allen Geräten.
+  Set<String> get hiddenAreas => {...?_prefs.getStringList(_hiddenAreasKey)};
+
+  Future<void> setHiddenAreas(Set<String> areas) async {
+    await _prefs.setStringList(_hiddenAreasKey, [...areas]);
+    notifyListeners();
+    _push({
+      _hiddenAreasKey: [...areas],
+    });
+  }
+
   static const _readAtKey = 'auto_read_percent';
   static const _heardAtKey = 'auto_heard_percent';
 
@@ -252,8 +266,10 @@ class AppSettings extends ChangeNotifier {
     ]);
     if (remote[_syncLanguageKey] case final bool on)
       await _prefs.setBool(_syncLanguageKey, on);
-    if (remote[_sidebarKey] case final List order)
-      await _prefs.setStringList(_sidebarKey, [for (final n in order) '$n']);
+    for (final key in [_sidebarKey, _hiddenAreasKey]) {
+      if (remote[key] case final List names)
+        await _prefs.setStringList(key, [for (final n in names) '$n']);
+    }
     for (final key in [_readAtKey, _heardAtKey]) {
       if (remote[key] case final num v) await _prefs.setInt(key, v.toInt());
     }

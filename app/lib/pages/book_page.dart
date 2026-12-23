@@ -99,7 +99,7 @@ class _BookView extends StatelessWidget {
       author: book.authorLine,
       hasCover: book.hasCover,
       width: wide ? 240 : 170,
-      square: book.kind == BookKind.audiobook,
+      square: book.kind.isAudio,
     );
     final heading = Column(
       crossAxisAlignment: wide
@@ -250,8 +250,8 @@ class BookActions extends StatelessWidget {
     final progress = book.progress;
     final percent = progress?.percent.round() ?? 0;
     final read = progress?.status == ReadStatus.read;
-    final audio = book.kind == BookKind.audiobook;
-    final primary = book.kind == BookKind.audiobook
+    final audio = book.kind.isAudio;
+    final primary = book.kind.isAudio
         ? l.listen
         : (percent > 0 && !read ? l.continueAt(percent) : l.read);
     return Wrap(
@@ -261,14 +261,12 @@ class BookActions extends StatelessWidget {
       children: [
         FilledButton.icon(
           onPressed: () =>
-              (book.kind == BookKind.audiobook
+              (book.kind.isAudio
                       ? openAudiobook(context, book)
                       : openReader(context, book))
                   .then((_) => onChanged()),
           icon: Icon(
-            book.kind == BookKind.audiobook
-                ? Icons.play_arrow
-                : Icons.menu_book_outlined,
+            book.kind.isAudio ? Icons.play_arrow : Icons.menu_book_outlined,
           ),
           label: Text(primary),
         ),
@@ -559,7 +557,7 @@ class _Files extends StatelessWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(
-              book.kind == BookKind.audiobook
+              book.kind.isAudio
                   ? Icons.audio_file_outlined
                   : Icons.description_outlined,
             ),
@@ -722,7 +720,7 @@ class _History extends StatelessWidget {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
-                  book.kind == BookKind.audiobook
+                  book.kind.isAudio
                       ? Icons.headphones_outlined
                       : Icons.menu_book_outlined,
                   color: skin.accent,

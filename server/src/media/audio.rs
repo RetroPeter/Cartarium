@@ -1,11 +1,11 @@
-use super::{Meta, ReadResult};
+use super::{AudioUnit, Meta, ReadResult, SeriesEntry};
 use lofty::prelude::*;
 use lofty::probe::Probe;
 use lofty::tag::ItemKey;
 use std::path::PathBuf;
 
 /// Hörbuch aus einer oder mehreren Dateien. Angaben kommen aus der ersten Datei, die Dauer aus allen.
-pub fn read(files: &[PathBuf]) -> ReadResult {
+pub fn read(files: &[PathBuf], unit: AudioUnit) -> ReadResult {
     let mut meta = Meta::default();
     let mut total = 0i64;
     for (i, path) in files.iter().enumerate() {
@@ -31,14 +31,20 @@ pub fn read(files: &[PathBuf]) -> ReadResult {
                     .filter(|s| !s.is_empty())
                     .map(str::to_owned)
             };
-            // Bei Hörbüchern ist das Album der Buchtitel; bei einer einzelnen Datei notfalls der Titel.
-            meta.title = text(&ItemKey::AlbumTitle).or_else(|| {
-                if files.len() == 1 {
-                    text(&ItemKey::TrackTitle)
-                } else {
-                    None
+            let album = text(&ItemKey::AlbumTitle);
+            let track = text(&ItemKey::TrackTitle);
+            match unit {
+                // Das Album ist der Buchtitel; bei einer einzelnen Datei notfalls ihr Titel.
+                AudioUnit::Folder => meta.title = album.or(track.filter(|_| files.len() == 1)),
+                // Jede Datei ein Titel: Das Album fasst die Folgen als Reihe zusammen.
+                AudioUnit::File => {
+                    if let Some(name) = album.filter(|a| track.as_ref() != Some(a)) {
+                        let number = tag.track().map(f64::from);
+                        meta.series.push(SeriesEntry { name, number });
+                    }
+                    meta.title = track;
                 }
-            });
+            }
             // Mehrere Namen stehen durch „;“ getrennt in einem Feld (so schreibt sie auch write_audio).
             meta.authors =
                 split_list(text(&ItemKey::AlbumArtist).or_else(|| text(&ItemKey::TrackArtist)));

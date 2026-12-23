@@ -180,7 +180,7 @@ class _HomePageState extends State<HomePage> {
           );
     final audio = [
       for (final b in data.reading)
-        if (b.kind == BookKind.audiobook) b,
+        if (b.kind.isAudio) b,
     ];
     if (s.libraryId case final id?) {
       final lib = data.libraries.firstWhere((x) => x.id == id);
@@ -202,7 +202,7 @@ class _HomePageState extends State<HomePage> {
     return switch (s.block!) {
       HomeBlock.continueReading => cards([
         for (final b in data.reading)
-          if (b.kind != BookKind.audiobook) b,
+          if (!b.kind.isAudio) b,
       ], l.continueReading),
       HomeBlock.continueListening => cards(audio, l.continueListening),
       HomeBlock.newBooks => Padding(

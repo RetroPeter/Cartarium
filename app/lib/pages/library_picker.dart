@@ -7,14 +7,80 @@ import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'book_dialogs.dart';
 
-/// Auswahl von Ordnern im Bücherordner des Servers. Jeder angehakte Ordner wird
+typedef AudioMode = ({BookKind kind, AudioUnit unit});
+typedef NewLibrary = ({String name, String path, AudioMode audio});
+
+const standardAudio = (kind: BookKind.audiobook, unit: AudioUnit.folder);
+
+/// Der Ordnername entscheidet: Was nach Hörspielen heißt, wird als Hörspiele angelegt
+/// (jede Datei eine Folge), was nach Hörbüchern heißt, als Hörbücher (ein Ordner je Buch).
+/// `null` = kein Ordner zum Hören, es bleibt beim Standard.
+AudioMode? audioDefaults(String path) {
+  final names = path.toLowerCase().split(RegExp(r'[/\\]'));
+  bool named(String pattern) => names.any(RegExp('^($pattern)\$').hasMatch);
+  if (named('audio[ _-]?dramas?|h(ö|oe)rspiele?'))
+    return (kind: BookKind.audiodrama, unit: AudioUnit.file);
+  if (named('audio[ _-]?books?|h(ö|oe)rb(u|ü|ue)ch(er)?')) return standardAudio;
+  return null;
+}
+
+/// Auswahl von Ordnern in den Bücherordnern des Servers. Jeder angehakte Ordner wird
 /// eine eigene Bibliothek; der Name ist vorbelegt und lässt sich ändern.
-/// Ergebnis: Liste von (Name, Pfad), `null` = abgebrochen.
-Future<List<(String, String)>?> pickLibraryFolders(BuildContext context) =>
-    showDialog<List<(String, String)>>(
+/// `null` = abgebrochen.
+Future<List<NewLibrary>?> pickLibraryFolders(BuildContext context) =>
+    showDialog<List<NewLibrary>>(
       context: context,
       builder: (_) => const _FolderPicker(),
     );
+
+/// „Was ist ein Titel?“: jeder Ordner oder jede Datei
+class AudioUnitChoice extends StatelessWidget {
+  const AudioUnitChoice(this.value, this.onChanged, {super.key});
+
+  final AudioUnit value;
+  final ValueChanged<AudioUnit> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l.audioUnitQuestion),
+        const SizedBox(height: 6),
+        SegmentedButton<AudioUnit>(
+          segments: [
+            ButtonSegment(
+              value: AudioUnit.folder,
+              label: Text(l.audioUnitFolder),
+            ),
+            ButtonSegment(value: AudioUnit.file, label: Text(l.audioUnitFile)),
+          ],
+          selected: {value},
+          onSelectionChanged: (s) => onChanged(s.first),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          value == AudioUnit.file ? l.audioUnitFileHint : l.audioUnitFolderHint,
+          style: TextStyle(color: context.skin.muted, fontSize: 13),
+        ),
+      ],
+    );
+  }
+}
+
+/// Angehakter Ordner: Name der neuen Bibliothek und, bei Ordnern zum Hören, die Aufteilung
+class _Pick {
+  _Pick(String name, this.audio)
+    : name = TextEditingController(text: name),
+      unit = audio?.unit ?? standardAudio.unit;
+
+  final TextEditingController name;
+
+  /// Vorgabe aus dem Ordnernamen; `null` = kein Ordner zum Hören
+  final AudioMode? audio;
+  AudioUnit unit;
+}
 
 class _FolderPicker extends StatefulWidget {
   const _FolderPicker();
@@ -27,8 +93,8 @@ class _FolderPickerState extends State<_FolderPicker> {
   FolderListing? _listing;
   Object? _error;
   bool _loading = true;
-  // Pfad -> Name der neuen Bibliothek
-  final _selected = <String, TextEditingController>{};
+  // Pfad -> neue Bibliothek
+  final _selected = <String, _Pick>{};
 
   @override
   void initState() {
@@ -38,8 +104,8 @@ class _FolderPickerState extends State<_FolderPicker> {
 
   @override
   void dispose() {
-    for (final c in _selected.values) {
-      c.dispose();
+    for (final pick in _selected.values) {
+      pick.name.dispose();
     }
     super.dispose();
   }
@@ -60,11 +126,19 @@ class _FolderPickerState extends State<_FolderPicker> {
     }
   }
 
-  void _toggle(String path, String name, bool on) => setState(() {
+  void _toggle(String path, String folder, bool on) => setState(() {
     if (on) {
-      _selected.putIfAbsent(path, () => TextEditingController(text: name));
+      final l = context.l;
+      // Die drei üblichen Ordner im Container heißen englisch; die Bibliothek nicht
+      final name = switch (folder.toLowerCase()) {
+        'books' => l.books,
+        'audiobooks' => l.navAudiobooks,
+        'audiodramas' => l.navAudiodramas,
+        _ => folder,
+      };
+      _selected.putIfAbsent(path, () => _Pick(name, audioDefaults(path)));
     } else {
-      _selected.remove(path)?.dispose();
+      _selected.remove(path)?.name.dispose();
     }
   });
 
@@ -82,10 +156,12 @@ class _FolderPickerState extends State<_FolderPicker> {
     final l = context.l;
     final skin = context.skin;
     final listing = _listing;
-    final inRoot = listing == null || listing.path == listing.root;
+    final parent = listing?.parent;
     // Anzeige relativ zum Bücherordner, z. B. „/books › Krimi“
     final crumbs = listing == null
         ? ''
+        : listing.isOverview
+        ? l.bookFolders
         : listing.path == listing.root
         ? listing.root
         : '${listing.root} › ${listing.path.substring(listing.root.length + 1).replaceAll('/', ' › ')}';
@@ -94,7 +170,7 @@ class _FolderPickerState extends State<_FolderPicker> {
       title: Text(l.addLibrary),
       content: SizedBox(
         width: 480,
-        height: 460,
+        height: 560,
         child: _error != null && listing == null
             ? ErrorView(_error!, onRetry: () => _open(null))
             : Column(
@@ -107,14 +183,9 @@ class _FolderPickerState extends State<_FolderPicker> {
                       IconButton(
                         tooltip: l.folderUp,
                         icon: const Icon(Icons.arrow_upward),
-                        onPressed: inRoot || _loading
+                        onPressed: parent == null || _loading
                             ? null
-                            : () => _open(
-                                listing.path.substring(
-                                  0,
-                                  listing.path.lastIndexOf('/'),
-                                ),
-                              ),
+                            : () => _open(parent),
                       ),
                       Expanded(
                         child: Text(
@@ -134,14 +205,24 @@ class _FolderPickerState extends State<_FolderPicker> {
                         : ListView(
                             children: [
                               for (final f in listing.folders)
-                                CheckboxListTile(
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
-                                  value: _selected.containsKey(f.path),
-                                  onChanged: (on) =>
-                                      _toggle(f.path, f.name, on ?? false),
+                                // Kein CheckboxListTile: das verschluckt den Pfeil für Screenreader
+                                ListTile(
+                                  leading: Checkbox(
+                                    value: _selected.containsKey(f.path),
+                                    semanticLabel: f.name,
+                                    onChanged: (on) =>
+                                        _toggle(f.path, f.name, on ?? false),
+                                  ),
                                   title: Text(f.name),
-                                  secondary: f.hasChildren
+                                  subtitle: listing.isOverview
+                                      ? Text(f.path)
+                                      : null,
+                                  onTap: () => _toggle(
+                                    f.path,
+                                    f.name,
+                                    !_selected.containsKey(f.path),
+                                  ),
+                                  trailing: f.hasChildren
                                       ? IconButton(
                                           tooltip: l.openFolder,
                                           icon: const Icon(Icons.chevron_right),
@@ -160,22 +241,50 @@ class _FolderPickerState extends State<_FolderPicker> {
                       style: TextStyle(color: skin.muted, fontSize: 12),
                     ),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 140),
+                      constraints: const BoxConstraints(maxHeight: 250),
                       child: ListView(
                         shrinkWrap: true,
                         children: [
-                          for (final MapEntry(key: path, value: name)
-                              in _selected.entries)
+                          for (final MapEntry(key: path, value: pick)
+                              in _selected.entries) ...[
                             Padding(
                               padding: const EdgeInsets.only(top: 6),
                               child: TextField(
-                                controller: name,
+                                controller: pick.name,
                                 decoration: InputDecoration(
                                   isDense: true,
                                   labelText: path,
                                 ),
                               ),
                             ),
+                            if (pick.audio case final audio?)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(0, 8, 0, 12),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      l.audioAppearsUnder(
+                                        audio.kind == BookKind.audiodrama
+                                            ? l.navAudiodramas
+                                            : l.navAudiobooks,
+                                      ),
+                                      style: TextStyle(
+                                        color: skin.accent,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    AudioUnitChoice(
+                                      pick.unit,
+                                      (unit) =>
+                                          setState(() => pick.unit = unit),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ],
                       ),
                     ),
@@ -194,9 +303,18 @@ class _FolderPickerState extends State<_FolderPicker> {
           onPressed: _selected.isEmpty
               ? null
               : () => Navigator.pop(context, [
-                  for (final MapEntry(key: path, value: name)
+                  for (final MapEntry(key: path, value: pick)
                       in _selected.entries)
-                    (name.text.trim().isEmpty ? path : name.text.trim(), path),
+                    (
+                      name: pick.name.text.trim().isEmpty
+                          ? path
+                          : pick.name.text.trim(),
+                      path: path,
+                      audio: (
+                        kind: (pick.audio ?? standardAudio).kind,
+                        unit: pick.unit,
+                      ),
+                    ),
                 ]),
           child: Text(l.add),
         ),

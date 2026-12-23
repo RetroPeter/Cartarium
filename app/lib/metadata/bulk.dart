@@ -77,7 +77,7 @@ Planned? _bulkOne(BookDetail b, BulkFields f, int position) {
     authors = a;
     changes.add((field: 'authors', before: _list(b.authors), after: _list(a)));
   }
-  if (f.narrators case final n? when b.kind == BookKind.audiobook) {
+  if (f.narrators case final n? when b.kind.isAudio) {
     if (!_sameList(n, b.narrators)) {
       narrators = n;
       changes.add((
