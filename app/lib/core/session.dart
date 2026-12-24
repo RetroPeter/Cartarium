@@ -184,6 +184,11 @@ class Session extends ChangeNotifier {
   /// niemand, folgt im eigenen Netz `http://`; ein Zertifikatsfehler bricht sofort ab.
   Future<SystemInfo> connect(String url) async {
     final candidates = fixedServer ? [url] : serverCandidates(url);
+    if (candidates.isEmpty) {
+      throw ApiException(
+        url.contains('://') ? 'http_not_local' : 'invalid_server_url',
+      );
+    }
     _system = null;
     for (final candidate in candidates) {
       _connectTo(candidate);

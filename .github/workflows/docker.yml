@@ -1,5 +1,5 @@
-name: Server-Image
-run-name: Server-Image ${{ github.ref_name }}
+name: Cartarium Server
+run-name: Version ${{ github.ref_name }} - Cartarium Server
 
 # Release-Tag vX.Y.Z -> Image mit dieser Versionsnummer und als latest.
 on:

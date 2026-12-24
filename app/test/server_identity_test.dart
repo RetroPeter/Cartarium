@@ -237,6 +237,22 @@ void main() {
     expect(s.signedIn, isTrue);
   });
 
+  test(
+    'http zu einer öffentlichen Adresse und leere Eingabe: abgelehnt',
+    () async {
+      final s = await Session.load();
+      for (final (input, code) in [
+        ('http://example.org', 'http_not_local'),
+        ('http://8.8.8.8:6060', 'http_not_local'),
+        ('ftp://nas', 'http_not_local'),
+        ('', 'invalid_server_url'),
+      ]) {
+        await expectLater(s.connect(input), _fails(code), reason: input);
+      }
+      expect(s.serverUrl, isNull);
+    },
+  );
+
   for (final MapEntry(key: name, value: reply) in _foreign.entries) {
     test('$name: abgelehnt, nichts gespeichert, nichts gesendet', () async {
       server.system = reply;

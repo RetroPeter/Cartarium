@@ -1,5 +1,5 @@
-name: iOS-App
-run-name: iOS-App ${{ github.ref_name }}
+name: Cartarium iOS
+run-name: Version ${{ github.ref_name }} - Cartarium iOS
 
 # Release-Tag vX.Y.Z -> unsignierte IPA für iPhone und iPad als Download am Lauf.
 on:

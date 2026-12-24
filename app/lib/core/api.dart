@@ -3,17 +3,9 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
-/// Ein Fehler des Servers: nur ein fester Code, die Oberfläche übersetzt ihn.
-class ApiException implements Exception {
-  ApiException(this.code, [this.status]);
+import 'api_exception.dart';
 
-  /// `network`, wenn der Server gar nicht antwortet; `wrong_server`, wenn dort etwas anderes läuft
-  final String code;
-  final int? status;
-
-  @override
-  String toString() => 'ApiException($code, $status)';
-}
+export 'api_exception.dart';
 
 /// Zugangsdaten nach Anmeldung oder Erneuerung.
 class Tokens {

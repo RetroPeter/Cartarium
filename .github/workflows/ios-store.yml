@@ -1,5 +1,5 @@
-name: iOS-Store
-run-name: iOS-Store ${{ github.ref_name }}
+name: Cartarium iOS Store
+run-name: Version ${{ github.ref_name }} - Cartarium iOS Store
 
 # Release-Tag vX.Y.Z -> signierte IPA für den App Store, direkt zu TestFlight hochgeladen;
 # die IPA liegt auch als Download am Lauf. Build-Nummer = Laufnummer dieses Workflows.

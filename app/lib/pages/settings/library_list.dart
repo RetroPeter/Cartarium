@@ -33,7 +33,7 @@ class LibraryList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l;
-    // Ein Server vor 1.0.14 sagt nicht, was in den Bibliotheken liegt
+    // Ein Server vor 1.6.0 sagt nicht, was in den Bibliotheken liegt
     if (libraries.any((b) => b.audioCount == null)) {
       return _Panel(libraries, all: libraries, onAction: onAction);
     }

@@ -65,7 +65,7 @@ class SystemInfo {
       oidcEnabled = j['oidc_enabled'] as bool,
       oidcLabel = j['oidc_button_label'] as String?;
 
-  /// Feste Nummer des Servers, unter jeder Adresse gleich; fehlt vor 1.0.14
+  /// Feste Nummer des Servers, unter jeder Adresse gleich; fehlt vor 1.6.0
   final String? id;
   final String version;
   final bool setupRequired;
@@ -363,7 +363,7 @@ class Library {
   final AudioUnit audioUnit;
   final int bookCount;
 
-  /// Davon Titel zum Hören; fehlt bei Servern vor 1.0.14
+  /// Davon Titel zum Hören; fehlt bei Servern vor 1.6.0
   final int? audioCount;
   final bool scanning;
 
