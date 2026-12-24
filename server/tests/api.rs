@@ -11,6 +11,10 @@ use serde_json::json;
 async fn setup_only_once_and_login_rules() {
     let ctx = setup_ctx().await;
     let (_, v) = call(&ctx, "GET", "/api/v1/system", None, None).await;
+    // Die Nummer des Servers bleibt immer dieselbe
+    let (_, again) = call(&ctx, "GET", "/api/v1/system", None, None).await;
+    assert!(v["id"].as_str().unwrap().len() > 20);
+    assert_eq!(v["id"], again["id"]);
     assert_eq!(v["setup_required"], true);
 
     let (s, v) = call(
@@ -62,14 +66,30 @@ async fn login_lockout_and_token_rotation() {
     assert_eq!(s, StatusCode::OK);
     let refresh = v["refresh_token"].as_str().unwrap().to_string();
 
-    let (s, v2) = call(
-        &ctx,
-        "POST",
-        "/api/v1/auth/refresh",
-        None,
-        Some(json!({"refresh_token": refresh})),
-    )
-    .await;
+    // Geht die Antwort unterwegs verloren, klappt derselbe Versuch noch einmal
+    let renew = async || {
+        call(
+            &ctx,
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            Some(json!({"refresh_token": refresh})),
+        )
+        .await
+    };
+    let (s, lost) = renew().await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = renew().await;
+    assert_eq!(s, StatusCode::OK, "Antwort verloren, neuer Versuch");
+    let (s, v2) = renew().await;
+    assert_eq!(s, StatusCode::OK);
+    let unused = lost["access_token"].as_str().unwrap();
+    let (s, _) = call(&ctx, "GET", "/api/v1/me", Some(unused), None).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    // Sobald die neuen Tokens in Gebrauch sind, ist das alte wertlos
+    let access = v2["access_token"].as_str().unwrap();
+    let (s, _) = call(&ctx, "GET", "/api/v1/me", Some(access), None).await;
     assert_eq!(s, StatusCode::OK);
     let (s, _) = call(
         &ctx,

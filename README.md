@@ -25,7 +25,8 @@
 ## Funktionen
 
 - **Bibliotheken:** E-Books (EPUB, PDF, FB2, MOBI, AZW3), Comics (CBZ, CBR, CB7) und Hörbücher
-  (M4B, M4A, MP3, OPUS; auch als Ordner mit mehreren Dateien). Mehrere Ordner je
+  (M4B, M4A, MP3, OPUS; auch als Ordner mit mehreren Dateien oder mit Unterordnern
+  `CD1`, `CD2` …, die ein Hörbuch ergeben). Mehrere Ordner je
   Bibliothek, Scan beim Start, alle 30 Minuten und auf Knopfdruck. Systemordner
   der NAS (z. B. `@eaDir`, `#recycle`) werden übersprungen. Comics mit Passwort
   sind nicht lesbar
@@ -279,6 +280,7 @@ server/src/main.rs      Start, regelmäßiger Scan, Gesundheitscheck für Docker
 server/src/lib.rs       alle Routen der API, von OPDS und KOReader
 server/src/auth.rs      Anmeldung, Tokens, Passwortregeln
 server/src/scan.rs      Einlesen der Bibliotheken
+server/src/merge.rs     Hörstand und Lesezeichen ziehen mit, wenn Dateien den Platz wechseln
 server/src/media/       Lesen und sicheres Schreiben von EPUB, Comics, Hörbüchern
 server/src/routes/      Endpunkte je Thema (Bücher, Regale, Notizen, Verwaltung …)
 server/src/inbox.rs     Eingangsordner und Namensmuster

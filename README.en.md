@@ -25,7 +25,8 @@
 ## Features
 
 - **Libraries:** e-books (EPUB, PDF, FB2, MOBI, AZW3), comics (CBZ, CBR, CB7) and audiobooks
-  (M4B, M4A, MP3, OPUS; also as a folder of several files). Several folders per
+  (M4B, M4A, MP3, OPUS; also as a folder of several files or with subfolders
+  `CD1`, `CD2` …, which make one audiobook). Several folders per
   library, scan on start, every 30 minutes and on demand. NAS system folders
   (e.g. `@eaDir`, `#recycle`) are skipped. Comics with a password
   cannot be read
@@ -268,6 +269,7 @@ server/src/main.rs      start-up, periodic scan, health check for Docker
 server/src/lib.rs       all routes of the API, OPDS and KOReader
 server/src/auth.rs      sign-in, tokens, password rules
 server/src/scan.rs      library scanning
+server/src/merge.rs     progress and bookmarks follow when files change places
 server/src/media/       reading and safely writing EPUB, comics, audiobooks
 server/src/routes/      endpoints per topic (books, shelves, notes, administration …)
 server/src/inbox.rs     inbox and naming pattern

@@ -1470,17 +1470,6 @@
   "audioUnitFileHint": "Jede Datei ist ein eigener Titel, auch wenn viele in einem Ordner liegen.",
   "audioKindQuestion": "Audiodateien gehören zu",
   "audioKindHint": "E-Books und Comics in dieser Bibliothek bleiben, was sie sind.",
-  "audioSummary": "Audiodateien: {kind} · {unit}",
-  "@audioSummary": {
-    "placeholders": {
-      "kind": {
-        "type": "String"
-      },
-      "unit": {
-        "type": "String"
-      }
-    }
-  },
   "audioUnitChangeConfirm": "Die Bibliothek wird neu eingelesen und anders aufgeteilt. Der Hörstand bleibt dabei nur für einen Teil der Titel erhalten.",
   "audioUnitChangeAction": "Umstellen",
   "err_library_scanning": "Die Bibliothek wird gerade eingelesen. Bitte danach noch einmal versuchen.",
@@ -1504,5 +1493,39 @@
   "err_http_not_local": "Unverschlüsselt (http) verbindet die App nur ins eigene Netz. Für diese Adresse bitte https verwenden.",
   "err_invalid_server_url": "Das ist keine gültige Server-Adresse.",
   "err_certificate": "Das Zertifikat des Servers ist ungültig. Die App verbindet deshalb nicht.",
-  "err_wrong_server": "Dies ist kein Cartarium Server."
+  "err_wrong_server": "Dies ist kein Cartarium Server.",
+  "discSummary": "{count, plural, =1{1 Datei} other{{count} Dateien}} · {size}{duration, select, none{} other{ · {duration}}}",
+  "@discSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "titleCount": "{count, plural, =0{Keine Titel} =1{1 Titel} other{{count} Titel}}",
+  "@titleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "libraryGroupInfo": "{count, plural, =1{1 Bibliothek} other{{count} Bibliotheken}}",
+  "@libraryGroupInfo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "perFolder": "pro Ordner",
+  "perFile": "pro Datei",
+  "audioSettings": "Hörbücher oder Hörspiele",
+  "libraryActions": "Aktionen"
 }

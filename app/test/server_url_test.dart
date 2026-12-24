@@ -7,13 +7,15 @@ void main() {
     for (final host in [
       'localhost', '127.0.0.1', '10.0.2.2', '172.16.0.5', '172.31.255.1',
       '192.168.1.10', '169.254.1.1', '100.64.0.1', 'nas', 'nas.local',
-      'NAS.Lan.', '[::1]', '[fd12:3456::1]', '[fe80::1]', //
+      'NAS.Lan.', 'nas2', '0815nas', '[::1]', '[fd12:3456::1]', '[fe80::1]', //
     ]) {
       expect(isLocalHost(host), isTrue, reason: host);
     }
     for (final host in [
       'example.org', '172.32.0.1', '172.15.0.1', '192.169.1.1', '8.8.8.8',
-      '100.128.0.1', '[2001:db8::1]', '300.1.1.1', 'local.example.org', '', //
+      '100.128.0.1', '[2001:db8::1]', '300.1.1.1', 'local.example.org', '',
+      // Andere Schreibweisen von 8.8.8.8 und 8.0.0.1 sind keine Gerätenamen
+      '134744072', '0x08080808', '0X8080808', '010.0.0.1', '8.8', //
     ]) {
       expect(isLocalHost(host), isFalse, reason: host);
     }

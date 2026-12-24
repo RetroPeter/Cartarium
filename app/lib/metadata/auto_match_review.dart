@@ -276,7 +276,7 @@ class _Row extends StatelessWidget {
         : Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              HitCover(hit.coverUrl, width: 44),
+              HitCover(hit.coverUrl, width: 44, square: item.kind.isAudio),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

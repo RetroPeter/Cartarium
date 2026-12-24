@@ -539,6 +539,129 @@ String formatBytes(int bytes) {
   return '${(bytes / 1024).ceil()} KB';
 }
 
+/// Dateien nach CD-Ordnern, in Hörreihenfolge; ohne CD ist der Name `null`.
+List<(String?, List<BookFile>)> discsOf(List<BookFile> files) {
+  final out = <(String?, List<BookFile>)>[];
+  for (final f in files) {
+    // Bei einer einzigen Datei gibt es nichts zu gliedern
+    final disc = files.length > 1 ? f.disc : null;
+    if (out.isEmpty || out.last.$1 != disc) out.add((disc, []));
+    out.last.$2.add(f);
+  }
+  return out;
+}
+
+String _fileInfo(BookFile f) => [
+  formatBytes(f.size),
+  if (f.durationMs != null)
+    formatDuration(Duration(milliseconds: f.durationMs!)),
+].join(' · ');
+
+class _CopyPath extends StatelessWidget {
+  const _CopyPath(this.path);
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: context.l.copyText,
+    icon: const Icon(Icons.copy_outlined, size: 20),
+    onPressed: () async {
+      await Clipboard.setData(ClipboardData(text: path));
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.l.copied)));
+      }
+    },
+  );
+}
+
+class _FileTile extends StatelessWidget {
+  const _FileTile(this.file, {required this.audio});
+
+  final BookFile file;
+  final bool audio;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = context.skin;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        audio ? Icons.audio_file_outlined : Icons.description_outlined,
+      ),
+      title: Text(file.format.toUpperCase()),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_fileInfo(file), style: TextStyle(color: skin.muted)),
+          if (file.path case final path?)
+            SelectableText(
+              path,
+              style: TextStyle(color: skin.muted, fontSize: 12),
+            ),
+        ],
+      ),
+      trailing: file.path == null ? null : _CopyPath(file.path!),
+    );
+  }
+}
+
+/// Eine CD des Hörbuchs, aufklappbar; ihre Dateien stehen eingerückt darunter
+class _Disc extends StatelessWidget {
+  const _Disc(this.name, this.files, {required this.open});
+
+  final String name;
+  final List<BookFile> files;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final skin = context.skin;
+    final small = TextStyle(color: skin.muted, fontSize: 13);
+    final size = files.fold(0, (sum, f) => sum + f.size);
+    final ms = files.fold(0, (sum, f) => sum + (f.durationMs ?? 0));
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: skin.line)),
+      ),
+      child: ExpansionTile(
+        initiallyExpanded: open,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(left: 40, bottom: 8),
+        leading: Icon(Icons.album_outlined, color: skin.accent),
+        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          l.discSummary(
+            files.length,
+            formatBytes(size),
+            ms == 0 ? 'none' : formatDuration(Duration(milliseconds: ms)),
+          ),
+          style: small,
+        ),
+        children: [
+          for (final f in files)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              // Den Dateinamen kennt nur der Admin
+              title: Text(
+                f.path?.split('/').last ?? l.track(f.position + 1),
+                style: TextStyle(color: skin.body, fontSize: 15),
+              ),
+              subtitle: Text(_fileInfo(f), style: small),
+              trailing: f.path == null ? null : _CopyPath(f.path!),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Files extends StatelessWidget {
   const _Files({required this.book, required this.onChanged});
 
@@ -553,48 +676,11 @@ class _Files extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final f in book.files)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              book.kind.isAudio
-                  ? Icons.audio_file_outlined
-                  : Icons.description_outlined,
-            ),
-            title: Text(f.format.toUpperCase()),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  [
-                    formatBytes(f.size),
-                    if (f.durationMs != null)
-                      formatDuration(Duration(milliseconds: f.durationMs!)),
-                  ].join(' · '),
-                  style: TextStyle(color: skin.muted),
-                ),
-                if (f.path case final path?)
-                  SelectableText(
-                    path,
-                    style: TextStyle(color: skin.muted, fontSize: 12),
-                  ),
-              ],
-            ),
-            trailing: f.path == null
-                ? null
-                : IconButton(
-                    tooltip: l.copyText,
-                    icon: const Icon(Icons.copy_outlined, size: 20),
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: f.path!));
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(SnackBar(content: Text(l.copied)));
-                      }
-                    },
-                  ),
-          ),
+        for (final (i, (disc, files)) in discsOf(book.files).indexed)
+          if (disc == null)
+            for (final f in files) _FileTile(f, audio: book.kind.isAudio)
+          else
+            _Disc(disc, files, open: i == 0),
         if ((user.isAdmin || user.canUpload) && book.files.length == 1) ...[
           const SizedBox(height: 16),
           OutlinedButton.icon(

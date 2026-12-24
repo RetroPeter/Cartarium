@@ -341,6 +341,7 @@ class _MatchPanelState extends State<MatchPanel> {
                       children: [
                         if (hits.first.score >= 50)
                           _BestCard(
+                            square: widget.target.audiobook,
                             hit: hits.first,
                             current: widget.current,
                             onOpen: () => _openHit(0),
@@ -354,7 +355,11 @@ class _MatchPanelState extends State<MatchPanel> {
                         ),
                         for (final (i, h) in hits.indexed)
                           if (i > 0 || h.score < 50)
-                            _HitRow(hit: h, onTap: () => _openHit(i)),
+                            _HitRow(
+                              hit: h,
+                              square: widget.target.audiobook,
+                              onTap: () => _openHit(i),
+                            ),
                       ],
                     );
                   },
@@ -425,6 +430,7 @@ class _MatchPanelState extends State<MatchPanel> {
                   current: current,
                   title: widget.target.title,
                   url: r.coverUrl!,
+                  square: widget.target.audiobook,
                   take: _take.contains('cover'),
                   locked: current.locked.contains('cover'),
                   onTake: (on) => setState(
@@ -513,10 +519,14 @@ String? _series(BuildContext context, MetadataResult r) => switch (r.series) {
 
 class _BestCard extends StatelessWidget {
   const _BestCard({
+    required this.square,
     required this.hit,
     required this.current,
     required this.onOpen,
   });
+
+  /// Hörbuch oder Hörspiel
+  final bool square;
   final MatchHit hit;
   final MatchCurrent? current;
   final VoidCallback onOpen;
@@ -540,7 +550,7 @@ class _BestCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              HitCover(r.coverUrl, width: 60),
+              HitCover(r.coverUrl, width: 60, square: square),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -602,8 +612,11 @@ class _BestCard extends StatelessWidget {
 }
 
 class _HitRow extends StatelessWidget {
-  const _HitRow({required this.hit, required this.onTap});
+  const _HitRow({required this.hit, required this.square, required this.onTap});
   final MatchHit hit;
+
+  /// Hörbuch oder Hörspiel
+  final bool square;
   final VoidCallback onTap;
 
   @override
@@ -617,7 +630,7 @@ class _HitRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
         child: Row(
           children: [
-            HitCover(r.coverUrl),
+            HitCover(r.coverUrl, square: square),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -740,8 +753,13 @@ class _FieldRow extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: take ? ok : skin.text),
           );
+    // Häkchen (40 hoch, gut zu treffen) und erste Textzeile stehen auf einer Höhe
+    const lineTop = EdgeInsets.symmetric(vertical: 10);
+    final leadBox = SizedBox(width: 36, height: 40, child: Center(child: lead));
+    // Genres sind Chips, je nach Gerät 26 bis 40 hoch
+    final chips = identical(offeredText, offeredChild);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       decoration: BoxDecoration(
         color: take ? ok.withValues(alpha: 0.06) : null,
         border: Border(bottom: BorderSide(color: skin.line)),
@@ -757,27 +775,30 @@ class _FieldRow extends StatelessWidget {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: 36, child: lead),
+                leadBox,
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      labelText,
-                      nowText,
-                      const SizedBox(height: 2),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.arrow_forward,
-                            size: 14,
-                            color: skin.muted,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(child: offeredText),
-                        ],
-                      ),
-                    ],
+                  child: Padding(
+                    padding: lineTop,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        labelText,
+                        nowText,
+                        const SizedBox(height: 2),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.arrow_forward,
+                              size: 14,
+                              color: skin.muted,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(child: offeredText),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -786,11 +807,26 @@ class _FieldRow extends StatelessWidget {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 36, child: lead),
-              SizedBox(width: 110, child: labelText),
-              Expanded(child: nowText),
+              leadBox,
+              SizedBox(
+                width: 110,
+                child: Padding(padding: lineTop, child: labelText),
+              ),
+              Expanded(
+                child: Padding(padding: lineTop, child: nowText),
+              ),
               const SizedBox(width: 14),
-              Expanded(child: offeredText),
+              Expanded(
+                child: chips
+                    ? ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 40),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: offeredText,
+                        ),
+                      )
+                    : Padding(padding: lineTop, child: offeredText),
+              ),
             ],
           );
         },

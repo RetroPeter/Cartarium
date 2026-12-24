@@ -7,6 +7,7 @@ pub mod devices;
 pub mod error;
 pub mod inbox;
 pub mod media;
+pub mod merge;
 pub mod names;
 pub mod netguard;
 pub mod oidc;

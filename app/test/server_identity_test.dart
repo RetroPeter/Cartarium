@@ -321,6 +321,87 @@ void main() {
     expect(await secure.read(key: 'refresh_token'), isNull);
   });
 
+  _Reply withId(String id) =>
+      _json({...jsonDecode(_cartarium.$3) as Json, 'id': id});
+
+  test(
+    'derselbe Server unter neuer Adresse: Offline-Bücher ziehen um',
+    () async {
+      saved();
+      await offlineBook();
+      server.system = withId('S1');
+      // Einmal verbunden, damit die App die Nummer des Servers kennt
+      expect((await Session.load()).signedIn, isTrue);
+      final other = await _Server.start();
+      addTearDown(other.stop);
+      server.system = _foreign['HTML-Seite']!;
+      final s = await Session.load();
+      expect(s.offlineMode, isTrue);
+      s.editServer();
+      other.system = withId('S1');
+      await s.connect(other.url);
+      // Die Anmeldung zieht nicht mit um
+      expect(s.signedIn, isFalse);
+      expect(other.withCredentials, isEmpty);
+      await s.login('peter', 'geheim');
+      expect(s.offline!.books, hasLength(1));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    },
+  );
+
+  test('anderer Server: Offline-Bücher bleiben beim alten', () async {
+    saved();
+    await offlineBook();
+    server.system = withId('S1');
+    expect((await Session.load()).signedIn, isTrue);
+    final other = await _Server.start()
+      ..system = withId('S2');
+    addTearDown(other.stop);
+    server.system = _foreign['HTML-Seite']!;
+    final s = await Session.load();
+    s.editServer();
+    await s.connect(other.url);
+    await s.login('peter', 'geheim');
+    expect(s.offline!.isEmpty, isTrue);
+    expect((await OfflineStore.open(server.url, 1))!.books, hasLength(1));
+  });
+
+  test('beschädigte Daten verhindern den Start nicht', () async {
+    for (final user in ['{halb', '[]', '{"id": "x"}']) {
+      saved();
+      SharedPreferences.setMockInitialValues({
+        'server_url': server.url,
+        'last_user': user,
+      });
+      server.system = _foreign['HTML-Seite']!;
+      final s = await Session.load();
+      expect(s.signedIn || s.offlineMode, isFalse, reason: user);
+      expect(await secure.read(key: 'refresh_token'), 'r');
+      server.system = _cartarium;
+      expect((await Session.load()).signedIn, isTrue, reason: user);
+    }
+    // Eine Datei, wo der Ordner mit den Büchern liegen müsste
+    saved();
+    final offline = Directory('${dir.path}/offline');
+    if (await offline.exists()) await offline.delete(recursive: true);
+    await File(offline.path).writeAsString('x');
+    server.system = _foreign['HTML-Seite']!;
+    expect((await Session.load()).offlineMode, isFalse);
+  });
+
+  test('neue Tokens sind gespeichert, bevor sie benutzt werden', () async {
+    final order = <String>[];
+    final api = Api(
+      server.url,
+      onTokens: (t) async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        order.add('gespeichert, ${server.requests.last.split(' ')[1]}');
+      },
+    )..useTokens(const Tokens('alt', 'r'));
+    await api.get<Object?>('/me');
+    expect(order, ['gespeichert, /api/v1/auth/refresh']);
+  });
+
   test('Server wechselt im Betrieb: kein Token zur Erneuerung', () async {
     saved(access: 'alt');
     final api = Api(server.url)..useTokens(const Tokens('alt', 'r'));

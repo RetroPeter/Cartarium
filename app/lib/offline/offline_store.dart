@@ -35,16 +35,27 @@ class OfflineStore extends ChangeNotifier {
   /// Im Browser gibt es nichts zu speichern.
   static Future<OfflineStore?> open(String server, int userId) async {
     if (kIsWeb) return null;
+    final store = OfflineStore._(await _account(server, userId), userId);
+    await store._load();
+    return store;
+  }
+
+  static Future<Directory> _account(String server, int userId) async {
     final docs = await getApplicationDocumentsDirectory();
     final account = base64Url
         .encode(utf8.encode('$server#$userId'))
         .replaceAll('=', '');
-    final store = OfflineStore._(
-      Directory('${docs.path}/offline/$account'),
-      userId,
-    );
-    await store._load();
-    return store;
+    return Directory('${docs.path}/offline/$account');
+  }
+
+  /// Der Server ist unter einer neuen Adresse erreichbar: seine Bücher ziehen um.
+  /// Liegen dort schon welche, bleibt beides, wie es ist.
+  static Future<void> move(String from, String to, int userId) async {
+    if (kIsWeb) return;
+    final source = await _account(from, userId);
+    final target = await _account(to, userId);
+    if (!await source.exists() || await target.exists()) return;
+    await source.rename(target.path);
   }
 
   List<BookDetail> get books => _books.values.toList()
@@ -79,21 +90,14 @@ class OfflineStore extends ChangeNotifier {
         e.uri.pathSegments.where((s) => s.isNotEmpty).last,
       );
       if (e is! Directory || id == null) continue;
-      final book = File('${e.path}/book.json');
-      final state = File('${e.path}/state.json');
-      try {
-        if (await state.exists())
-          _states[id] = _State.fromJson(
-            jsonDecode(await state.readAsString()) as Json,
-          );
-        if (await book.exists()) {
-          _books[id] = BookDetail.fromJson(
-            jsonDecode(await book.readAsString()) as Json,
-          );
-          continue;
-        }
-      } on FormatException {
-        // Beschädigt: wie nicht vorhanden behandeln
+      // Beschädigtes gilt als nicht vorhanden, und zwar jede Datei für sich:
+      // Ein unlesbarer Lesestand kostet nicht das Buch.
+      final state = await _read('${e.path}/state.json', _State.fromJson);
+      if (state != null) _states[id] = state;
+      final book = await _read('${e.path}/book.json', BookDetail.fromJson);
+      if (book != null) {
+        _books[id] = book;
+        continue;
       }
       // Abgebrochener Download oder entferntes Buch: nur Wartendes behalten
       if (_states.containsKey(id)) {
@@ -103,6 +107,18 @@ class OfflineStore extends ChangeNotifier {
       } else {
         await e.delete(recursive: true);
       }
+    }
+  }
+
+  static Future<T?> _read<T>(String path, T Function(Json) parse) async {
+    final file = File(path);
+    if (!await file.exists()) return null;
+    try {
+      return parse(jsonDecode(await file.readAsString()) as Json);
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
     }
   }
 
@@ -150,13 +166,14 @@ class OfflineStore extends ChangeNotifier {
   /// Entfernt das Buch; noch nicht gesendeter Fortschritt bleibt in der Warteschlange.
   Future<void> remove(int id) async {
     _books.remove(id);
+    await _writing;
     final dir = _dir(id);
     if (await dir.exists()) {
       await for (final e in dir.list()) {
         if (!e.path.endsWith('/state.json')) await e.delete(recursive: true);
       }
     }
-    if (!(_states[id]?.pending ?? false)) await _dropState(id);
+    if (!(_states[id]?.waiting ?? false)) await _dropState(id);
     notifyListeners();
   }
 
@@ -164,6 +181,7 @@ class OfflineStore extends ChangeNotifier {
   Future<void> removeAll() async {
     _books.clear();
     _states.clear();
+    await _writing;
     if (await _root.exists()) await _root.delete(recursive: true);
     notifyListeners();
   }
@@ -208,31 +226,55 @@ class OfflineStore extends ChangeNotifier {
     await _flush(repo, id);
   }
 
-  /// Schickt Wartendes eines Buches. Ohne Netz bleibt es liegen, ein vom Server
-  /// abgelehntes Buch (keine Rechte mehr) wird verworfen.
-  Future<void> _flush(Repository repo, int id) async {
+  /// Schickt Wartendes eines Buches, immer nur ein Durchgang zur Zeit: Zwei zugleich
+  /// schickten dieselbe Sitzung doppelt. Was währenddessen dazukommt, geht noch mit.
+  Future<void> _flush(Repository repo, int id) =>
+      _flushing[id] ??= _send(repo, id).whenComplete(() {
+        _flushing.remove(id);
+      });
+  final _flushing = <int, Future<void>>{};
+
+  /// Ohne Netz bleibt Wartendes liegen, ein vom Server abgelehntes Buch
+  /// (keine Rechte mehr) wird verworfen.
+  Future<void> _send(Repository repo, int id) async {
     final state = _states[id];
     if (state == null) return;
     try {
-      if (state.pending && state.progress != null) {
-        state.progress = await repo.saveProgress(id, state.progress!);
-        state.pending = false;
-      }
-      while (state.sessions.isNotEmpty) {
-        final s = state.sessions.first;
-        await repo.addSessionRaw(id, s);
-        state.sessions.removeAt(0);
-      }
+      // Bis auch nach dem Schreiben nichts Neues mehr wartet
+      do {
+        if (state.pending && state.progress != null) {
+          final sent = state.progress;
+          final answer = await repo.saveProgress(id, sent!);
+          // Inzwischen weitergelesen? Dann zählt der neuere Stand.
+          if (identical(state.progress, sent)) {
+            state
+              ..progress = answer
+              ..pending = false;
+          }
+        } else if (state.sessions.isNotEmpty) {
+          final s = state.sessions.first;
+          await repo.addSessionRaw(id, s);
+          state.sessions.remove(s);
+        }
+        if (!state.waiting) await _keepOrDrop(id, state);
+      } while (state.waiting);
+      return;
     } on ApiException catch (e) {
-      if (e.code == 'network' || e.status == null || e.status! >= 500) {
-        await _writeState(id, state);
-        return;
+      final status = e.status ?? 0;
+      // 401: Anmeldung gerade abgelaufen, 429: später noch einmal
+      if (status >= 400 && status < 500 && status != 401 && status != 429) {
+        state
+          ..pending = false
+          ..sessions.clear();
       }
-      state
-        ..pending = false
-        ..sessions.clear();
     }
-    if (!has(id) && !state.pending && state.sessions.isEmpty) {
+    await _keepOrDrop(id, state);
+  }
+
+  Future<void> _keepOrDrop(int id, _State state) async {
+    // Inzwischen abgemeldet oder entfernt: nichts wieder anlegen
+    if (!identical(_states[id], state)) return;
+    if (!has(id) && !state.waiting) {
       await _dropState(id);
     } else {
       await _writeState(id, state);
@@ -287,20 +329,30 @@ class OfflineStore extends ChangeNotifier {
     );
   }
 
-  Future<void> _writeState(int id, _State state) async {
+  /// Schreibt nacheinander: Zwei Vorgänge zugleich kämen sich in der Zwischendatei in die Quere.
+  Future<void> _writeState(int id, _State state) {
     _states[id] = state;
-    final dir = _dir(id);
-    await dir.create(recursive: true);
-    // Erst vollständig schreiben, dann ersetzen: ein Absturz hinterlässt nie halbes JSON
-    final tmp = File('${dir.path}/state.json.tmp');
-    await tmp.writeAsString(jsonEncode(state.toJson()));
-    await tmp.rename('${dir.path}/state.json');
+    final write = _writing.then((_) async {
+      if (!identical(_states[id], state)) return;
+      final dir = _dir(id);
+      await dir.create(recursive: true);
+      // Erst vollständig schreiben, dann ersetzen: ein Absturz hinterlässt nie halbes JSON
+      final tmp = File('${dir.path}/state.json.tmp');
+      await tmp.writeAsString(jsonEncode(state.toJson()));
+      await tmp.rename('${dir.path}/state.json');
+    });
+    _writing = write.catchError((_) {});
+    return write;
   }
+
+  Future<void> _writing = Future.value();
 
   Future<void> _dropState(int id) async {
     _states.remove(id);
+    await _writing;
     final dir = _dir(id);
-    if (await dir.exists() && !has(id)) await dir.delete(recursive: true);
+    if (await dir.exists() && !has(id) && !_states.containsKey(id))
+      await dir.delete(recursive: true);
   }
 }
 
@@ -317,6 +369,9 @@ class _State {
   Progress? progress;
   bool pending = false;
   List<Json> sessions = [];
+
+  /// Liegt noch etwas, das der Server nicht hat?
+  bool get waiting => pending && progress != null || sessions.isNotEmpty;
 
   Json toJson() => {
     'progress': progress?.toJson(),

@@ -20,6 +20,7 @@ class Session extends ChangeNotifier {
   static const _refreshKey = 'refresh_token';
   static const _accessKey = 'access_token';
   static const _lastUserKey = 'last_user';
+  static const _serverIdKey = 'server_id';
 
   final SharedPreferences _prefs;
   final FlutterSecureStorage _secure;
@@ -73,11 +74,19 @@ class Session extends ChangeNotifier {
     // die Anmeldeseite zeigt dann den Grund.
     if (url == null || !fixedServer && !serverAllowed(url)) return;
     _connectTo(url);
+    // Unlesbare Daten (Schlüsselspeicher, Dateien) dürfen den Start nicht verhindern;
+    // dann beginnt die App auf der Anmeldeseite, und gelöscht wird nichts.
     try {
       await _resume();
     } on ApiException catch (e) {
       _offlineReason = e;
-      await _startOffline();
+      try {
+        await _startOffline();
+      } catch (e) {
+        debugPrint('Offline-Start: $e');
+      }
+    } catch (e) {
+      debugPrint('Start: $e');
     }
   }
 
@@ -112,7 +121,12 @@ class Session extends ChangeNotifier {
 
   User? get _lastUser {
     final raw = _prefs.getString(_lastUserKey);
-    return raw == null ? null : User.fromJson(jsonDecode(raw) as Json);
+    if (raw == null) return null;
+    try {
+      return User.fromJson(jsonDecode(raw) as Json);
+    } catch (_) {
+      return null; // beschädigt: wie nie angemeldet
+    }
   }
 
   /// Aus dem Offline-Modus erneut verbinden
@@ -190,6 +204,7 @@ class Session extends ChangeNotifier {
       }
       if (!fixedServer && candidate != serverUrl) {
         _offline = null;
+        await _moveOffline(candidate);
         await _secure.delete(key: _refreshKey);
         await _secure.delete(key: _accessKey);
         await _prefs.setString(_serverKey, candidate);
@@ -199,6 +214,16 @@ class Session extends ChangeNotifier {
     await _resume();
     notifyListeners();
     return _system!;
+  }
+
+  /// Derselbe Server unter neuer Adresse (https, VPN): Die gespeicherten Bücher ziehen mit.
+  /// Bei einem anderen Server bleiben sie unter der alten Adresse liegen.
+  Future<void> _moveOffline(String url) async {
+    final (old, last) = (serverUrl, _lastUser);
+    final id = _system?.id;
+    if (old == null || last == null || id == null) return;
+    if (id == _prefs.getString(_serverIdKey))
+      await OfflineStore.move(old, url, last.id);
   }
 
   /// Meldet an. Läuft unter der Adresse inzwischen etwas anderes, geht es
@@ -236,6 +261,11 @@ class Session extends ChangeNotifier {
     _user = user;
     _offlineUser = null;
     await _prefs.setString(_lastUserKey, jsonEncode(user.toJson()));
+    if (_system?.id case final id?) {
+      await _prefs.setString(_serverIdKey, id);
+    } else {
+      await _prefs.remove(_serverIdKey);
+    }
     if (_offline?.userId != user.id)
       _offline = await OfflineStore.open(_url!, user.id);
     if (!kIsWeb) _cache = await BookCache.open(_url!, user.id);

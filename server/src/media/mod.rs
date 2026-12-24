@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod chapters;
 pub mod comic;
+pub mod disc;
 pub mod epub;
 pub mod fb2;
 pub mod mobi;
@@ -29,7 +30,7 @@ pub const AUDIO_KINDS: &str = "('audiobook', 'audiodrama')";
 #[serde(rename_all = "lowercase")]
 #[sqlx(rename_all = "lowercase")]
 pub enum AudioUnit {
-    /// Alle Dateien eines Ordners zusammen (Kapitel, CDs)
+    /// Alle Dateien eines Ordners zusammen, auch die in seinen CD-Ordnern
     Folder,
     /// Jede Datei für sich (einzelne Folgen)
     File,
@@ -187,8 +188,9 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf], unit: AudioUnit) -> Met
         meta.file_hashes = files.iter().map(|f| koreader_hash(f)).collect();
     }
     if meta.title.as_deref().is_none_or(|t| t.trim().is_empty()) {
-        let source = if files.len() > 1 {
-            first.parent().unwrap_or(first)
+        let whole_folder = kind.is_audio() && unit == AudioUnit::Folder;
+        let source = if whole_folder && (files.len() > 1 || disc::folder(first).is_some()) {
+            disc::book_dir(first).unwrap_or(first)
         } else {
             first.as_path()
         };

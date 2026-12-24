@@ -6,7 +6,8 @@ import 'package:path_provider/path_provider.dart';
 
 /// Zwischenspeicher für zuletzt gelesene Bücher, je Konto. Anders als „Offline speichern“
 /// passiert das von selbst: Beim ersten Öffnen läuft die Datei mit, danach öffnet das Buch
-/// sofort. Ist die Grenze erreicht, fliegen die am längsten nicht geöffneten Bücher raus.
+/// sofort. Die Dateigröße gehört zum Namen: Nach „Neue Fassung hochladen“ wird neu geladen.
+/// Ist die Grenze erreicht, fliegen die am längsten nicht geöffneten Bücher raus.
 class BookCache {
   BookCache(this._root);
 
@@ -20,12 +21,12 @@ class BookCache {
     return BookCache(Directory('${base.path}/books/$account'));
   }
 
-  File _file(int id, int position, String format) =>
-      File('${_root.path}/$id-$position.$format');
+  File _file(int id, int position, String format, int size) =>
+      File('${_root.path}/$id-$position-$size.$format');
 
   /// Datei aus dem Speicher; zählt als gerade gelesen.
-  Future<File?> get(int id, int position, String format) async {
-    final f = _file(id, position, format);
+  Future<File?> get(int id, int position, String format, int size) async {
+    final f = _file(id, position, format, size);
     if (!await f.exists()) return null;
     await f.setLastModified(DateTime.now()).catchError((_) {});
     return f;
@@ -37,6 +38,7 @@ class BookCache {
     int id,
     int position,
     String format,
+    int size,
     Stream<List<int>> data,
     int? length, {
     required int limitBytes,
@@ -46,7 +48,7 @@ class BookCache {
       yield* data;
       return;
     }
-    final target = _file(id, position, format);
+    final target = _file(id, position, format, size);
     final part = File('${target.path}.part');
     await _root.create(recursive: true);
     final sink = part.openWrite();
@@ -70,11 +72,12 @@ class BookCache {
     }
   }
 
-  File _page(int id, int number) => File('${_root.path}/$id-p$number.page');
+  File _page(int id, int number, int size) =>
+      File('${_root.path}/$id-p$number-$size.page');
 
   /// Einzelne Comic-Seite aus dem Speicher; zählt als gerade gelesen.
-  Future<List<int>?> page(int id, int number) async {
-    final f = _page(id, number);
+  Future<List<int>?> page(int id, int number, int size) async {
+    final f = _page(id, number, size);
     if (!await f.exists()) return null;
     await f.setLastModified(DateTime.now()).catchError((_) {});
     return f.readAsBytes();
@@ -83,10 +86,11 @@ class BookCache {
   Future<void> keepPage(
     int id,
     int number,
+    int size,
     List<int> bytes, {
     required int limitBytes,
   }) async {
-    final target = _page(id, number);
+    final target = _page(id, number, size);
     final part = File('${target.path}.part');
     await _root.create(recursive: true);
     await part.writeAsBytes(bytes, flush: true);

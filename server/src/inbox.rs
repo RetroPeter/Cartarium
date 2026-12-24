@@ -145,6 +145,11 @@ pub struct Entry {
     pub files: Vec<PathBuf>,
 }
 
+fn is_hidden(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+}
+
 /// Eine Datei bzw. einen Hörbuch-Ordner als Eintrag erkennen.
 pub fn entry(path: &Path) -> Option<Entry> {
     let name = path.file_name()?.to_string_lossy();
@@ -160,10 +165,15 @@ pub fn entry(path: &Path) -> Option<Entry> {
             files: vec![path.to_path_buf()],
         });
     }
-    let mut files: Vec<PathBuf> = std::fs::read_dir(path)
-        .ok()?
+    // Wie beim Einlesen: die Dateien des Ordners samt denen in seinen CD-Ordnern
+    let mut files: Vec<PathBuf> = walkdir::WalkDir::new(path)
+        .min_depth(1)
+        .max_depth(2)
+        .into_iter()
         .flatten()
-        .map(|e| e.path())
+        .map(|e| e.into_path())
+        .filter(|p| p.parent() == Some(path) || media::disc::book_dir(p) == Some(path))
+        .filter(|p| p.is_file() && !is_hidden(p))
         .filter(|p| media::classify(p).is_some_and(|(k, _)| k == Kind::Audiobook))
         .collect();
     files.sort_by(|a, b| media::natural_cmp(&a.to_string_lossy(), &b.to_string_lossy()));

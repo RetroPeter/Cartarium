@@ -35,7 +35,17 @@ pub fn read(files: &[PathBuf], unit: AudioUnit) -> ReadResult {
             let track = text(&ItemKey::TrackTitle);
             match unit {
                 // Das Album ist der Buchtitel; bei einer einzelnen Datei notfalls ihr Titel.
-                AudioUnit::Folder => meta.title = album.or(track.filter(|_| files.len() == 1)),
+                AudioUnit::Folder => {
+                    let in_disc = super::disc::folder(path).is_some();
+                    let album = album.and_then(|a| {
+                        if in_disc {
+                            super::disc::strip(&a)
+                        } else {
+                            Some(a)
+                        }
+                    });
+                    meta.title = album.or(track.filter(|_| files.len() == 1 && !in_disc));
+                }
                 // Jede Datei ein Titel: Das Album fasst die Folgen als Reihe zusammen.
                 AudioUnit::File => {
                     if let Some(name) = album.filter(|a| track.as_ref() != Some(a)) {

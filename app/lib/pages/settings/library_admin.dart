@@ -10,6 +10,7 @@ import '../../widgets/book_tiles.dart';
 import '../../widgets/common.dart';
 import '../../metadata/auto_match_settings.dart';
 import '../library_picker.dart';
+import 'library_list.dart';
 import 'library_overlap.dart';
 
 /// Bibliotheken anlegen, einlesen und entfernen (nur Admins).
@@ -280,160 +281,44 @@ class _LibrariesState extends State<_Libraries> {
       _load();
   }
 
-  /// Andere Bibliothek, deren Ordner sich mit einem Ordner von [lib] überschneidet
-  static String? _overlap(Library lib, List<Library> all) {
-    final others = [
-      for (final o in all)
-        if (o.id != lib.id) (o.name, o.paths),
-    ];
-    for (final path in lib.paths) {
-      if (overlappingLibrary(path, others) case final name?) return name;
+  Future<void> _act(Library lib, LibraryAction action) async {
+    final l = context.l;
+    switch (action) {
+      case LibraryAction.audio:
+        await _audioSettings(lib);
+      case LibraryAction.autoMatch:
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AutoMatchSettingsPage(library: lib),
+          ),
+        );
+      case LibraryAction.scan:
+        if (await run(context, () => context.repo.scanLibrary(lib.id))) _load();
+      case LibraryAction.delete:
+        if (!await confirm(
+          context,
+          l.deleteLibraryConfirm(lib.name),
+          action: l.delete,
+          danger: true,
+        ))
+          return;
+        if (mounted &&
+            await run(context, () => context.repo.deleteLibrary(lib.id)))
+          _load();
     }
-    return null;
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l;
-    final skin = context.skin;
     if (_error != null) return ErrorView(_error!, onRetry: _load);
     final libs = _libraries;
     if (libs == null) return const Center(child: CircularProgressIndicator());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final lib in libs)
-          Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          lib.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${lib.paths.join(', ')} · ${l.bookCount(lib.bookCount)}',
-                          style: TextStyle(color: skin.muted, fontSize: 13),
-                        ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              textStyle: const TextStyle(fontSize: 13),
-                            ),
-                            onPressed: lib.busy
-                                ? null
-                                : () => _audioSettings(lib),
-                            icon: const Icon(Icons.tune, size: 16),
-                            label: Text(
-                              l.audioSummary(
-                                lib.audioKind == BookKind.audiodrama
-                                    ? l.navAudiodramas
-                                    : l.navAudiobooks,
-                                lib.audioUnit == AudioUnit.file
-                                    ? l.audioUnitFile
-                                    : l.audioUnitFolder,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (_overlap(lib, libs) case final other?)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              l.libraryOverlapCard(other),
-                              style: const TextStyle(
-                                color: Skin.danger,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: lib.scanning || lib.waiting
-                                ? skin.accent
-                                : Skin.ok,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          lib.scanning
-                              ? l.scanning
-                              : lib.waiting
-                              ? l.scanWaiting
-                              : l.ready,
-                          style: TextStyle(fontSize: 13, color: skin.body),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l.autoMatch,
-                    icon: Icon(Icons.auto_fix_high, color: skin.accent),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => AutoMatchSettingsPage(library: lib),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l.scanNow,
-                    icon: Icon(Icons.refresh, color: skin.accent),
-                    onPressed: lib.scanning || lib.waiting
-                        ? null
-                        : () async {
-                            if (await run(
-                              context,
-                              () => context.repo.scanLibrary(lib.id),
-                            ))
-                              _load();
-                          },
-                  ),
-                  IconButton(
-                    tooltip: l.delete,
-                    icon: Icon(Icons.delete_outline, color: skin.muted),
-                    onPressed: () async {
-                      if (!await confirm(
-                        context,
-                        l.deleteLibraryConfirm(lib.name),
-                        action: l.delete,
-                        danger: true,
-                      ))
-                        return;
-                      if (context.mounted &&
-                          await run(
-                            context,
-                            () => context.repo.deleteLibrary(lib.id),
-                          ))
-                        _load();
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
+        LibraryList(libraries: libs, onAction: _act),
+        const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: _add,
           icon: const Icon(Icons.create_new_folder_outlined),

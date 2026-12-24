@@ -59,11 +59,14 @@ enum BookSort {
 
 class SystemInfo {
   SystemInfo.fromJson(Json j)
-    : version = j['version'] as String,
+    : id = j['id'] as String?,
+      version = j['version'] as String,
       setupRequired = j['setup_required'] as bool,
       oidcEnabled = j['oidc_enabled'] as bool,
       oidcLabel = j['oidc_button_label'] as String?;
 
+  /// Feste Nummer des Servers, unter jeder Adresse gleich; fehlt vor 1.0.14
+  final String? id;
   final String version;
   final bool setupRequired;
   final bool oidcEnabled;
@@ -190,6 +193,7 @@ class BookFile {
       size = j['size'] as int,
       durationMs = j['duration_ms'] as int?,
       path = j['path'] as String?,
+      disc = j['disc'] as String?,
       chapters = [
         for (final c in j['chapters'] as List? ?? const [])
           (
@@ -205,6 +209,9 @@ class BookFile {
 
   /// Pfad auf dem Server; nur für Admins geliefert
   final String? path;
+
+  /// CD-Ordner, in dem die Datei liegt („CD1“)
+  final String? disc;
 
   /// Kapitel innerhalb der Datei (M4B); leer, wenn sie keine hat
   final List<({Duration start, String title})> chapters;
@@ -343,6 +350,7 @@ class Library {
           : BookKind.audiobook,
       audioUnit = j['audio_unit'] == 'file' ? AudioUnit.file : AudioUnit.folder,
       bookCount = j['book_count'] as int,
+      audioCount = j['audio_count'] as int?,
       scanning = j['scanning'] as bool,
       waiting = j['waiting'] == true;
 
@@ -354,6 +362,9 @@ class Library {
   final BookKind audioKind;
   final AudioUnit audioUnit;
   final int bookCount;
+
+  /// Davon Titel zum Hören; fehlt bei Servern vor 1.0.14
+  final int? audioCount;
   final bool scanning;
 
   bool get busy => scanning || waiting;

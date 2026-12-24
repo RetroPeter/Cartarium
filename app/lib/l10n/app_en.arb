@@ -746,7 +746,6 @@
   "audioUnitFileHint": "Each file is a title of its own, even if many share a folder.",
   "audioKindQuestion": "Audio files belong to",
   "audioKindHint": "E-books and comics in this library stay what they are.",
-  "audioSummary": "Audio files: {kind} · {unit}",
   "audioUnitChangeConfirm": "The library will be read again and split differently. Listening progress is kept for only some of the titles.",
   "audioUnitChangeAction": "Change",
   "err_library_scanning": "The library is being scanned right now. Please try again afterwards.",
@@ -770,5 +769,12 @@
   "err_http_not_local": "The app only connects without encryption (http) inside your own network. Please use https for this address.",
   "err_invalid_server_url": "This is not a valid server address.",
   "err_certificate": "The server's certificate is not valid, so the app does not connect.",
-  "err_wrong_server": "This is not a Cartarium server."
+  "err_wrong_server": "This is not a Cartarium server.",
+  "discSummary": "{count, plural, =1{1 file} other{{count} files}} · {size}{duration, select, none{} other{ · {duration}}}",
+  "titleCount": "{count, plural, =0{No titles} =1{1 title} other{{count} titles}}",
+  "libraryGroupInfo": "{count, plural, =1{1 library} other{{count} libraries}}",
+  "perFolder": "per folder",
+  "perFile": "per file",
+  "audioSettings": "Audiobooks or audio dramas",
+  "libraryActions": "Actions"
 }

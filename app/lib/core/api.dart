@@ -81,7 +81,9 @@ class Api {
   }
 
   final Dio _dio;
-  final void Function(Tokens?)? onTokens;
+
+  /// Speichert neue Tokens; erst danach werden sie benutzt.
+  final FutureOr<void> Function(Tokens?)? onTokens;
   final void Function()? onSignedOut;
   Tokens? _tokens;
   Future<bool>? _refreshing;
@@ -162,21 +164,23 @@ class Api {
         data: {'refresh_token': refresh},
         options: Options(extra: {'auth': false}),
       );
-      _setTokens(Tokens.fromJson(r.data!));
+      await _setTokens(Tokens.fromJson(r.data!));
       return true;
     } on DioException catch (e) {
       // Nur bei abgelehntem Token abmelden; ohne Netz bleibt die Sitzung
       if (e.response?.statusCode == 401) {
-        _setTokens(null);
+        await _setTokens(null);
         onSignedOut?.call();
       }
       return false;
     }
   }
 
-  void _setTokens(Tokens? t) {
+  /// Der Server verwirft das alte Erneuerungs-Token, sobald die neuen in Gebrauch sind.
+  /// Deshalb liegen sie vorher sicher im Speicher.
+  Future<void> _setTokens(Tokens? t) async {
     _tokens = t;
-    onTokens?.call(t);
+    await onTokens?.call(t);
   }
 
   /// Anmeldung, Einrichtung und OIDC-Austausch liefern alle neue Tokens.
@@ -188,7 +192,7 @@ class Api {
       body: body,
       auth: false,
     );
-    _setTokens(Tokens.fromJson(data));
+    await _setTokens(Tokens.fromJson(data));
   }
 
   Future<void> signOut() async {
@@ -205,7 +209,7 @@ class Api {
         // Abmelden klappt lokal auch ohne Server
       }
     }
-    _setTokens(null);
+    await _setTokens(null);
   }
 
   Future<T> request<T>(

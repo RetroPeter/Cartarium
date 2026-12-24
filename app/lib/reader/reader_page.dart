@@ -134,7 +134,7 @@ class _ReaderPageState extends State<ReaderPage> {
         final format = widget.file.format;
         final f =
             _store?.file(id, widget.file) ??
-            await _cache?.get(id, position, format);
+            await _cache?.get(id, position, format, widget.file.size);
         if (f != null && await f.exists())
           return BookData(f.openRead(), await f.length());
         final (data, length) = await _repo.fileStream(id, position);
@@ -147,6 +147,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   id,
                   position,
                   format,
+                  widget.file.size,
                   data,
                   length,
                   limitBytes: limit,
@@ -155,14 +156,14 @@ class _ReaderPageState extends State<ReaderPage> {
         );
       };
     local.pageSource = (id, number) async {
-      final cached = await _cache?.page(id, number);
+      final cached = await _cache?.page(id, number, widget.file.size);
       if (cached != null) return cached;
       final bytes = await _repo.comicPage(id, number);
       final limit = _settings.cacheMb * 1024 * 1024;
       if (limit > 0)
         unawaited(
           _cache
-              ?.keepPage(id, number, bytes, limitBytes: limit)
+              ?.keepPage(id, number, widget.file.size, bytes, limitBytes: limit)
               .catchError((_) {}),
         );
       return bytes;
@@ -303,7 +304,8 @@ class _ReaderPageState extends State<ReaderPage> {
     if (!_isComic || file.position != 0 || count == 0) return null;
     if (local != null &&
         (_store?.file(widget.book.id, file) != null ||
-            await _cache?.get(widget.book.id, 0, file.format) != null))
+            await _cache?.get(widget.book.id, 0, file.format, file.size) !=
+                null))
       return null;
     return {
       'count': count,

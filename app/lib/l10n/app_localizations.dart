@@ -4570,12 +4570,6 @@ abstract class L {
   /// **'E-Books und Comics in dieser Bibliothek bleiben, was sie sind.'**
   String get audioKindHint;
 
-  /// No description provided for @audioSummary.
-  ///
-  /// In de, this message translates to:
-  /// **'Audiodateien: {kind} · {unit}'**
-  String audioSummary(String kind, String unit);
-
   /// No description provided for @audioUnitChangeConfirm.
   ///
   /// In de, this message translates to:
@@ -4719,6 +4713,48 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Dies ist kein Cartarium Server.'**
   String get err_wrong_server;
+
+  /// No description provided for @discSummary.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Datei} other{{count} Dateien}} · {size}{duration, select, none{} other{ · {duration}}}'**
+  String discSummary(int count, String size, String duration);
+
+  /// No description provided for @titleCount.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =0{Keine Titel} =1{1 Titel} other{{count} Titel}}'**
+  String titleCount(int count);
+
+  /// No description provided for @libraryGroupInfo.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{1 Bibliothek} other{{count} Bibliotheken}}'**
+  String libraryGroupInfo(int count);
+
+  /// No description provided for @perFolder.
+  ///
+  /// In de, this message translates to:
+  /// **'pro Ordner'**
+  String get perFolder;
+
+  /// No description provided for @perFile.
+  ///
+  /// In de, this message translates to:
+  /// **'pro Datei'**
+  String get perFile;
+
+  /// No description provided for @audioSettings.
+  ///
+  /// In de, this message translates to:
+  /// **'Hörbücher oder Hörspiele'**
+  String get audioSettings;
+
+  /// No description provided for @libraryActions.
+  ///
+  /// In de, this message translates to:
+  /// **'Aktionen'**
+  String get libraryActions;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

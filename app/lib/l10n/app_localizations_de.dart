@@ -2640,11 +2640,6 @@ class LDe extends L {
       'E-Books und Comics in dieser Bibliothek bleiben, was sie sind.';
 
   @override
-  String audioSummary(String kind, String unit) {
-    return 'Audiodateien: $kind · $unit';
-  }
-
-  @override
   String get audioUnitChangeConfirm =>
       'Die Bibliothek wird neu eingelesen und anders aufgeteilt. Der Hörstand bleibt dabei nur für einen Teil der Titel erhalten.';
 
@@ -2727,4 +2722,54 @@ class LDe extends L {
 
   @override
   String get err_wrong_server => 'Dies ist kein Cartarium Server.';
+
+  @override
+  String discSummary(int count, String size, String duration) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Dateien',
+      one: '1 Datei',
+    );
+    String _temp1 = intl.Intl.selectLogic(duration, {
+      'none': '',
+      'other': ' · $duration',
+    });
+    return '$_temp0 · $size$_temp1';
+  }
+
+  @override
+  String titleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Titel',
+      one: '1 Titel',
+      zero: 'Keine Titel',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String libraryGroupInfo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Bibliotheken',
+      one: '1 Bibliothek',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get perFolder => 'pro Ordner';
+
+  @override
+  String get perFile => 'pro Datei';
+
+  @override
+  String get audioSettings => 'Hörbücher oder Hörspiele';
+
+  @override
+  String get libraryActions => 'Aktionen';
 }

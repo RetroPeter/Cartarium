@@ -19,6 +19,8 @@ pub struct Library {
     audio_kind: Kind,
     audio_unit: AudioUnit,
     book_count: i64,
+    /// Davon Titel zum Hören
+    audio_count: i64,
     scanning: bool,
     /// Wartet in der Warteschlange auf ihren Scan
     waiting: bool,
@@ -39,8 +41,8 @@ pub async fn can_access(db: &SqlitePool, user: &CurrentUser, library_id: i64) ->
 }
 
 async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
-    let (name, audio_kind, audio_unit, book_count): (String, Kind, AudioUnit, i64) =
-        sqlx::query_as("SELECT name, audio_kind, audio_unit, (SELECT COUNT(*) FROM books WHERE library_id = l.id AND missing_since IS NULL) FROM libraries l WHERE id = ?")
+    let (name, audio_kind, audio_unit): (String, Kind, AudioUnit) =
+        sqlx::query_as("SELECT name, audio_kind, audio_unit FROM libraries WHERE id = ?")
             .bind(id)
             .fetch_optional(&state.db)
             .await?
@@ -50,6 +52,13 @@ async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
             .bind(id)
             .fetch_all(&state.db)
             .await?;
+    let (book_count, audio_count) = sqlx::query_as(&format!(
+        "SELECT COUNT(*), COUNT(CASE WHEN kind IN {AUDIO_KINDS} THEN 1 END)
+         FROM books WHERE library_id = ? AND missing_since IS NULL"
+    ))
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
     let scanning = state.scanning.lock().is_ok_and(|s| s.contains(&id));
     let waiting = state.scan_waiting.lock().is_ok_and(|w| w.contains(&id));
     Ok(Library {
@@ -59,6 +68,7 @@ async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
         audio_kind,
         audio_unit,
         book_count,
+        audio_count,
         scanning,
         waiting,
     })

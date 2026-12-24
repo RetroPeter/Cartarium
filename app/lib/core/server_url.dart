@@ -39,6 +39,10 @@ bool isLocalHost(String rawHost) {
     // fc00::/7 (privat) und fe80::/10 (Link-Local)
     return first & 0xfe00 == 0xfc00 || first & 0xffc0 == 0xfe80;
   }
+  // Führende Nullen liest das System als Oktalzahl: 010.0.0.1 ist 8.0.0.1
+  if (RegExp(r'(^|\.)0\d').hasMatch(host) && !host.contains(RegExp('[a-z]'))) {
+    return false;
+  }
   final parts = host.split('.');
   if (parts.length == 4 && parts.every(RegExp(r'^\d+$').hasMatch)) {
     final n = parts.map(int.parse).toList();
@@ -50,6 +54,8 @@ bool isLocalHost(String rawHost) {
         n[0] == 169 && n[1] == 254 ||
         n[0] == 100 && n[1] >= 64 && n[1] <= 127;
   }
-  return parts.length == 1 ||
+  // 134744072 und 0x08080808 sind Schreibweisen von 8.8.8.8, keine Gerätenamen
+  final number = RegExp(r'^(\d+|0x[0-9a-f]*)$').hasMatch(host);
+  return parts.length == 1 && !number ||
       const ['.local', '.lan', '.home.arpa', '.internal'].any(host.endsWith);
 }

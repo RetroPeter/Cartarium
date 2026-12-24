@@ -1,6 +1,6 @@
 use crate::auth::{self, CurrentUser};
 use crate::error::{ApiError, ApiResult};
-use crate::media::SeriesEntry;
+use crate::media::{SeriesEntry, disc};
 use crate::routes::libraries::can_access;
 use crate::state::AppState;
 use crate::{names, now};
@@ -469,6 +469,10 @@ pub async fn delete(
         .bind(id)
         .fetch_all(&state.db)
         .await?;
+    let roots: Vec<String> = sqlx::query_scalar("SELECT path FROM library_paths")
+        .fetch_all(&state.db)
+        .await?;
+    let roots: Vec<std::path::PathBuf> = roots.into_iter().map(Into::into).collect();
     // Erst die Dateien: schlägt das fehl, bleibt das Buch sichtbar und nichts ist halb gelöscht
     let failed = tokio::task::spawn_blocking(move || {
         let mut failed = false;
@@ -476,8 +480,10 @@ pub async fn delete(
             let path = std::path::Path::new(path);
             match std::fs::remove_file(path) {
                 Ok(()) => {
-                    if let Some(dir) = path.parent() {
-                        // Nur wenn leer; ein Ordner mit anderen Büchern bleibt
+                    // Nur wenn leer; ein Ordner mit anderen Büchern bleibt.
+                    // Beim CD-Ordner danach auch der des Buchs, nie der einer Bibliothek
+                    let dirs = path.parent().into_iter().chain(disc::book_dir(path));
+                    for dir in dirs.filter(|d| !roots.iter().any(|r| d == r)) {
                         let _ = std::fs::remove_dir(dir);
                     }
                 }
@@ -567,6 +573,9 @@ pub struct BookFile {
     /// Pfad, wie der Server die Datei sieht; nur für Admins (verrät den Aufbau der Ablage)
     #[serde(skip_serializing_if = "Option::is_none")]
     path: Option<String>,
+    /// CD-Ordner, in dem die Datei liegt („CD1“)
+    #[sqlx(skip)]
+    disc: Option<String>,
     /// Kapitel der Datei (M4B), vom Scan als JSON gespeichert
     #[sqlx(json(nullable))]
     chapters: Option<Vec<crate::media::chapters::Chapter>>,
@@ -649,13 +658,19 @@ pub async fn detail(db: &SqlitePool, user: &CurrentUser, id: i64) -> ApiResult<B
             .await?;
     book.tags = names::tags_of(db, id).await?;
     book.files = sqlx::query_as(
-        "SELECT position, format, size, duration_ms, CASE WHEN ? THEN path END AS path, chapters
+        "SELECT position, format, size, duration_ms, path, chapters
          FROM book_files WHERE book_id = ? ORDER BY position",
     )
-    .bind(user.is_admin)
     .bind(id)
     .fetch_all(db)
     .await?;
+    for file in &mut book.files {
+        let path = file.path.as_deref().map(std::path::Path::new);
+        file.disc = path.and_then(disc::folder).map(str::to_owned);
+        if !user.is_admin {
+            file.path = None;
+        }
+    }
     book.progress = load_progress(db, user_id, id).await?;
     Ok(book)
 }

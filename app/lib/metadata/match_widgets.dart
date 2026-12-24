@@ -112,10 +112,14 @@ class HitCover extends StatelessWidget {
     super.key,
     this.width = 40,
     this.fit = BoxFit.cover,
+    this.square = false,
   });
   final String? url;
   final double width;
   final BoxFit fit;
+
+  /// Hörbücher haben quadratische Cover.
+  final bool square;
 
   @override
   Widget build(BuildContext context) {
@@ -123,7 +127,7 @@ class HitCover extends StatelessWidget {
     final empty = Icon(Icons.image_not_supported_outlined, color: skin.muted);
     return SizedBox(
       width: width,
-      height: width * 1.5,
+      height: square ? width : width * 1.5,
       child: url == null
           ? DecoratedBox(
               decoration: BoxDecoration(
@@ -136,7 +140,8 @@ class HitCover extends StatelessWidget {
               borderRadius: BorderRadius.circular(4),
               child: HitImage(
                 url!,
-                fit: fit,
+                // Hochkant-Cover eines Hörbuchs ganz zeigen
+                fit: square ? BoxFit.contain : fit,
                 alignment: Alignment.bottomCenter,
                 fallback: empty,
               ),
@@ -151,6 +156,7 @@ class CoverCompare extends StatelessWidget {
     required this.current,
     required this.title,
     required this.url,
+    required this.square,
     required this.take,
     required this.locked,
     required this.onTake,
@@ -159,17 +165,21 @@ class CoverCompare extends StatelessWidget {
   final MatchCurrent current;
   final String title;
   final String url;
+
+  /// Hörbuch oder Hörspiel: quadratische Rahmen
+  final bool square;
   final bool take;
   final bool locked;
   final ValueChanged<bool> onTake;
-
-  static const _width = 90.0;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l;
     final skin = context.skin;
     final label = TextStyle(color: skin.muted, fontSize: 12);
+    final width = square ? 120.0 : 90.0;
+    final height = square ? width : width * 1.5;
+    const gap = EdgeInsets.all(4);
     // Beide Cover gleich groß, mittig, Beschriftung in gleich hoher Zeile darunter
     Widget column(Widget cover, Widget caption) => Column(
       mainAxisSize: MainAxisSize.min,
@@ -193,22 +203,25 @@ class CoverCompare extends StatelessWidget {
                 author: '',
                 hasCover: current.hasCover,
                 width: 360,
+                square: square,
               ),
               child: Padding(
-                padding: const EdgeInsets.all(4),
+                padding: gap,
                 child: BookCover(
                   bookId: current.bookId,
                   title: title,
                   author: '',
                   hasCover: current.hasCover,
-                  width: _width,
+                  width: width,
+                  square: square,
                 ),
               ),
             ),
             Text(l.matchNow, style: label),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, _width * 0.75 - 8, 16, 0),
+            // Pfeil (24 hoch) auf halber Höhe der Cover
+            padding: EdgeInsets.fromLTRB(16, gap.top + height / 2 - 12, 16, 0),
             child: Icon(Icons.arrow_forward, color: skin.muted),
           ),
           column(
@@ -224,8 +237,13 @@ class CoverCompare extends StatelessWidget {
                   ),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: HitCover(url, width: _width, fit: BoxFit.contain),
+                  padding: gap,
+                  child: HitCover(
+                    url,
+                    width: width,
+                    fit: BoxFit.contain,
+                    square: square,
+                  ),
                 ),
               ),
             ),

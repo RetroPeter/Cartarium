@@ -1,4 +1,5 @@
 use crate::media::{self, AudioUnit, Kind, Meta};
+use crate::merge;
 use crate::names::{self, Names};
 use crate::now;
 use crate::state::AppState;
@@ -290,7 +291,7 @@ fn collect(roots: &[String], audio_kind: Kind, audio_unit: AudioUnit) -> (Vec<Un
             if kind.is_audio() {
                 let file = entry.path();
                 let group = match audio_unit {
-                    AudioUnit::Folder => file.parent().unwrap_or(Path::new(root)),
+                    AudioUnit::Folder => media::disc::book_dir(file).unwrap_or(Path::new(root)),
                     AudioUnit::File => file,
                 };
                 let group = audio_groups.entry(group.to_path_buf()).or_default();
@@ -394,6 +395,11 @@ async fn save(
     .fetch_one(&mut *tx)
     .await?;
 
+    let old_places = if unit.kind.is_audio() {
+        merge::old_places(&mut tx, unit.files.iter().map(|f| f.path.as_path())).await?
+    } else {
+        Vec::new()
+    };
     sqlx::query("DELETE FROM book_files WHERE book_id = ?")
         .bind(book_id)
         .execute(&mut *tx)
@@ -425,6 +431,8 @@ async fn save(
             .execute(&mut *tx)
             .await?;
     }
+
+    merge::follow_files(&mut tx, book_id, &old_places, &meta).await?;
 
     let keep: Vec<String> = if locked {
         Vec::new()
