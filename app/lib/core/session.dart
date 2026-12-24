@@ -11,6 +11,7 @@ import 'api.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'server_url.dart';
+import 'web_url.dart' show secureContext;
 
 /// Verbindung zum Server und angemeldeter Benutzer. Die Oberfläche hört auf Änderungen.
 class Session extends ChangeNotifier {
@@ -93,9 +94,9 @@ class Session extends ChangeNotifier {
   /// Mit der gespeicherten Anmeldung weitermachen, sofern es eine gibt. Nur wenn der
   /// Server sie ablehnt, ist sie weg; bei jedem anderen Fehler bleibt sie gespeichert.
   Future<void> _resume() async {
-    final refresh = await _secure.read(key: _refreshKey);
-    if (refresh == null) return;
-    api.useTokens(Tokens(await _secure.read(key: _accessKey) ?? '', refresh));
+    final tokens = await _readTokens();
+    if (tokens == null) return;
+    api.useTokens(tokens);
     try {
       await refreshAccount();
     } on ApiException {
@@ -143,10 +144,38 @@ class Session extends ChangeNotifier {
     );
   }
 
+  // Die Anmeldung liegt im Schlüsselspeicher des Systems. Im Browser auf einer
+  // http-Seite im eigenen Netz kann er nicht verschlüsseln; dort liegt sie
+  // unverschlüsselt im Speicher des Browsers wie die übrigen Einstellungen.
   Future<void> _storeTokens(Tokens? t) async {
     if (t == null) return _forget();
+    if (!secureContext) {
+      await _prefs.setString(_refreshKey, t.refresh);
+      await _prefs.setString(_accessKey, t.access);
+      return;
+    }
     await _secure.write(key: _refreshKey, value: t.refresh);
     await _secure.write(key: _accessKey, value: t.access);
+  }
+
+  Future<Tokens?> _readTokens() async {
+    final (refresh, access) = secureContext
+        ? (
+            await _secure.read(key: _refreshKey),
+            await _secure.read(key: _accessKey),
+          )
+        : (_prefs.getString(_refreshKey), _prefs.getString(_accessKey));
+    return refresh == null ? null : Tokens(access ?? '', refresh);
+  }
+
+  Future<void> _deleteTokens() async {
+    if (!secureContext) {
+      await _prefs.remove(_refreshKey);
+      await _prefs.remove(_accessKey);
+      return;
+    }
+    await _secure.delete(key: _refreshKey);
+    await _secure.delete(key: _accessKey);
   }
 
   /// Abgemeldet oder Anmeldung abgelehnt (Konto gelöscht, Passwort geändert):
@@ -159,8 +188,7 @@ class Session extends ChangeNotifier {
   Future<void> _deleteAccount() async {
     _user = null;
     _offlineUser = null;
-    await _secure.delete(key: _refreshKey);
-    await _secure.delete(key: _accessKey);
+    await _deleteTokens();
     final last = _lastUser;
     final store =
         _offline ??
@@ -210,8 +238,7 @@ class Session extends ChangeNotifier {
       if (!fixedServer && candidate != serverUrl) {
         _offline = null;
         await _moveOffline(candidate);
-        await _secure.delete(key: _refreshKey);
-        await _secure.delete(key: _accessKey);
+        await _deleteTokens();
         await _prefs.setString(_serverKey, candidate);
       }
       break;
@@ -311,9 +338,7 @@ class Session extends ChangeNotifier {
     final url = serverUrl;
     if (url == null) return;
     _connectTo(url);
-    final refresh = await _secure.read(key: _refreshKey);
-    if (refresh != null)
-      api.useTokens(Tokens(await _secure.read(key: _accessKey) ?? '', refresh));
+    if (await _readTokens() case final tokens?) api.useTokens(tokens);
     await _startOffline();
     notifyListeners();
   }

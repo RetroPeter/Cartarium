@@ -12,3 +12,7 @@ String? takeOidcCodeFromUrl() {
     );
   return code;
 }
+
+/// Nur auf https oder localhost bietet der Browser die Verschlüsselung an,
+/// die der Schlüsselspeicher braucht; auf http im eigenen Netz fehlt sie.
+bool get secureContext => web.window.isSecureContext;
