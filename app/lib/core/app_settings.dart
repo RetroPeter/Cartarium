@@ -78,8 +78,10 @@ class AppSettings extends ChangeNotifier {
     shown ? next.remove(kind) : next.add(kind);
     final names = [for (final k in next) k.name];
     await _prefs.setStringList(_hiddenKindsKey, names);
+    // Der Server nimmt die Arten aus allen Listen: erst dort ablegen, dann neu aufbauen,
+    // sonst laden die Listen noch den alten Stand. Ohne Netz baut die App trotzdem neu.
+    await _repo?.patchPreferences({_hiddenKindsKey: names}).catchError((_) {});
     notifyListeners();
-    _push({_hiddenKindsKey: names});
   }
 
   /// Größe des Buch-Zwischenspeichers in MB, 0 = aus (gilt pro Gerät)

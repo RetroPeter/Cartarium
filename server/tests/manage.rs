@@ -1041,3 +1041,51 @@ async fn password_change_can_be_disabled_per_account() {
     .await;
     assert_eq!(s, StatusCode::NO_CONTENT, "wieder erlaubt");
 }
+
+#[tokio::test]
+async fn deleting_a_library_removes_its_books_but_not_the_files() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    let id = effi_id(&ctx, &token).await;
+    call(
+        &ctx,
+        "PUT",
+        &format!("/api/v1/books/{id}/progress"),
+        Some(&token),
+        Some(json!({"percent": 40.0})),
+    )
+    .await;
+    let count = |q: &'static str| {
+        let (ctx, token) = (&ctx, &token);
+        async move {
+            let (s, v) = call(ctx, "GET", q, Some(token), None).await;
+            assert_eq!(s, StatusCode::OK, "{v}");
+            v["items"].as_array().unwrap().len()
+        }
+    };
+    assert_eq!(count("/api/v1/books?status=reading").await, 1);
+
+    let (s, _) = call(
+        &ctx,
+        "DELETE",
+        &format!("/api/v1/libraries/{lib}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    // Weder „Weiterlesen“ noch „Neu im Archiv“ zeigen die Bücher noch
+    assert_eq!(count("/api/v1/books?status=reading").await, 0);
+    assert_eq!(count("/api/v1/books").await, 0);
+    let (s, _) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books/{id}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert!(ctx.books_dir.join("effi.epub").exists());
+}

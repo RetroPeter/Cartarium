@@ -173,6 +173,14 @@ class LEn extends L {
       'Server unreachable. Check the address and your connection.';
 
   @override
+  String get errorApp =>
+      'An unexpected error occurred in the app. Please try again.';
+
+  @override
+  String get errorAppWeb =>
+      'An unexpected error occurred in the app. Details are in the browser console (F12).';
+
+  @override
   String errorGeneric(String code) {
     return 'Something went wrong ($code).';
   }

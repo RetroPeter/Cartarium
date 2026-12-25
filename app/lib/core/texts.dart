@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
@@ -11,7 +12,11 @@ extension Texts on BuildContext {
 /// Übersetzt einen Fehler des Servers in einen Satz für die Oberfläche.
 String errorText(BuildContext context, Object error) {
   final l = context.l;
-  if (error is! ApiException) return l.errorGeneric('app');
+  if (error is! ApiException) {
+    // Kein Fehler des Servers, sondern einer in der App: Einzelheiten für die Suche
+    debugPrint('Cartarium: $error');
+    return kIsWeb ? l.errorAppWeb : l.errorApp;
+  }
   return switch (error.code) {
     'network' => l.errorNetwork,
     'wrong_server' => l.err_wrong_server,

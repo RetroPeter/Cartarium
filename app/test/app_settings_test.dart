@@ -130,4 +130,35 @@ void main() {
     await phone.connect(server);
     expect(phone.autoSleep, isNull);
   });
+
+  test(
+    'Ausgeblendete Art liegt beim Server, bevor die Listen neu laden',
+    () async {
+      final server = _Server({});
+      final phone = await _device({});
+      await phone.connect(server);
+      Object? seen;
+      phone.addListener(() => seen = server.data['hidden_kinds']);
+      await phone.setKindShown(BookKind.ebook, false);
+      expect(seen, ['ebook']);
+    },
+  );
+
+  test('Ohne Server baut die App trotzdem neu auf', () async {
+    final phone = await _device({});
+    await phone.connect(_Offline());
+    var notified = false;
+    phone.addListener(() => notified = true);
+    await phone.setKindShown(BookKind.comic, false);
+    expect(notified, isTrue);
+    expect(phone.hiddenKinds, {BookKind.comic});
+  });
+}
+
+class _Offline extends _Server {
+  _Offline() : super({});
+
+  @override
+  Future<void> patchPreferences(Map<String, Object?> changes) async =>
+      throw ApiException('network');
 }

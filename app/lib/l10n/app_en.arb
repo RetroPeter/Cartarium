@@ -51,6 +51,8 @@
   "saved": "Saved",
   "loading": "Loading …",
   "errorNetwork": "Server unreachable. Check the address and your connection.",
+  "errorApp": "An unexpected error occurred in the app. Please try again.",
+  "errorAppWeb": "An unexpected error occurred in the app. Details are in the browser console (F12).",
   "errorGeneric": "Something went wrong ({code}).",
   "err_invalid_credentials": "Wrong username or password.",
   "err_too_many_attempts": "Too many failed attempts. Please wait 15 minutes.",

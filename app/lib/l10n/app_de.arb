@@ -51,6 +51,8 @@
   "saved": "Gespeichert",
   "loading": "Wird geladen …",
   "errorNetwork": "Server nicht erreichbar. Prüfe die Adresse und deine Verbindung.",
+  "errorApp": "In der App ist ein unerwarteter Fehler aufgetreten. Bitte versuche es noch einmal.",
+  "errorAppWeb": "In der App ist ein unerwarteter Fehler aufgetreten. Einzelheiten stehen in der Konsole des Browsers (F12).",
   "errorGeneric": "Etwas ist schiefgelaufen ({code}).",
   "@errorGeneric": {
     "placeholders": {

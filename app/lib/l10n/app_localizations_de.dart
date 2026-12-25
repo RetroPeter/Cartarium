@@ -174,6 +174,14 @@ class LDe extends L {
       'Server nicht erreichbar. Prüfe die Adresse und deine Verbindung.';
 
   @override
+  String get errorApp =>
+      'In der App ist ein unerwarteter Fehler aufgetreten. Bitte versuche es noch einmal.';
+
+  @override
+  String get errorAppWeb =>
+      'In der App ist ein unerwarteter Fehler aufgetreten. Einzelheiten stehen in der Konsole des Browsers (F12).';
+
+  @override
   String errorGeneric(String code) {
     return 'Etwas ist schiefgelaufen ($code).';
   }

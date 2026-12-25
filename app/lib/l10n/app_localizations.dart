@@ -400,6 +400,18 @@ abstract class L {
   /// **'Server nicht erreichbar. Prüfe die Adresse und deine Verbindung.'**
   String get errorNetwork;
 
+  /// No description provided for @errorApp.
+  ///
+  /// In de, this message translates to:
+  /// **'In der App ist ein unerwarteter Fehler aufgetreten. Bitte versuche es noch einmal.'**
+  String get errorApp;
+
+  /// No description provided for @errorAppWeb.
+  ///
+  /// In de, this message translates to:
+  /// **'In der App ist ein unerwarteter Fehler aufgetreten. Einzelheiten stehen in der Konsole des Browsers (F12).'**
+  String get errorAppWeb;
+
   /// No description provided for @errorGeneric.
   ///
   /// In de, this message translates to:

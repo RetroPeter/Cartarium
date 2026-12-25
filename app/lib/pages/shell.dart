@@ -56,7 +56,10 @@ class ShellState extends State<Shell> {
 
   /// In der Seitenleiste gewählte Bibliothek; `null` = alle
   int? _libraryId;
-  List<Library> _libraries = const [];
+  List<Library>? _loadedLibraries;
+
+  /// Was die Listen zeigen (ausgeblendete Arten, „Bibliothek“ im Menü); bei Änderung neu aufbauen
+  String? _content;
   bool _librariesOpen = false;
 
   /// Bücher, mit denen der Metadaten-Editor geöffnet wurde; `null` = alle
@@ -101,7 +104,13 @@ class ShellState extends State<Shell> {
         _poll = Timer(const Duration(seconds: 5), _loadOverview);
       }
       setState(() {
-        _libraries = libraries;
+        // Bibliothek angelegt, gelöscht oder umgestellt: Die Bereiche zeigen sonst
+        // weiter den alten Stand. Bloßes Einlesen ändert hier nichts.
+        if (_loadedLibraries case final before?
+            when _shape(before) != _shape(libraries)) {
+          _renewContent();
+        }
+        _loadedLibraries = libraries;
         _audioKinds = {
           if (stats.audiobooks > 0) BookKind.audiobook,
           if (stats.audiodramas > 0) BookKind.audiodrama,
@@ -117,12 +126,31 @@ class ShellState extends State<Shell> {
     }
   }
 
-  bool _shown(Area tab) {
+  /// Alle Bereiche außer den Einstellungen frisch aufbauen. Ein neuer Schlüssel am
+  /// Navigator ist nötig: Mit demselben `GlobalKey` hängt Flutter den alten Navigator
+  /// samt geladener Liste nur um.
+  void _renewContent() {
+    for (final tab in Area.values)
+      if (tab != Area.settings) _navigators[tab] = GlobalKey<NavigatorState>();
+  }
+
+  static String _shape(List<Library> libraries) => [
+    for (final l in libraries)
+      '${l.id}:${l.audioKind.name}:${l.audioUnit.name}',
+  ].join(',');
+
+  bool shown(Area tab) {
     final settings = context.app.settings;
-    bool audio(BookKind kind) =>
-        hasAudio(kind) && !settings.hiddenKinds.contains(kind);
+    bool visible(BookKind kind) => !settings.hiddenKinds.contains(kind);
+    bool audio(BookKind kind) => hasAudio(kind) && visible(kind);
     return !settings.hiddenAreas.contains(tab.name) &&
         switch (tab) {
+          // Nur Hörtitel eingeschaltet: Die Bibliothek wäre doppelt, außer es führt
+          // sonst kein Punkt im Menü zu den Büchern
+          Area.library =>
+            visible(BookKind.ebook) ||
+                visible(BookKind.comic) ||
+                !(shown(Area.audiobooks) || shown(Area.audiodramas)),
           Area.metadata =>
             context.app.session.user!.isAdmin ||
                 context.app.session.user!.canEdit,
@@ -193,11 +221,17 @@ class ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= Shell.wideBreakpoint;
-    // Ausgeblendete Inhalte geändert: Listen neu aufbauen (Profil und Verwaltung bleiben)
-    final hidden =
-        (context.app.settings.hiddenKinds.map((k) => k.name).toList()..sort())
-            .join(',');
-    if (!_shown(_tab)) {
+    // Ausgeblendete Inhalte geändert oder „Bibliothek“ im Menü ein-/ausgeblendet
+    // (Startseite: „Alle anzeigen“): Listen neu aufbauen, die Einstellungen bleiben
+    final shows =
+        '${(context.app.settings.hiddenKinds.map((k) => k.name).toList()..sort()).join(',')}'
+        '|${shown(Area.library)}';
+    // Erst mit geladenen Bibliotheken vergleichen: Vorher fehlen die Hörtitel noch
+    if (_loadedLibraries != null) {
+      if (_content != null && _content != shows) _renewContent();
+      _content = shows;
+    }
+    if (!shown(_tab)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => select(Area.home));
     }
     // Eigene Semantik-Grenze: Sonst blendet der innere Navigator die Seitenleiste für
@@ -212,11 +246,7 @@ class ShellState extends State<Shell> {
             // Bereiche werden erst beim ersten Öffnen aufgebaut
             _visited.contains(tab)
                 ? KeyedSubtree(
-                    key: ValueKey(
-                      tab == Area.settings
-                          ? '$tab'
-                          : '$tab|$hidden|${_navigators[tab].hashCode}',
-                    ),
+                    key: ValueKey('$tab|${_navigators[tab].hashCode}'),
                     child: NavigatorPopHandler(
                       onPopWithResult: (_) =>
                           _navigators[tab]!.currentState?.maybePop(),
@@ -238,8 +268,8 @@ class ShellState extends State<Shell> {
             _Sidebar(
               current: _tab,
               onSelect: select,
-              shown: _shown,
-              libraries: _libraries,
+              shown: shown,
+              libraries: _loadedLibraries ?? const [],
               libraryId: _libraryId,
               librariesOpen: _librariesOpen,
               onLibrary: selectLibrary,
@@ -260,10 +290,9 @@ class ShellState extends State<Shell> {
     }
     final l = context.l;
     // Auf dem Handy ohne Reihen und Autoren (die gibt es in der Bibliothek)
-    final mobileTabs = orderedAreas(context.app.settings.sidebarOrder)
-        .where((a) => a != Area.series && a != Area.authors)
-        .where(_shown)
-        .toList();
+    final mobileTabs = orderedAreas(
+      context.app.settings.sidebarOrder,
+    ).where((a) => a != Area.series && a != Area.authors).where(shown).toList();
     final index = mobileTabs.indexOf(_tab);
     return Scaffold(
       body: Column(
@@ -321,10 +350,10 @@ List<Area> orderedAreas(List<String> order) {
   const movable = [
     Area.home,
     Area.library,
-    Area.series,
-    Area.authors,
     Area.audiobooks,
     Area.audiodramas,
+    Area.series,
+    Area.authors,
     Area.shelves,
     Area.search,
   ];
@@ -474,8 +503,14 @@ class _Sidebar extends StatelessWidget {
       );
     }
 
+    // Unter „Bibliothek“ nur Bibliotheken mit E-Books oder Comics; reine Hörbibliotheken
+    // stehen bei Hörbüchern und Hörspielen (Server vor 1.6.0 liefern keine Zahl)
+    final readable = [
+      for (final lib in libraries)
+        if (lib.audioCount == null || lib.bookCount > lib.audioCount!) lib,
+    ];
     // Ab zwei Bibliotheken lässt sich „Bibliothek“ aufklappen
-    final expandable = libraries.length > 1;
+    final expandable = readable.length > 1;
     return Semantics(
       label: l.mainNavigation,
       container: true,
@@ -503,6 +538,7 @@ class _Sidebar extends StatelessWidget {
                       context.app.settings.sidebarOrder,
                     ))
                       ...switch (a) {
+                        _ when !shown(a) => const <Widget>[],
                         Area.library => [
                           item(
                             Area.library,
@@ -530,7 +566,7 @@ class _Sidebar extends StatelessWidget {
                                 : null,
                           ),
                           if (expandable && librariesOpen)
-                            for (final lib in libraries)
+                            for (final lib in readable)
                               Padding(
                                 padding: const EdgeInsets.only(left: 20),
                                 child: entry(
@@ -551,7 +587,6 @@ class _Sidebar extends StatelessWidget {
                                 ),
                               ),
                         ],
-                        _ when !shown(a) => const <Widget>[],
                         _ => [item(a, areaIcon(a), areaLabel(l, a))],
                       },
                     if (shown(Area.metadata))

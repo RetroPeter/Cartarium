@@ -212,10 +212,13 @@ class _HomePageState extends State<HomePage> {
           children: [
             SectionHeading(
               l.newInArchive,
-              trailing: TextButton(
-                onPressed: () => Shell.of(context)?.select(Area.library),
-                child: Text(l.showAll),
-              ),
+              // Ohne „Bibliothek“ im Menü gäbe es kein Ziel für „Alle anzeigen“
+              trailing: Shell.of(context)?.shown(Area.library) == false
+                  ? null
+                  : TextButton(
+                      onPressed: () => Shell.of(context)?.select(Area.library),
+                      child: Text(l.showAll),
+                    ),
             ),
             const SizedBox(height: 14),
             SizedBox(
