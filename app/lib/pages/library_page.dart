@@ -35,6 +35,17 @@ class LibraryPage extends StatefulWidget {
 
   /// Ohne festen Filter nur diese Arten, zur Auswahl bei mehr als einer; leer = alle
   final Set<BookKind> kinds;
+
+  /// Welche Arten die Liste um [context] gerade zeigt; leer = alle oder keine Liste
+  static Set<BookKind> kindsOf(BuildContext context) {
+    final query = context.findAncestorStateOfType<_LibraryPageState>()?._query;
+    return switch (query) {
+      BookQuery(kind: final kind?) => {kind},
+      BookQuery(:final kinds) => kinds,
+      null => const {},
+    };
+  }
+
   final bool searchFirst;
 
   /// Unterseite mit eigenem Titel und Zurück-Pfeil (Regal, Reihe, Genre)
@@ -57,6 +68,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _pickable(Book b, Widget child) {
     if (!_picking) return child;
+    final skin = context.skin;
     final on = _picked.contains(b.id);
     void toggle() => setState(() {
       if (!_picked.remove(b.id) && _picked.length < maxSelection) {
@@ -70,17 +82,37 @@ class _LibraryPageState extends State<LibraryPage> {
           child: Semantics(
             checked: on,
             label: b.title,
+            // Gewählt: kräftiger Rahmen und Schleier, damit es auch auf bunten Covern auffällt
             child: Material(
-              color: on
-                  ? context.skin.accent.withValues(alpha: 0.12)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
+              color: on ? skin.fill.withValues(alpha: 0.3) : Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+                side: on
+                    ? BorderSide(color: skin.fill, width: 4)
+                    : BorderSide.none,
+              ),
               child: InkWell(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
                 onTap: toggle,
+                // Rechts oben, links steht die Zahl der Bände einer Reihe
                 child: Align(
-                  alignment: Alignment.topLeft,
-                  child: Checkbox(value: on, onChanged: (_) => toggle()),
+                  alignment: Alignment.topRight,
+                  child: Container(
+                    margin: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: skin.background,
+                      borderRadius: BorderRadius.circular(8),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x80000000), blurRadius: 4),
+                      ],
+                    ),
+                    child: Checkbox(
+                      value: on,
+                      activeColor: skin.fill,
+                      checkColor: skin.onFill,
+                      onChanged: (_) => toggle(),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -337,6 +369,13 @@ class _LibraryPageState extends State<LibraryPage> {
       tooltip: tip,
       isSelected: on,
       onPressed: onTap,
+      // Aktiv im Goldton wie die gewählten Chips; von Haus aus wäre er fast schwarz
+      style: on
+          ? IconButton.styleFrom(
+              backgroundColor: skin.fill,
+              side: BorderSide(color: skin.fill),
+            )
+          : null,
       icon: Icon(icon, color: on ? skin.onFill : skin.muted),
     );
 

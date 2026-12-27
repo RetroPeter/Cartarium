@@ -201,12 +201,14 @@ pub fn repack(path: &Path, target: &Path) -> Result<(), BoxError> {
     Ok(())
 }
 
-/// Übernimmt Titel, Reihe, Nummer, Autor, Beschreibung, Jahr, Sprache und Genres aus ComicInfo.xml.
+/// Übernimmt Titel, Reihe, Nummer, Autor, Beschreibung, Datum, Sprache, Genres, Verlag und ISBN
+/// aus ComicInfo.xml.
 fn apply_comic_info(meta: &mut Meta, xml: &str) {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(true);
     let mut field = String::new();
     let (mut series, mut number) = (None, None);
+    let (mut year, mut month, mut day) = (None, None, None);
     while let Ok(event) = reader.read_event() {
         match event {
             Event::Start(e) => {
@@ -229,7 +231,11 @@ fn apply_comic_info(meta: &mut Meta, xml: &str) {
                     "Number" => number = value.parse().ok(),
                     "Writer" => meta.authors.extend(list()),
                     "Summary" => meta.description = Some(value),
-                    "Year" => meta.published = Some(value),
+                    "Year" => year = Some(value),
+                    "Month" => month = value.parse::<u8>().ok(),
+                    "Day" => day = value.parse::<u8>().ok(),
+                    "Publisher" => meta.publisher = Some(value),
+                    "GTIN" => meta.isbn = super::epub::looks_like_isbn(&value),
                     "LanguageISO" => meta.language = Some(value),
                     "Genre" | "Tags" => meta.tags.extend(list()),
                     _ => {}
@@ -243,6 +249,12 @@ fn apply_comic_info(meta: &mut Meta, xml: &str) {
     if let Some(name) = series {
         SeriesEntry::merge_into(&mut meta.series, &name, number);
     }
+    // Jahr, dazu Monat und Tag, soweit angegeben: „2012“, „2012-12“, „2012-12-16“
+    meta.published = year.map(|y| match (month, day) {
+        (Some(m), Some(d)) => format!("{y}-{m:02}-{d:02}"),
+        (Some(m), None) => format!("{y}-{m:02}"),
+        _ => y,
+    });
 }
 
 /// Seite `number` (ab 0) einer CBZ mit passendem Inhaltstyp, oder `None`, wenn es sie nicht gibt.

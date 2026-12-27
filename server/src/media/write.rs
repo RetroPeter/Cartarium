@@ -31,6 +31,10 @@ pub struct Fields {
     /// Hauptreihe zuerst
     pub series: Vec<super::SeriesEntry>,
     pub tags: Vec<String>,
+    /// Nur geschrieben, wenn bekannt; sonst bleibt die ISBN der Datei
+    pub isbn: Option<String>,
+    /// Ein in Cartarium gewähltes Cover (JPEG); `None` lässt das Cover der Datei, wie es ist
+    pub cover: Option<Vec<u8>>,
 }
 
 pub(crate) fn temp_path(original: &Path) -> PathBuf {
@@ -60,26 +64,62 @@ pub(crate) fn finish(
 
 // ---------- EPUB ----------
 
+/// Name des eigenen Covers im EPUB, neben der OPF-Datei
+const COVER_ID: &str = "cartarium-cover";
+const COVER_FILE: &str = "cartarium-cover.jpg";
+
+fn attr(e: &BytesStart, key: &[u8]) -> Option<String> {
+    e.attributes()
+        .flatten()
+        .find(|a| a.key.local_name().as_ref() == key)
+        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+}
+
 /// Ist dieses Element in `<metadata>` eines, das wir neu schreiben?
-fn replaced(e: &BytesStart, publisher: bool) -> bool {
-    let attr = |key: &[u8]| {
-        e.attributes()
-            .flatten()
-            .find(|a| a.key.local_name().as_ref() == key)
-            .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
-    };
+fn replaced(e: &BytesStart, f: &Fields) -> bool {
+    let publisher = f.publisher.is_some();
     match e.local_name().as_ref() {
         b"title" | b"creator" | b"description" | b"language" | b"date" | b"subject" => true,
         b"publisher" => publisher,
         b"meta" => {
-            matches!(attr(b"name").as_deref(), Some("calibre:series" | "calibre:series_index"))
-                || matches!(attr(b"property").as_deref(), Some("belongs-to-collection" | "group-position"))
+            matches!(attr(e, b"name").as_deref(), Some("calibre:series" | "calibre:series_index"))
+                // Das alte Cover-Verweis weicht dem eigenen
+                || f.cover.is_some() && attr(e, b"name").as_deref() == Some("cover")
+                || matches!(attr(e, b"property").as_deref(), Some("belongs-to-collection" | "group-position"))
                 // Verweise auf ersetzte Einträge (z. B. Rollen von Sprechern) gehen mit
-                || matches!(attr(b"property").as_deref(), Some("collection-type"))
-                || attr(b"refines").is_some_and(|r| r.starts_with("#cartarium-"))
+                || matches!(attr(e, b"property").as_deref(), Some("collection-type"))
+                || attr(e, b"refines").is_some_and(|r| r.starts_with("#cartarium-"))
         }
         _ => false,
     }
+}
+
+/// Manifest-Eintrag: das eigene Cover von früher fällt weg, andere verlieren „cover-image“.
+/// `None`: weglassen.
+fn manifest_item(e: &BytesStart) -> Option<BytesStart<'static>> {
+    if attr(e, b"id").as_deref() == Some(COVER_ID) {
+        return None;
+    }
+    let mut item = BytesStart::new(String::from_utf8_lossy(e.name().as_ref()).into_owned());
+    for a in e.attributes().flatten() {
+        let key = String::from_utf8_lossy(a.key.as_ref()).into_owned();
+        let value = a
+            .unescape_value()
+            .map(|v| v.into_owned())
+            .unwrap_or_default();
+        if key == "properties" {
+            let rest: Vec<&str> = value
+                .split_whitespace()
+                .filter(|p| *p != "cover-image")
+                .collect();
+            if !rest.is_empty() {
+                item.push_attribute((key.as_str(), rest.join(" ").as_str()));
+            }
+        } else {
+            item.push_attribute((key.as_str(), value.as_str()));
+        }
+    }
+    Some(item)
 }
 
 fn write_text<W: Write>(w: &mut Writer<W>, start: BytesStart, text: &str) -> std::io::Result<()> {
@@ -153,6 +193,11 @@ fn write_fields<W: Write>(w: &mut Writer<W>, f: &Fields) -> std::io::Result<()> 
             )?;
         }
     }
+    if f.cover.is_some() {
+        w.write_event(Event::Empty(
+            BytesStart::new("meta").with_attributes([("name", "cover"), ("content", COVER_ID)]),
+        ))?;
+    }
     if let Some(main) = f.series.first() {
         w.write_event(Event::Empty(BytesStart::new("meta").with_attributes([
             ("name", "calibre:series"),
@@ -175,6 +220,11 @@ fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
     let mut writer = Writer::new(Vec::new());
     let mut in_metadata = false;
     let mut skip_depth = 0usize;
+    // Kennung des Buchs (package/@unique-identifier): bleibt immer erhalten
+    let mut unique_id = None;
+    let mut isbn_written = false;
+    // Ein <dc:identifier> wird erst nach seinem Text entschieden: ISBN ersetzen, sonst behalten
+    let mut identifier: Option<(BytesStart, Vec<Event>, String)> = None;
     loop {
         let event = reader.read_event()?;
         if skip_depth > 0 {
@@ -186,16 +236,83 @@ fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
             }
             continue;
         }
+        if let Some((start, inner, text)) = &mut identifier {
+            match event {
+                Event::End(end) => {
+                    let unique = attr(start, b"id").is_some_and(|id| Some(id) == unique_id);
+                    match f
+                        .isbn
+                        .as_deref()
+                        .filter(|_| epub::looks_like_isbn(text).is_some())
+                    {
+                        // Ist die Kennung selbst die ISBN, bekommt sie die neue
+                        Some(isbn) if unique => {
+                            write_text(&mut writer, start.clone(), &format!("urn:isbn:{isbn}"))?;
+                            isbn_written = true;
+                        }
+                        Some(_) => {}
+                        None => {
+                            writer.write_event(Event::Start(start.clone()))?;
+                            for e in inner.drain(..) {
+                                writer.write_event(e)?;
+                            }
+                            writer.write_event(Event::End(end))?;
+                        }
+                    }
+                    identifier = None;
+                }
+                Event::Eof => return Err("OPF endet unerwartet".into()),
+                other => {
+                    if let Event::Text(t) = &other {
+                        text.push_str(&t.unescape().unwrap_or_default());
+                    }
+                    inner.push(other);
+                }
+            }
+            continue;
+        }
         match &event {
+            Event::Start(e) if e.local_name().as_ref() == b"package" => {
+                unique_id = attr(e, b"unique-identifier");
+            }
             Event::Start(e) if e.local_name().as_ref() == b"metadata" => in_metadata = true,
-            Event::Start(e) if in_metadata && replaced(e, f.publisher.is_some()) => {
+            Event::Start(e) if in_metadata && e.local_name().as_ref() == b"identifier" => {
+                identifier = Some((e.clone(), Vec::new(), String::new()));
+                continue;
+            }
+            Event::Start(e) if in_metadata && replaced(e, f) => {
                 skip_depth = 1;
                 continue;
             }
-            Event::Empty(e) if in_metadata && replaced(e, f.publisher.is_some()) => continue,
+            Event::Empty(e) if in_metadata && replaced(e, f) => continue,
             Event::End(e) if e.local_name().as_ref() == b"metadata" => {
                 write_fields(&mut writer, f)?;
+                if let Some(isbn) = f.isbn.as_deref().filter(|_| !isbn_written) {
+                    let id = BytesStart::new("dc:identifier")
+                        .with_attributes([("id", "cartarium-isbn")]);
+                    write_text(&mut writer, id, &format!("urn:isbn:{isbn}"))?;
+                }
                 in_metadata = false;
+            }
+            Event::Start(e) | Event::Empty(e)
+                if f.cover.is_some() && e.local_name().as_ref() == b"item" =>
+            {
+                let empty = matches!(event, Event::Empty(_));
+                match manifest_item(e) {
+                    Some(item) if empty => writer.write_event(Event::Empty(item))?,
+                    Some(item) => writer.write_event(Event::Start(item))?,
+                    None if empty => {}
+                    None => skip_depth = 1,
+                }
+                continue;
+            }
+            Event::End(e) if f.cover.is_some() && e.local_name().as_ref() == b"manifest" => {
+                writer.write_event(Event::Empty(BytesStart::new("item").with_attributes([
+                    ("id", COVER_ID),
+                    ("href", COVER_FILE),
+                    ("media-type", "image/jpeg"),
+                    ("properties", "cover-image"),
+                ])))?;
             }
             Event::Eof => break,
             _ => {}
@@ -212,6 +329,12 @@ pub fn write_epub(path: &Path, f: &Fields) -> WriteResult<()> {
     source.by_name(&opf_path)?.read_to_string(&mut opf)?;
     let new_opf = rewrite_opf(&opf, f)?;
 
+    // Das eigene Cover liegt neben der OPF-Datei
+    let cover_path = match opf_path.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{COVER_FILE}"),
+        None => COVER_FILE.to_owned(),
+    };
+
     let temp = temp_path(path);
     let result = (|| -> WriteResult<()> {
         let mut out = zip::ZipWriter::new(std::fs::File::create(&temp)?);
@@ -223,9 +346,18 @@ pub fn write_epub(path: &Path, f: &Fields) -> WriteResult<()> {
                 drop(entry);
                 out.start_file(name, zip::write::SimpleFileOptions::default())?;
                 out.write_all(&new_opf)?;
+            } else if f.cover.is_some() && entry.name() == cover_path {
+                // Das eigene Cover von früher wird unten ersetzt
             } else {
                 out.raw_copy_file(entry)?;
             }
+        }
+        if let Some(cover) = &f.cover {
+            // JPEG ist schon gepackt
+            let stored = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            out.start_file(cover_path.as_str(), stored)?;
+            out.write_all(cover)?;
         }
         out.finish()?;
         Ok(())
@@ -235,7 +367,194 @@ pub fn write_epub(path: &Path, f: &Fields) -> WriteResult<()> {
         return Err(e);
     }
     finish(&temp, path, |t| {
-        epub::read(t).ok().and_then(|m| m.title).as_deref() == Some(f.title.as_str())
+        epub::read(t).is_ok_and(|m| {
+            m.title.as_deref() == Some(f.title.as_str())
+                && f.isbn.as_ref().is_none_or(|i| m.isbn.as_ref() == Some(i))
+                && f.cover.as_ref().is_none_or(|c| m.cover.as_ref() == Some(c))
+        })
+    })
+}
+
+// ---------- Comics (CBZ) ----------
+
+/// Felder in ComicInfo.xml, die Cartarium verwaltet; alle anderen (Zeichner, Seiten …) bleiben
+const COMIC_FIELDS: &[&str] = &[
+    "Title",
+    "Series",
+    "Number",
+    "Summary",
+    "Year",
+    "Month",
+    "Day",
+    "Writer",
+    "Publisher",
+    "Genre",
+    "Tags",
+    "LanguageISO",
+    "GTIN",
+];
+
+/// Neue ComicInfo.xml aus der alten (falls vorhanden) und den Angaben
+fn comic_info(old: Option<&str>, f: &Fields) -> WriteResult<Vec<u8>> {
+    let mut w = Writer::new(Vec::new());
+    w.write_event(Event::Decl(quick_xml::events::BytesDecl::new(
+        "1.0",
+        Some("utf-8"),
+        None,
+    )))?;
+    w.write_event(Event::Start(BytesStart::new("ComicInfo")))?;
+    let mut field = |name: &str, value: Option<String>| -> std::io::Result<()> {
+        match value.filter(|v| !v.is_empty()) {
+            Some(v) => write_text(&mut w, BytesStart::new(name), &v),
+            None => Ok(()),
+        }
+    };
+    let main = f.series.first();
+    let mut date = f.published.as_deref().unwrap_or_default().splitn(3, '-');
+    field("Title", Some(f.title.clone()))?;
+    field("Series", main.map(|s| s.name.clone()))?;
+    field("Number", main.and_then(|s| s.number).map(|n| n.to_string()))?;
+    field("Summary", f.description.clone())?;
+    field("Year", date.next().map(str::to_owned))?;
+    field("Month", date.next().map(str::to_owned))?;
+    field("Day", date.next().map(str::to_owned))?;
+    field("Writer", Some(f.authors.join(", ")))?;
+    field("Publisher", f.publisher.clone())?;
+    field("Genre", Some(f.tags.join(", ")))?;
+    field("LanguageISO", f.language.clone())?;
+    field("GTIN", f.isbn.clone())?;
+    // Übrige Angaben der alten Datei unverändert dahinter
+    if let Some(old) = old {
+        let mut reader = Reader::from_str(old);
+        let (mut depth, mut skip) = (0usize, false);
+        loop {
+            let event = reader.read_event()?;
+            match &event {
+                Event::Eof => break,
+                Event::Start(e) => {
+                    depth += 1;
+                    if depth == 2 {
+                        skip = COMIC_FIELDS
+                            .contains(&String::from_utf8_lossy(e.local_name().as_ref()).as_ref());
+                    }
+                    if depth >= 2 && !skip {
+                        w.write_event(event)?;
+                    }
+                }
+                Event::End(_) => {
+                    if depth >= 2 && !skip {
+                        w.write_event(event)?;
+                    }
+                    depth = depth.saturating_sub(1);
+                }
+                Event::Empty(e) if depth == 1 => {
+                    if !COMIC_FIELDS
+                        .contains(&String::from_utf8_lossy(e.local_name().as_ref()).as_ref())
+                    {
+                        w.write_event(event)?;
+                    }
+                }
+                _ if depth >= 2 && !skip => w.write_event(event)?,
+                _ => {}
+            }
+        }
+    }
+    w.write_event(Event::End(quick_xml::events::BytesEnd::new("ComicInfo")))?;
+    Ok(w.into_inner())
+}
+
+/// Schreibt die Angaben als ComicInfo.xml in eine CBZ; die Seiten bleiben, wie sie sind.
+pub fn write_cbz(path: &Path, f: &Fields) -> WriteResult<()> {
+    let mut source = zip::ZipArchive::new(std::fs::File::open(path)?)?;
+    let info_name = source
+        .file_names()
+        .find(|n| n.eq_ignore_ascii_case("ComicInfo.xml"))
+        .map(str::to_owned);
+    let old = match &info_name {
+        Some(name) => Some(String::from_utf8(super::read_limited(
+            source.by_name(name)?,
+        )?)?),
+        None => None,
+    };
+    let info = comic_info(old.as_deref(), f)?;
+    let temp = temp_path(path);
+    let result = (|| -> WriteResult<()> {
+        let mut out = zip::ZipWriter::new(std::fs::File::create(&temp)?);
+        for i in 0..source.len() {
+            let entry = source.by_index_raw(i)?;
+            if Some(entry.name()) != info_name.as_deref() {
+                out.raw_copy_file(entry)?;
+            }
+        }
+        out.start_file("ComicInfo.xml", zip::write::SimpleFileOptions::default())?;
+        out.write_all(&info)?;
+        out.finish()?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        std::fs::remove_file(&temp).ok();
+        return Err(e);
+    }
+    finish(&temp, path, |t| {
+        super::comic::read(t).ok().and_then(|m| m.title).as_deref() == Some(f.title.as_str())
+    })
+}
+
+// ---------- PDF ----------
+
+/// Größte PDF, die geändert wird: Sie wird dafür ganz in den Speicher geladen
+const MAX_PDF_BYTES: u64 = 512 << 20;
+
+/// Titel, Autoren, Beschreibung und Genres ins Dokument-Info einer PDF. Die Änderung wird
+/// hinten angehängt (inkrementelles Speichern), der Rest der Datei bleibt Byte für Byte gleich.
+/// Verschlüsselte PDFs bleiben unverändert.
+pub fn write_pdf(path: &Path, f: &Fields) -> WriteResult<()> {
+    use lopdf::{Dictionary, IncrementalDocument, Object, text_string};
+    if std::fs::metadata(path)?.len() > MAX_PDF_BYTES {
+        return Err("PDF zu groß zum Ändern".into());
+    }
+    let mut doc = IncrementalDocument::load(path)?;
+    let prev = doc.get_prev_documents();
+    if prev.is_encrypted() {
+        return Err("verschlüsselte PDF".into());
+    }
+    // Vorhandene Angaben (Ersteller, Datum …) behalten, nur unsere ersetzen
+    let mut info = prev
+        .trailer
+        .get(b"Info")
+        .and_then(Object::as_reference)
+        .and_then(|id| prev.get_dictionary(id))
+        .cloned()
+        .unwrap_or_else(|_| Dictionary::new());
+    let mut set = |key: &str, value: String| {
+        if value.is_empty() {
+            info.remove(key.as_bytes());
+        } else {
+            info.set(key, text_string(&value));
+        }
+    };
+    set("Title", f.title.clone());
+    // Semikolon: Ein Komma steht oft in „Nachname, Vorname“
+    set("Author", f.authors.join("; "));
+    set("Subject", f.description.clone().unwrap_or_default());
+    set("Keywords", f.tags.join(", "));
+    let id = doc.new_document.add_object(info);
+    doc.new_document.trailer.set("Info", id);
+
+    let temp = temp_path(path);
+    let result = (|| -> WriteResult<()> {
+        let mut out = std::io::BufWriter::new(std::fs::File::create(&temp)?);
+        doc.save_to(&mut out)?;
+        out.flush()?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        std::fs::remove_file(&temp).ok();
+        return Err(e);
+    }
+    finish(&temp, path, |t| {
+        lopdf::Document::load_metadata(t)
+            .is_ok_and(|m| m.title.as_deref() == Some(f.title.as_str()))
     })
 }
 
@@ -320,6 +639,92 @@ pub fn write_audio(paths: &[PathBuf], f: &Fields, unit: AudioUnit) -> WriteResul
 mod tests {
     use super::*;
     use crate::media::SeriesEntry;
+
+    #[test]
+    fn isbn_replaces_old_isbns_but_keeps_the_book_identifier() {
+        let f = Fields {
+            title: "T".into(),
+            isbn: Some("9783161484100".into()),
+            ..Fields::default()
+        };
+        // Kennung des Buchs ist selbst eine ISBN: Sie bekommt die neue, die ID bleibt
+        let opf = r#"<package unique-identifier="uid"><metadata><dc:identifier id="uid">urn:isbn:9783150069616</dc:identifier><dc:identifier>urn:uuid:abc</dc:identifier></metadata><manifest/></package>"#;
+        let out = String::from_utf8(rewrite_opf(opf, &f).unwrap()).unwrap();
+        assert!(
+            out.contains(r#"<dc:identifier id="uid">urn:isbn:9783161484100</dc:identifier>"#),
+            "{out}"
+        );
+        assert!(
+            out.contains("urn:uuid:abc") && !out.contains("9783150069616"),
+            "{out}"
+        );
+        assert!(!out.contains("cartarium-isbn"), "{out}");
+        // Kennung ist eine UUID: alte ISBN fällt weg, die neue kommt dazu, die UUID bleibt
+        let opf = r#"<package unique-identifier="uid"><metadata><dc:identifier id="uid">urn:uuid:abc</dc:identifier><dc:identifier>978-3-15-006961-6</dc:identifier></metadata><manifest/></package>"#;
+        let out = String::from_utf8(rewrite_opf(opf, &f).unwrap()).unwrap();
+        assert!(
+            out.contains(r#"<dc:identifier id="uid">urn:uuid:abc</dc:identifier>"#),
+            "{out}"
+        );
+        assert!(!out.contains("006961"), "{out}");
+        assert!(
+            out.contains(
+                r#"<dc:identifier id="cartarium-isbn">urn:isbn:9783161484100</dc:identifier>"#
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn own_cover_takes_over_the_cover_role() {
+        let f = Fields {
+            title: "T".into(),
+            cover: Some(vec![1, 2, 3]),
+            ..Fields::default()
+        };
+        let opf = r#"<package><metadata><meta name="cover" content="alt"/></metadata><manifest><item id="alt" href="a.png" media-type="image/png" properties="cover-image nav"/><item id="cartarium-cover" href="cartarium-cover.jpg" media-type="image/jpeg"/></manifest></package>"#;
+        let out = String::from_utf8(rewrite_opf(opf, &f).unwrap()).unwrap();
+        assert!(
+            out.contains(
+                r#"<item id="alt" href="a.png" media-type="image/png" properties="nav"/>"#
+            ),
+            "{out}"
+        );
+        assert!(
+            out.contains(r#"<meta name="cover" content="cartarium-cover"/>"#)
+                && !out.contains(r#"content="alt""#),
+            "{out}"
+        );
+        assert_eq!(out.matches(r#"id="cartarium-cover""#).count(), 1, "{out}");
+        assert!(out.contains(r#"properties="cover-image""#), "{out}");
+    }
+
+    #[test]
+    fn comic_info_keeps_foreign_fields() {
+        let old = r#"<?xml version="1.0"?><ComicInfo><Title>Alt</Title><Penciller>Zeichnerin</Penciller><Pages><Page Image="0" Type="FrontCover"/></Pages><Writer>Alt</Writer></ComicInfo>"#;
+        let f = Fields {
+            title: "Neu & gut".into(),
+            authors: vec!["A".into(), "B".into()],
+            published: Some("2012-03".into()),
+            ..Fields::default()
+        };
+        let out = String::from_utf8(comic_info(Some(old), &f).unwrap()).unwrap();
+        assert!(
+            out.contains("<Title>Neu &amp; gut</Title>") && !out.contains(">Alt<"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<Writer>A, B</Writer>")
+                && out.contains("<Year>2012</Year><Month>03</Month>"),
+            "{out}"
+        );
+        assert!(
+            out.contains("<Penciller>Zeichnerin</Penciller>")
+                && out.contains(r#"<Page Image="0" Type="FrontCover"/>"#),
+            "{out}"
+        );
+        assert!(!out.contains("<Day>"), "{out}");
+    }
 
     #[test]
     fn opf_keeps_other_metadata_and_replaces_ours() {

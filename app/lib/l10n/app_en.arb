@@ -640,7 +640,7 @@
   "matchSourceFailed": "{name} · unavailable",
   "coverEnlarge": "Enlarge",
   "settingsWriteFiles": "Write to files",
-  "settingsWriteFilesHint": "Also write the details straight into the book file when saving (EPUB and audiobooks). When off, the file stays unchanged until you choose “Write to file”.",
+  "settingsWriteFilesHint": "Also write the details straight into the book file when saving: EPUB (including your own cover and the ISBN), CBZ (as ComicInfo.xml), PDF (title, authors, description, genres) and audiobooks. They then survive re-adding the library. CBR and CB7 cannot be written. When off, the file stays unchanged until you choose “Write to file”.",
   "settingWriteOnSave": "Also write to the file when saving",
   "err_saved_not_written": "Saved, but not written to the file.",
   "publisher": "Publisher",
@@ -794,5 +794,10 @@
     }
   },
   "navMore": "More",
-  "libraryKindMissingOne": "This library comes from an older version and still takes in everything. Once you set its type, it only takes in what fits."
+  "libraryKindMissingOne": "This library comes from an older version and still takes in everything. Once you set its type, it only takes in what fits.",
+  "settingsScan": "Library scan",
+  "settingsScanHint": "How the server reads new and changed files.",
+  "settingFastScan": "Fast library scan",
+  "settingFastScanHint": "Reads several books at the same time instead of one after another.",
+  "settingFastScanWarning": "Needs considerably more processing power, memory and disk access. On weaker NAS devices the server responds more slowly during the scan. Still only one library is scanned at a time."
 }

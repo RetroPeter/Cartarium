@@ -99,8 +99,10 @@
 - **Tidying names:** rename or merge authors, series and genres. English genre names
   from the files are translated to German on import, and renamed genres also apply to
   books added later
-- **Writing to files:** optionally write metadata into EPUB files and audiobook tags.
-  Safely: a copy is created and verified first, only then is the original replaced.
+- **Writing to files:** optionally write metadata into the book files so it survives
+  re-adding a library: EPUB (including your own cover and the ISBN), CBZ (as
+  ComicInfo.xml), PDF (title, authors, description, genres) and audiobook tags. CBR and
+  CB7 cannot be written. Safely: a copy is created and verified first, only then is the original replaced.
   Optionally on every save (Settings → Metadata, off by default)
 - **Inbox and uploads:** review new files and move them into a library using your
   own naming pattern (e.g. `{author}/{series} {series_index} - {title}`)

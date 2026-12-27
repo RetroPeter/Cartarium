@@ -2232,7 +2232,7 @@ class LEn extends L {
 
   @override
   String get settingsWriteFilesHint =>
-      'Also write the details straight into the book file when saving (EPUB and audiobooks). When off, the file stays unchanged until you choose “Write to file”.';
+      'Also write the details straight into the book file when saving: EPUB (including your own cover and the ISBN), CBZ (as ComicInfo.xml), PDF (title, authors, description, genres) and audiobooks. They then survive re-adding the library. CBR and CB7 cannot be written. When off, the file stays unchanged until you choose “Write to file”.';
 
   @override
   String get settingWriteOnSave => 'Also write to the file when saving';
@@ -2792,4 +2792,21 @@ class LEn extends L {
   @override
   String get libraryKindMissingOne =>
       'This library comes from an older version and still takes in everything. Once you set its type, it only takes in what fits.';
+
+  @override
+  String get settingsScan => 'Library scan';
+
+  @override
+  String get settingsScanHint => 'How the server reads new and changed files.';
+
+  @override
+  String get settingFastScan => 'Fast library scan';
+
+  @override
+  String get settingFastScanHint =>
+      'Reads several books at the same time instead of one after another.';
+
+  @override
+  String get settingFastScanWarning =>
+      'Needs considerably more processing power, memory and disk access. On weaker NAS devices the server responds more slowly during the scan. Still only one library is scanned at a time.';
 }

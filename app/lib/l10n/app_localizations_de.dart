@@ -2251,7 +2251,7 @@ class LDe extends L {
 
   @override
   String get settingsWriteFilesHint =>
-      'Beim Speichern die Angaben auch direkt in die Buchdatei schreiben (EPUB und Hörbücher). Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.';
+      'Beim Speichern die Angaben auch direkt in die Buchdatei schreiben: EPUB (auch ein eigenes Cover und die ISBN), CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbücher. Dann bleiben sie erhalten, auch wenn die Bibliothek neu angelegt wird. CBR und CB7 lassen sich nicht beschreiben. Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.';
 
   @override
   String get settingWriteOnSave => 'Beim Speichern auch in die Datei schreiben';
@@ -2812,4 +2812,22 @@ class LDe extends L {
   @override
   String get libraryKindMissingOne =>
       'Diese Bibliothek stammt aus einer älteren Version und liest noch alles ein. Sobald du ihre Art festlegst, nimmt sie nur noch auf, was dazu passt.';
+
+  @override
+  String get settingsScan => 'Bibliotheksscan';
+
+  @override
+  String get settingsScanHint =>
+      'Wie der Server neue und geänderte Dateien einliest.';
+
+  @override
+  String get settingFastScan => 'Schneller Bibliotheksscan';
+
+  @override
+  String get settingFastScanHint =>
+      'Liest mehrere Bücher gleichzeitig statt eins nach dem anderen.';
+
+  @override
+  String get settingFastScanWarning =>
+      'Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen.';
 }

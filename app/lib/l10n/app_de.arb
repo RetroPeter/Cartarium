@@ -1209,7 +1209,7 @@
   },
   "coverEnlarge": "Vergrößern",
   "settingsWriteFiles": "In Dateien schreiben",
-  "settingsWriteFilesHint": "Beim Speichern die Angaben auch direkt in die Buchdatei schreiben (EPUB und Hörbücher). Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.",
+  "settingsWriteFilesHint": "Beim Speichern die Angaben auch direkt in die Buchdatei schreiben: EPUB (auch ein eigenes Cover und die ISBN), CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbücher. Dann bleiben sie erhalten, auch wenn die Bibliothek neu angelegt wird. CBR und CB7 lassen sich nicht beschreiben. Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.",
   "settingWriteOnSave": "Beim Speichern auch in die Datei schreiben",
   "err_saved_not_written": "Gespeichert, aber nicht in die Datei geschrieben.",
   "publisher": "Verlag",
@@ -1538,5 +1538,10 @@
     }
   },
   "navMore": "Mehr",
-  "libraryKindMissingOne": "Diese Bibliothek stammt aus einer älteren Version und liest noch alles ein. Sobald du ihre Art festlegst, nimmt sie nur noch auf, was dazu passt."
+  "libraryKindMissingOne": "Diese Bibliothek stammt aus einer älteren Version und liest noch alles ein. Sobald du ihre Art festlegst, nimmt sie nur noch auf, was dazu passt.",
+  "settingsScan": "Bibliotheksscan",
+  "settingsScanHint": "Wie der Server neue und geänderte Dateien einliest.",
+  "settingFastScan": "Schneller Bibliotheksscan",
+  "settingFastScanHint": "Liest mehrere Bücher gleichzeitig statt eins nach dem anderen.",
+  "settingFastScanWarning": "Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen."
 }

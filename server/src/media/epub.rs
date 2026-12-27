@@ -53,7 +53,7 @@ fn resolve(base_dir: &str, href: &str) -> String {
     parts.join("/")
 }
 
-fn looks_like_isbn(id: &str) -> Option<String> {
+pub(crate) fn looks_like_isbn(id: &str) -> Option<String> {
     let digits: String = id
         .chars()
         .filter(|c| c.is_ascii_digit() || *c == 'X' || *c == 'x')

@@ -41,9 +41,24 @@ pub fn read(path: &Path) -> ReadResult {
     };
     Ok(Meta {
         title: tag(PdfDocumentMetadataTagType::Title),
+        // Mehrere Autoren mit Semikolon getrennt (so schreibt Cartarium sie)
         authors: tag(PdfDocumentMetadataTagType::Author)
-            .into_iter()
-            .collect(),
+            .map(|a| {
+                a.split(';')
+                    .map(|n| n.trim().to_owned())
+                    .filter(|n| !n.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        description: tag(PdfDocumentMetadataTagType::Subject),
+        tags: tag(PdfDocumentMetadataTagType::Keywords)
+            .map(|k| {
+                k.split([',', ';'])
+                    .map(|t| t.trim().to_owned())
+                    .filter(|t| !t.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default(),
         page_count: Some(i64::from(doc.pages().len())),
         cover: first_page(&doc),
         ..Meta::default()

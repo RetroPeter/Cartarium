@@ -37,6 +37,8 @@ const SETTINGS: &[(&str, bool)] = &[
     ("write_on_save", false),
     // Größte Datei beim Hochladen in MB (Standard 2048)
     ("max_upload_mb", false),
+    // „true“: Schneller Bibliotheksscan, mehrere Bücher gleichzeitig lesen
+    ("fast_scan", false),
 ];
 const MAX_SETTING_LEN: usize = 2048;
 pub const DEFAULT_NAMING_PATTERN: &str = "{author}/{title}";

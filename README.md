@@ -105,8 +105,10 @@
 - **Namen aufräumen:** Autoren, Reihen und Genres umbenennen oder zusammenführen.
   Englische Genre-Angaben aus den Dateien werden beim Einlesen eingedeutscht, und
   umbenannte Genres gelten auch für Bücher, die später dazukommen
-- **In Dateien schreiben:** Metadaten auf Wunsch in EPUB-Dateien und Hörbuch-Tags
-  übernehmen. Sicher: Erst entsteht eine Kopie, sie wird geprüft, erst dann wird das
+- **In Dateien schreiben:** Metadaten auf Wunsch in die Buchdateien übernehmen, damit
+  sie auch ein Neuanlegen der Bibliothek überstehen: EPUB (samt eigenem Cover und ISBN),
+  CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbuch-Tags.
+  CBR und CB7 lassen sich nicht beschreiben. Sicher: Erst entsteht eine Kopie, sie wird geprüft, erst dann wird das
   Original ersetzt. Wahlweise geschieht das bei jedem Speichern automatisch
   (Einstellungen → Metadaten, standardmäßig aus)
 - **Eingangsordner und Hochladen:** neue Dateien prüfen und nach eigenem Namensmuster

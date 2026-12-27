@@ -224,16 +224,18 @@ class _EntryTile extends StatelessWidget {
   }
 }
 
-/// Bücher eines Autors (nach Titel) bzw. einer Reihe (nach Band)
+/// Bücher eines Autors (nach Titel) bzw. einer Reihe (nach Band); [kinds] wie in [LibraryPage]
 Future<void> openCatalogEntry(
   BuildContext context,
   Catalog catalog,
   int id,
-  String name,
-) => Navigator.of(context).push(
+  String name, {
+  Set<BookKind> kinds = const {},
+}) => Navigator.of(context).push(
   MaterialPageRoute<void>(
     builder: (_) => LibraryPage(
       title: name,
+      kinds: kinds,
       query: switch (catalog) {
         Catalog.series => BookQuery(seriesId: id, sort: BookSort.series),
         Catalog.authors => BookQuery(authorId: id),
@@ -243,11 +245,19 @@ Future<void> openCatalogEntry(
   ),
 );
 
-/// Reihe nach Namen öffnen (Reihen-Chip auf der Buchseite)
+/// Reihe nach Namen öffnen (Reihen-Kachel, Reihen-Chip auf der Buchseite). Aus einer Liste
+/// geöffnet zeigt sie dieselben Arten wie die Liste: aus „Comics“ nur Comics.
 Future<void> openSeriesNamed(BuildContext context, String name) async {
+  final kinds = LibraryPage.kindsOf(context);
   final page = await context.repo.catalog(Catalog.series, q: name);
   if (!context.mounted) return;
   final match = page.items.where((e) => e.name == name).firstOrNull;
   if (match != null)
-    await openCatalogEntry(context, Catalog.series, match.id, name);
+    await openCatalogEntry(
+      context,
+      Catalog.series,
+      match.id,
+      name,
+      kinds: kinds,
+    );
 }

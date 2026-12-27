@@ -24,6 +24,7 @@ enum ServerForm {
       hint: _generalHint,
       keys: ['public_url', 'offline_max_days', 'max_upload_mb'],
     ),
+    (title: _scan, hint: _scanHint, keys: ['fast_scan']),
   ]),
   metadata([
     (title: _inbox, hint: _inboxHint, keys: ['inbox_path', 'naming_pattern']),
@@ -77,6 +78,8 @@ enum ServerForm {
 
 String _general(L l) => l.settingsGeneral;
 String _generalHint(L l) => l.settingsGeneralHint;
+String _scan(L l) => l.settingsScan;
+String _scanHint(L l) => l.settingsScanHint;
 String _inbox(L l) => l.settingsInboxNaming;
 String _inboxHint(L l) => l.settingsInboxHint;
 String _email(L l) => l.settingsEmail;
@@ -325,10 +328,14 @@ class _ServerFormPageState extends State<ServerFormPage> {
                                       ),
                                     ),
                                   ),
-                                  if (!box.keys.contains(
-                                        'providers_disabled',
-                                      ) &&
-                                      !box.keys.contains('write_on_save'))
+                                  // Schalter zeigen ihren Zustand selbst
+                                  if (!box.keys.any(
+                                    {
+                                      'providers_disabled',
+                                      'write_on_save',
+                                      'fast_scan',
+                                    }.contains,
+                                  ))
                                     _Status(
                                       on: (saved[box.keys.first] ?? '')
                                           .isNotEmpty,
@@ -352,7 +359,43 @@ class _ServerFormPageState extends State<ServerFormPage> {
                                     onChanged: (on) => _controllers[k]!.text =
                                         on ? 'true' : '',
                                   )
-                                else
+                                else if (k == 'fast_scan') ...[
+                                  SwitchListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(l.settingFastScan),
+                                    subtitle: Text(l.settingFastScanHint),
+                                    value: _controllers[k]!.text == 'true',
+                                    onChanged: (on) => _controllers[k]!.text =
+                                        on ? 'true' : '',
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: skin.warnBackground,
+                                      border: Border.all(color: skin.warnLine),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(
+                                          Icons.warning_amber_rounded,
+                                          color: skin.accent,
+                                          size: 20,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            l.settingFastScanWarning,
+                                            style: TextStyle(color: skin.body),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ] else
                                   TextField(
                                     controller: _controllers[k],
                                     obscureText: _isSecret(k),

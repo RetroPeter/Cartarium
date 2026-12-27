@@ -76,8 +76,13 @@ class _MetadataFormState extends State<MetadataForm>
   late final _publisher = TextEditingController(
     text: widget.book.publisher ?? '',
   );
-  late final _series = [
-    for (final s in widget.book.series) _SeriesRow(s.name, s.number, _report),
+  late final _series = _seriesRows(widget.book);
+
+  /// Reihen des Buchs; ohne Reihe eine leere Zeile, damit das Feld gleich da ist.
+  /// Leere Zeilen zählen weder als Änderung noch werden sie gespeichert.
+  List<_SeriesRow> _seriesRows(BookDetail b) => [
+    for (final s in b.series) _SeriesRow(s.name, s.number, _report),
+    if (b.series.isEmpty) _SeriesRow('', null, _report),
   ];
   String? _coverUrl;
   bool _busy = false;
@@ -184,9 +189,7 @@ class _MetadataFormState extends State<MetadataForm>
       }
       _series
         ..clear()
-        ..addAll([
-          for (final s in b.series) _SeriesRow(s.name, s.number, _report),
-        ]);
+        ..addAll(_seriesRows(b));
       _coverUrl = null;
       _locked
         ..clear()
@@ -361,8 +364,11 @@ class _MetadataFormState extends State<MetadataForm>
     final l = context.l;
     final skin = context.skin;
     final repo = context.repo;
+    // CBR und CB7 lassen sich nicht beschreiben
     final writable = [
       'epub',
+      'cbz',
+      'pdf',
       'm4b',
       'm4a',
       'mp3',
@@ -552,8 +558,17 @@ class _MetadataFormState extends State<MetadataForm>
                   IconButton(
                     tooltip: l.delete,
                     icon: Icon(Icons.close, color: skin.muted),
-                    onPressed: () =>
-                        setState(() => _series.removeAt(i).dispose()),
+                    onPressed: () {
+                      setState(() {
+                        _series.removeAt(i).dispose();
+                        // Ein Feld für die Reihe bleibt immer stehen
+                        if (_series.isEmpty) {
+                          _series.add(_SeriesRow('', null, _report));
+                        }
+                      });
+                      // Entfernte Reihe zählt als Änderung
+                      _report();
+                    },
                   ),
                 ],
               ),

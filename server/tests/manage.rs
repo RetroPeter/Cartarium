@@ -110,7 +110,7 @@ async fn edit_locks_and_survives_rescan_then_writes_file() {
         "keine Reste"
     );
 
-    // Comics lassen sich nicht beschreiben
+    // Ein CBZ-Comic bekommt eine ComicInfo.xml
     let (_, v) = call(&ctx, "GET", "/api/v1/books?kind=comic", Some(&token), None).await;
     let comic = v["items"][0]["id"].as_i64().unwrap();
     let (s, _) = call(
@@ -121,7 +121,7 @@ async fn edit_locks_and_survives_rescan_then_writes_file() {
         None,
     )
     .await;
-    assert_eq!(s, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(s, StatusCode::NO_CONTENT);
 
     let (s, _) = call(
         &ctx,

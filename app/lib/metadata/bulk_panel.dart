@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'bulk.dart';
+import 'name_suggest.dart';
 import 'match_panel.dart' show matchFieldLabel;
 import 'bulk_match.dart';
 
@@ -278,6 +279,8 @@ class _CheckedField extends StatelessWidget {
     required this.onChanged,
     required this.controller,
     required this.mixed,
+    this.suggest,
+    this.list = false,
     this.hint,
   });
 
@@ -288,9 +291,22 @@ class _CheckedField extends StatelessWidget {
   final bool mixed;
   final String? hint;
 
+  /// Vorhandene Namen zum Getippten; bei [list] für den Eintrag nach dem letzten Komma
+  final NameSource? suggest;
+  final bool list;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l;
+    Widget input(FocusNode? focus) => TextField(
+      controller: controller,
+      focusNode: focus,
+      onChanged: (_) => onChanged(true),
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: mixed && controller.text.isEmpty ? l.bulkMixed : hint,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -306,16 +322,15 @@ class _CheckedField extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: TextField(
-              controller: controller,
-              onChanged: (_) => onChanged(true),
-              decoration: InputDecoration(
-                labelText: label,
-                helperText: mixed && controller.text.isEmpty
-                    ? l.bulkMixed
-                    : hint,
+            child: switch (suggest) {
+              final source? => NameSuggest(
+                controller: controller,
+                source: source,
+                list: list,
+                field: input,
               ),
-            ),
+              null => input(null),
+            },
           ),
         ],
       ),
@@ -405,6 +420,7 @@ class _FieldsTabState extends State<_FieldsTab> {
   @override
   Widget build(BuildContext context) {
     final l = context.l;
+    final repo = context.repo;
     final skin = context.skin;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -420,6 +436,8 @@ class _FieldsTabState extends State<_FieldsTab> {
                 controller: _authors,
                 mixed: _commonAuthors == null,
                 hint: l.authorsHint,
+                suggest: (q) => repo.catalogNames(Catalog.authors, q),
+                list: true,
               ),
               if (_audio)
                 _CheckedField(
@@ -429,6 +447,8 @@ class _FieldsTabState extends State<_FieldsTab> {
                   controller: _narrators,
                   mixed: _commonNarrators == null,
                   hint: l.authorsHint,
+                  suggest: (q) => repo.catalogNames(Catalog.authors, q),
+                  list: true,
                 ),
               _CheckedField(
                 label: l.mainSeries,
@@ -436,6 +456,7 @@ class _FieldsTabState extends State<_FieldsTab> {
                 onChanged: (v) => _set('series', v),
                 controller: _series,
                 mixed: _commonSeries == null,
+                suggest: (q) => repo.catalogNames(Catalog.series, q),
               ),
               Row(
                 children: [
@@ -528,14 +549,20 @@ class _FieldsTabState extends State<_FieldsTab> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    TextField(
+                    NameSuggest(
                       controller: _tags,
-                      onChanged: (_) => _set('tags', true),
-                      decoration: InputDecoration(
-                        labelText: _tagMode == TagMode.replace
-                            ? l.tagsReplaceFrom
-                            : l.tags,
-                        helperText: l.authorsHint,
+                      source: (q) => repo.catalogNames(Catalog.tags, q),
+                      list: true,
+                      field: (focus) => TextField(
+                        controller: _tags,
+                        focusNode: focus,
+                        onChanged: (_) => _set('tags', true),
+                        decoration: InputDecoration(
+                          labelText: _tagMode == TagMode.replace
+                              ? l.tagsReplaceFrom
+                              : l.tags,
+                          helperText: l.authorsHint,
+                        ),
                       ),
                     ),
                     if (_tagMode == TagMode.replace)

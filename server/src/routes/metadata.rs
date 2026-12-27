@@ -249,11 +249,13 @@ pub(crate) async fn set_cover(state: &AppState, book_id: i64, bytes: Vec<u8>) ->
         .await
         .map_err(|_| ApiError::INTERNAL)?
         .map_err(|_| ApiError::bad_request("invalid_image"))?;
-    sqlx::query("UPDATE books SET has_cover = 1, locked = 1, updated_at = ? WHERE id = ?")
-        .bind(now())
-        .bind(book_id)
-        .execute(&state.db)
-        .await?;
+    sqlx::query(
+        "UPDATE books SET has_cover = 1, cover_custom = 1, locked = 1, updated_at = ? WHERE id = ?",
+    )
+    .bind(now())
+    .bind(book_id)
+    .execute(&state.db)
+    .await?;
     Ok(())
 }
 
@@ -329,6 +331,8 @@ pub async fn upload_cover(
     require_edit(&user)?;
     require_visible(&state.db, &user, id).await?;
     set_cover(&state, id, body.to_vec()).await?;
+    // Wie beim Speichern: falls eingeschaltet, auch ins EPUB
+    write_in_background(&state, vec![id]).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -341,7 +345,10 @@ pub async fn refresh(
     require_edit(&user)?;
     require_visible(&state.db, &user, id).await?;
     let library: i64 =
-        sqlx::query_scalar("UPDATE books SET locked = 0 WHERE id = ? RETURNING library_id")
+        // Auch das Cover kommt wieder aus der Datei
+        sqlx::query_scalar(
+            "UPDATE books SET locked = 0, cover_custom = 0 WHERE id = ? RETURNING library_id",
+        )
             .bind(id)
             .fetch_one(&state.db)
             .await?;
@@ -535,9 +542,11 @@ struct StoredMeta {
     language: Option<String>,
     published: Option<String>,
     publisher: Option<String>,
+    isbn: Option<String>,
+    cover_custom: bool,
 }
 
-/// Schreibt die aktuellen Angaben in die Datei(en) des Buchs (EPUB und Hörbücher).
+/// Schreibt die aktuellen Angaben in die Datei(en) des Buchs (EPUB, CBZ, PDF und Hörbücher).
 pub async fn write_to_file(
     State(state): State<AppState>,
     user: CurrentUser,
@@ -590,11 +599,26 @@ async fn write_after_save(state: &AppState, id: i64) -> ApiResult<()> {
 /// Angaben aus der Datenbank in die Buchdatei(en) schreiben.
 pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
     let row: StoredMeta = sqlx::query_as(
-        "SELECT title, description, language, published, publisher FROM books WHERE id = ?",
+        "SELECT title, description, language, published, publisher, isbn, cover_custom FROM books WHERE id = ?",
     )
     .bind(id)
     .fetch_one(&state.db)
     .await?;
+    let files: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT id, path, format FROM book_files WHERE book_id = ? ORDER BY position",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    let paths: Vec<PathBuf> = files.iter().map(|(_, p, _)| PathBuf::from(p)).collect();
+    let format = files.first().map(|(_, _, f)| f.clone()).unwrap_or_default();
+    // Nur ein in Cartarium gewähltes Cover kommt ins EPUB; das aus der Datei steht schon drin
+    let cover = match format.as_str() {
+        "epub" if row.cover_custom => {
+            std::fs::read(state.cfg.covers_dir().join(format!("{id}.jpg"))).ok()
+        }
+        _ => None,
+    };
     let fields = Fields {
         title: row.title,
         authors: people(&state.db, id, "author").await?,
@@ -605,15 +629,9 @@ pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
         publisher: row.publisher,
         series: names::series_of(&state.db, id).await?,
         tags: names::tags_of(&state.db, id).await?,
+        isbn: row.isbn.filter(|i| !i.is_empty()),
+        cover,
     };
-    let files: Vec<(i64, String, String)> = sqlx::query_as(
-        "SELECT id, path, format FROM book_files WHERE book_id = ? ORDER BY position",
-    )
-    .bind(id)
-    .fetch_all(&state.db)
-    .await?;
-    let paths: Vec<PathBuf> = files.iter().map(|(_, p, _)| PathBuf::from(p)).collect();
-    let format = files.first().map(|(_, _, f)| f.clone()).unwrap_or_default();
 
     let unit: AudioUnit = sqlx::query_scalar(
         "SELECT l.audio_unit FROM libraries l JOIN books b ON b.library_id = l.id WHERE b.id = ?",
@@ -621,18 +639,22 @@ pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
     .bind(id)
     .fetch_one(&state.db)
     .await?;
-    let is_epub = format == "epub";
-    if !is_epub && !matches!(format.as_str(), "m4b" | "m4a" | "mp3" | "opus") {
+    // CBR und CB7 lassen sich nicht schreiben (RAR ist geschützt, 7z wäre ganz neu zu packen)
+    if !matches!(
+        format.as_str(),
+        "epub" | "cbz" | "pdf" | "m4b" | "m4a" | "mp3" | "opus"
+    ) {
         return Err(ApiError::new(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "unsupported_format",
         ));
     }
     let paths = tokio::task::spawn_blocking(move || {
-        if is_epub {
-            write::write_epub(&paths[0], &fields)
-        } else {
-            write::write_audio(&paths, &fields, unit)
+        match format.as_str() {
+            "epub" => write::write_epub(&paths[0], &fields),
+            "cbz" => write::write_cbz(&paths[0], &fields),
+            "pdf" => write::write_pdf(&paths[0], &fields),
+            _ => write::write_audio(&paths, &fields, unit),
         }
         .map(|()| paths)
     })

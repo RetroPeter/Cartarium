@@ -3937,7 +3937,7 @@ abstract class L {
   /// No description provided for @settingsWriteFilesHint.
   ///
   /// In de, this message translates to:
-  /// **'Beim Speichern die Angaben auch direkt in die Buchdatei schreiben (EPUB und Hörbücher). Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.'**
+  /// **'Beim Speichern die Angaben auch direkt in die Buchdatei schreiben: EPUB (auch ein eigenes Cover und die ISBN), CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbücher. Dann bleiben sie erhalten, auch wenn die Bibliothek neu angelegt wird. CBR und CB7 lassen sich nicht beschreiben. Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.'**
   String get settingsWriteFilesHint;
 
   /// No description provided for @settingWriteOnSave.
@@ -4821,6 +4821,36 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Diese Bibliothek stammt aus einer älteren Version und liest noch alles ein. Sobald du ihre Art festlegst, nimmt sie nur noch auf, was dazu passt.'**
   String get libraryKindMissingOne;
+
+  /// No description provided for @settingsScan.
+  ///
+  /// In de, this message translates to:
+  /// **'Bibliotheksscan'**
+  String get settingsScan;
+
+  /// No description provided for @settingsScanHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Wie der Server neue und geänderte Dateien einliest.'**
+  String get settingsScanHint;
+
+  /// No description provided for @settingFastScan.
+  ///
+  /// In de, this message translates to:
+  /// **'Schneller Bibliotheksscan'**
+  String get settingFastScan;
+
+  /// No description provided for @settingFastScanHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Liest mehrere Bücher gleichzeitig statt eins nach dem anderen.'**
+  String get settingFastScanHint;
+
+  /// No description provided for @settingFastScanWarning.
+  ///
+  /// In de, this message translates to:
+  /// **'Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen.'**
+  String get settingFastScanWarning;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

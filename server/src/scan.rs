@@ -185,28 +185,36 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
 
     let mut seen = HashSet::new();
     let mut changed = 0;
-    for unit in units {
-        seen.extend(
-            unit.files
-                .iter()
-                .map(|f| f.path.to_string_lossy().into_owned()),
-        );
-        let existing = existing_book(state, &unit).await?;
-        if let Some((id, true)) = existing {
-            match unit.format {
-                "pdf" => pdf_cover_if_missing(state, id, &unit.files[0].path).await?,
-                "cbr" | "cb7" => comic_pages_if_missing(state, id, &unit.files[0].path).await?,
-                _ => {}
+    for chunk in units.chunks(parallel_reads(state).await?) {
+        // Erst klären, was zu lesen ist; das Lesen läuft gleichzeitig, gespeichert wird der Reihe nach
+        let mut reads = Vec::new();
+        for unit in chunk {
+            seen.extend(
+                unit.files
+                    .iter()
+                    .map(|f| f.path.to_string_lossy().into_owned()),
+            );
+            let existing = existing_book(state, unit).await?;
+            if let Some((id, true)) = existing {
+                match unit.format {
+                    "pdf" => pdf_cover_if_missing(state, id, &unit.files[0].path).await?,
+                    "cbr" | "cb7" => comic_pages_if_missing(state, id, &unit.files[0].path).await?,
+                    _ => {}
+                }
+                continue;
             }
-            continue;
+            reads.push((unit, existing.map(|(id, _)| id)));
         }
-        let paths: Vec<PathBuf> = unit.files.iter().map(|f| f.path.clone()).collect();
-        let (kind, format) = (unit.kind, unit.format);
-        let meta =
+        let metas = futures_util::future::try_join_all(reads.iter().map(|(unit, _)| {
+            let paths: Vec<PathBuf> = unit.files.iter().map(|f| f.path.clone()).collect();
+            let (kind, format) = (unit.kind, unit.format);
             tokio::task::spawn_blocking(move || media::read(kind, format, &paths, audio_unit))
-                .await?;
-        save(state, library_id, existing.map(|(id, _)| id), &unit, meta).await?;
-        changed += 1;
+        }))
+        .await?;
+        for ((unit, existing), meta) in reads.into_iter().zip(metas) {
+            save(state, library_id, existing, unit, meta).await?;
+            changed += 1;
+        }
     }
 
     // Fehlende Rechte oder ein nicht erreichbarer Ordner dürfen Bücher nicht als fehlend markieren.
@@ -221,6 +229,20 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
         delete_unfitting(state, library_id, mode).await?;
     }
     Ok(changed)
+}
+
+/// Wie viele Bücher gleichzeitig gelesen werden: eins, mit „Schneller Bibliotheksscan“ so viele,
+/// wie der Prozessor Kerne hat, höchstens 4. Mehr würde die Platten der NAS eher bremsen.
+async fn parallel_reads(state: &AppState) -> sqlx::Result<usize> {
+    let fast: Option<String> =
+        sqlx::query_scalar("SELECT value FROM settings WHERE key = 'fast_scan'")
+            .fetch_optional(&state.db)
+            .await?;
+    Ok(if fast.as_deref() == Some("true") {
+        std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
+    } else {
+        1
+    })
 }
 
 /// Was eine Bibliothek aufnimmt und was bei ihr ein Titel zum Hören ist

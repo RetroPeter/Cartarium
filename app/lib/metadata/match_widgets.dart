@@ -289,6 +289,8 @@ class _Zoomable extends StatelessWidget {
         builder: (dialog) => Dialog(
           backgroundColor: Colors.transparent,
           elevation: 0,
+          // Ohne den Rahmen der übrigen Dialoge: Er liefe um den Kasten, nicht ums Cover
+          shape: const RoundedRectangleBorder(),
           child: GestureDetector(
             onTap: () => Navigator.pop(dialog),
             child: Semantics(
