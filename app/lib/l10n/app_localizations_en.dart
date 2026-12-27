@@ -2598,11 +2598,6 @@ class LEn extends L {
   }
 
   @override
-  String audioAppearsUnder(String name) {
-    return 'Appears in the menu under “$name”';
-  }
-
-  @override
   String get audioUnitQuestion => 'What counts as one title?';
 
   @override
@@ -2618,13 +2613,6 @@ class LEn extends L {
   @override
   String get audioUnitFileHint =>
       'Each file is a title of its own, even if many share a folder.';
-
-  @override
-  String get audioKindQuestion => 'Audio files belong to';
-
-  @override
-  String get audioKindHint =>
-      'E-books and comics in this library stay what they are.';
 
   @override
   String get audioUnitChangeConfirm =>
@@ -2756,8 +2744,52 @@ class LEn extends L {
   String get perFile => 'per file';
 
   @override
-  String get audioSettings => 'Audiobooks or audio dramas';
+  String get libraryActions => 'Actions';
 
   @override
-  String get libraryActions => 'Actions';
+  String get libraryKind => 'Library type';
+
+  @override
+  String get libraryKindEbookHint =>
+      'Shown under “Library”. Audio files are skipped, CBZ, CBR and CB7 appear under “Comics”.';
+
+  @override
+  String get libraryKindComicHint =>
+      'Shown under “Comics”, PDF and EPUB included. Audio files are skipped.';
+
+  @override
+  String get libraryKindAudioHint =>
+      'Audio files only; e-books, comics and PDFs are skipped.';
+
+  @override
+  String libraryKindChangeConfirm(String kind) {
+    return 'The library will be read again as “$kind”. Anything that doesn\'t fit disappears from Cartarium together with its reading and listening progress. The files themselves stay untouched.';
+  }
+
+  @override
+  String get libraryKindMissing => 'Type not set yet';
+
+  @override
+  String get libraryKindMissingHint =>
+      'These libraries come from an older version and still take in everything. Set what each one is. From then on it only takes in what fits.';
+
+  @override
+  String get libraryKindSet => 'Set type';
+
+  @override
+  String get libraryKindSettings => 'Library type';
+
+  @override
+  String get err_wrong_library_kind =>
+      'This file doesn\'t fit the type of the selected library.';
+
+  @override
+  String get navComics => 'Comics';
+
+  @override
+  String get navMore => 'More';
+
+  @override
+  String get libraryKindMissingOne =>
+      'This library comes from an older version and still takes in everything. Once you set its type, it only takes in what fits.';
 }

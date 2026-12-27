@@ -26,7 +26,7 @@ impl Default for Config {
             bind: "0.0.0.0:6060".into(),
             data_dir: PathBuf::from("data"),
             web_dir: PathBuf::from("web"),
-            books_roots: ["/books", "/audiobooks", "/audiodramas"]
+            books_roots: ["/books", "/comics", "/audiobooks", "/audiodramas"]
                 .map(PathBuf::from)
                 .to_vec(),
             trusted_proxies: String::new(),

@@ -3,26 +3,41 @@ import 'package:flutter/material.dart';
 import '../core/models.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
+import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'book_dialogs.dart';
 
-typedef AudioMode = ({BookKind kind, AudioUnit unit});
-typedef NewLibrary = ({String name, String path, AudioMode audio});
+/// Art einer Bibliothek und, bei Hörbibliotheken, was ein Titel ist
+typedef LibraryMode = ({BookKind kind, AudioUnit unit});
+typedef NewLibrary = ({String name, String path, LibraryMode mode});
 
-const standardAudio = (kind: BookKind.audiobook, unit: AudioUnit.folder);
-
-/// Der Ordnername entscheidet: Was nach Hörspielen heißt, wird als Hörspiele angelegt
-/// (jede Datei eine Folge), was nach Hörbüchern heißt, als Hörbücher (ein Ordner je Buch).
-/// `null` = kein Ordner zum Hören, es bleibt beim Standard.
-AudioMode? audioDefaults(String path) {
+/// Vorschlag nach dem Ordnernamen, den der Admin beim Anlegen sieht und ändern kann:
+/// Hörspiele (jede Datei eine Folge), Hörbücher (ein Ordner je Buch), Comics, sonst E-Books.
+LibraryMode libraryDefaults(String path) {
   final names = path.toLowerCase().split(RegExp(r'[/\\]'));
   bool named(String pattern) => names.any(RegExp('^($pattern)\$').hasMatch);
-  if (named('audio[ _-]?dramas?|h(ö|oe)rspiele?'))
-    return (kind: BookKind.audiodrama, unit: AudioUnit.file);
-  if (named('audio[ _-]?books?|h(ö|oe)rb(u|ü|ue)ch(er)?')) return standardAudio;
-  return null;
+  final kind = named('audio[ _-]?dramas?|h(ö|oe)rspiele?')
+      ? BookKind.audiodrama
+      : named('audio[ _-]?books?|h(ö|oe)rb(u|ü|ue)ch(er)?')
+      ? BookKind.audiobook
+      : named('comics?|mangas?')
+      ? BookKind.comic
+      : BookKind.ebook;
+  return (kind: kind, unit: usualUnit(kind));
 }
+
+/// Hörspiele kommen meist als einzelne Folgen, Hörbücher als Ordner je Buch
+AudioUnit usualUnit(BookKind kind) =>
+    kind == BookKind.audiodrama ? AudioUnit.file : AudioUnit.folder;
+
+/// Name einer Bibliotheksart, wie sie im Menü heißt
+String libraryKindName(L l, BookKind kind) => switch (kind) {
+  BookKind.ebook => l.kindEbook,
+  BookKind.comic => l.kindComic,
+  BookKind.audiobook => l.navAudiobooks,
+  BookKind.audiodrama => l.navAudiodramas,
+};
 
 /// Auswahl von Ordnern in den Bücherordnern des Servers. Jeder angehakte Ordner wird
 /// eine eigene Bibliothek; der Name ist vorbelegt und lässt sich ändern.
@@ -32,6 +47,42 @@ Future<List<NewLibrary>?> pickLibraryFolders(BuildContext context) =>
       context: context,
       builder: (_) => const _FolderPicker(),
     );
+
+/// Art der Bibliothek: Sie nimmt nur auf, was dazu passt
+class LibraryKindChoice extends StatelessWidget {
+  const LibraryKindChoice(this.value, this.onChanged, {super.key});
+
+  /// `null`: noch nicht festgelegt (Bibliothek von vor 1.6.3)
+  final BookKind? value;
+  final ValueChanged<BookKind> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    return DropdownButtonFormField<BookKind>(
+      initialValue: value,
+      isDense: true,
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: l.libraryKind,
+        helperText: switch (value) {
+          null => null,
+          BookKind.ebook => l.libraryKindEbookHint,
+          BookKind.comic => l.libraryKindComicHint,
+          BookKind.audiobook || BookKind.audiodrama => l.libraryKindAudioHint,
+        },
+        helperMaxLines: 3,
+      ),
+      items: [
+        for (final kind in BookKind.values)
+          DropdownMenuItem(value: kind, child: Text(libraryKindName(l, kind))),
+      ],
+      onChanged: (kind) {
+        if (kind != null) onChanged(kind);
+      },
+    );
+  }
+}
 
 /// „Was ist ein Titel?“: jeder Ordner oder jede Datei
 class AudioUnitChoice extends StatelessWidget {
@@ -69,16 +120,15 @@ class AudioUnitChoice extends StatelessWidget {
   }
 }
 
-/// Angehakter Ordner: Name der neuen Bibliothek und, bei Ordnern zum Hören, die Aufteilung
+/// Angehakter Ordner: Name, Art und bei Hörbibliotheken die Aufteilung der neuen Bibliothek
 class _Pick {
-  _Pick(String name, this.audio)
+  _Pick(String name, LibraryMode mode)
     : name = TextEditingController(text: name),
-      unit = audio?.unit ?? standardAudio.unit;
+      kind = mode.kind,
+      unit = mode.unit;
 
   final TextEditingController name;
-
-  /// Vorgabe aus dem Ordnernamen; `null` = kein Ordner zum Hören
-  final AudioMode? audio;
+  BookKind kind;
   AudioUnit unit;
 }
 
@@ -129,14 +179,15 @@ class _FolderPickerState extends State<_FolderPicker> {
   void _toggle(String path, String folder, bool on) => setState(() {
     if (on) {
       final l = context.l;
-      // Die drei üblichen Ordner im Container heißen englisch; die Bibliothek nicht
+      // Die üblichen Ordner im Container heißen englisch; die Bibliothek nicht
       final name = switch (folder.toLowerCase()) {
         'books' => l.books,
+        'comics' => l.kindComic,
         'audiobooks' => l.navAudiobooks,
         'audiodramas' => l.navAudiodramas,
         _ => folder,
       };
-      _selected.putIfAbsent(path, () => _Pick(name, audioDefaults(path)));
+      _selected.putIfAbsent(path, () => _Pick(name, libraryDefaults(path)));
     } else {
       _selected.remove(path)?.name.dispose();
     }
@@ -263,33 +314,29 @@ class _FolderPickerState extends State<_FolderPicker> {
                                 ),
                               ),
                             ),
-                            if (pick.audio case final audio?)
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(0, 8, 0, 12),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Text(
-                                      l.audioAppearsUnder(
-                                        audio.kind == BookKind.audiodrama
-                                            ? l.navAudiodramas
-                                            : l.navAudiobooks,
-                                      ),
-                                      style: TextStyle(
-                                        color: skin.accent,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(0, 10, 0, 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  LibraryKindChoice(
+                                    pick.kind,
+                                    (kind) => setState(() {
+                                      pick.kind = kind;
+                                      pick.unit = usualUnit(kind);
+                                    }),
+                                  ),
+                                  if (pick.kind.isAudio) ...[
+                                    const SizedBox(height: 12),
                                     AudioUnitChoice(
                                       pick.unit,
                                       (unit) =>
                                           setState(() => pick.unit = unit),
                                     ),
                                   ],
-                                ),
+                                ],
                               ),
+                            ),
                           ],
                         ],
                       ),
@@ -316,10 +363,7 @@ class _FolderPickerState extends State<_FolderPicker> {
                           ? path
                           : pick.name.text.trim(),
                       path: path,
-                      audio: (
-                        kind: (pick.audio ?? standardAudio).kind,
-                        unit: pick.unit,
-                      ),
+                      mode: (kind: pick.kind, unit: pick.unit),
                     ),
                 ]),
           child: Text(l.add),

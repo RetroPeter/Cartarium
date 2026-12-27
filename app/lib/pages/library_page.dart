@@ -23,6 +23,7 @@ class LibraryPage extends StatefulWidget {
   const LibraryPage({
     super.key,
     this.kind,
+    this.kinds = const {},
     this.searchFirst = false,
     this.title,
     this.query = const BookQuery(),
@@ -31,6 +32,9 @@ class LibraryPage extends StatefulWidget {
 
   /// Fester Filter (z. B. nur Hörbücher); dann gibt es keine Auswahl nach Art.
   final BookKind? kind;
+
+  /// Ohne festen Filter nur diese Arten, zur Auswahl bei mehr als einer; leer = alle
+  final Set<BookKind> kinds;
   final bool searchFirst;
 
   /// Unterseite mit eigenem Titel und Zurück-Pfeil (Regal, Reihe, Genre)
@@ -90,6 +94,8 @@ class _LibraryPageState extends State<LibraryPage> {
   late final String? _layoutKey = switch (widget) {
     LibraryPage(kind: BookKind.audiobook) => 'audiobooks',
     LibraryPage(kind: BookKind.audiodrama) => 'audiodramas',
+    LibraryPage(kind: BookKind.comic) =>
+      'comics-${widget.query.libraryId ?? 'all'}',
     LibraryPage(searchFirst: true) => 'search',
     LibraryPage(title: null) => 'library-${widget.query.libraryId ?? 'all'}',
     LibraryPage(query: BookQuery(shelfId: final int id)) => 'shelf-$id',
@@ -103,6 +109,7 @@ class _LibraryPageState extends State<LibraryPage> {
       : _settings.listLayout(_layoutKey);
   late BookQuery _query = widget.query.copyWith(
     kind: widget.kind,
+    kinds: widget.kinds,
     sort: _layout.sort,
     reverse: _layout.sort == null ? null : _layout.reverse,
     collapseSeries: _layout.collapseSeries,
@@ -202,6 +209,7 @@ class _LibraryPageState extends State<LibraryPage> {
         switch ((widget.kind, widget.searchFirst)) {
           (BookKind.audiobook, _) => l.navAudiobooks,
           (BookKind.audiodrama, _) => l.navAudiodramas,
+          (BookKind.comic, _) => l.navComics,
           (_, true) => l.navSearch,
           _ => l.navLibrary,
         };
@@ -379,34 +387,39 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
     );
 
-    final Widget kinds = widget.kind != null
+    // Zur Auswahl nur Arten, die diese Seite zeigt und die nicht ausgeblendet sind
+    final offered =
+        [
+          (BookKind.ebook, l.kindEbook),
+          (BookKind.comic, l.kindComic),
+          (BookKind.audiobook, l.kindAudiobook),
+          // Nur wer Hörspiele hat, bekommt den Filter dafür
+          if (Shell.of(context)?.has(BookKind.audiodrama) ?? false)
+            (BookKind.audiodrama, l.navAudiodramas),
+        ].where(
+          (k) =>
+              !hidden.contains(k.$1) &&
+              (widget.kinds.isEmpty || widget.kinds.contains(k.$1)),
+        );
+    final Widget kinds = widget.kind != null || offered.length < 2
         ? const SizedBox.shrink()
         : SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final (kind, label) in [
-                  (null, l.filterAll),
-                  (BookKind.ebook, l.kindEbook),
-                  (BookKind.comic, l.kindComic),
-                  (BookKind.audiobook, l.kindAudiobook),
-                  // Nur wer Hörspiele hat, bekommt den Filter dafür
-                  if (Shell.of(context)?.hasAudio(BookKind.audiodrama) ?? false)
-                    (BookKind.audiodrama, l.navAudiodramas),
-                ])
-                  if (!hidden.contains(kind))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(label),
-                        selected: _query.kind == kind,
-                        onSelected: (_) => _reset(
-                          kind == null
-                              ? _query.copyWith(clearKind: true)
-                              : _query.copyWith(kind: kind),
-                        ),
+                for (final (kind, label) in [(null, l.filterAll), ...offered])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(label),
+                      selected: _query.kind == kind,
+                      onSelected: (_) => _reset(
+                        kind == null
+                            ? _query.copyWith(clearKind: true)
+                            : _query.copyWith(kind: kind),
                       ),
                     ),
+                  ),
               ],
             ),
           );

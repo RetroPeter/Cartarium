@@ -162,13 +162,14 @@ pub fn is_valid(format: &str, path: &Path) -> bool {
 /// Liest die Angaben. Fehler in der Datei führen nur zu weniger Angaben, nie zum Abbruch.
 pub fn read(kind: Kind, format: &str, files: &[PathBuf], unit: AudioUnit) -> Meta {
     let first = &files[0];
-    let result = match (kind, format) {
-        (Kind::Ebook, "epub") => epub::read(first),
-        (Kind::Ebook, "fb2" | "fbz") => fb2::read(first),
-        (Kind::Ebook, "mobi" | "azw3" | "azw") => mobi::read(first),
-        (Kind::Comic, _) => comic::read(first),
-        (Kind::Ebook, "pdf") => pdf::read(first),
-        (Kind::Audiobook | Kind::AudioDrama, _) => audio::read(files, unit),
+    // Nach dem Format: in einer Comic-Bibliothek ist auch ein PDF oder EPUB ein Comic
+    let result = match format {
+        _ if kind.is_audio() => audio::read(files, unit),
+        "epub" => epub::read(first),
+        "fb2" | "fbz" => fb2::read(first),
+        "mobi" | "azw3" | "azw" => mobi::read(first),
+        "cbz" | "cbr" | "cb7" => comic::read(first),
+        "pdf" => pdf::read(first),
         _ => Ok(Meta::default()),
     };
     let mut meta = result.unwrap_or_else(|e| {

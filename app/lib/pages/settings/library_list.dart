@@ -6,20 +6,21 @@ import '../../theme/skin.dart';
 import '../library_picker.dart';
 import 'library_overlap.dart';
 
-enum LibraryAction { audio, autoMatch, scan, delete }
+enum LibraryAction { mode, autoMatch, scan, delete }
 
-/// Wonach die Bibliothek eingeteilt wird: wovon sie am meisten enthält. Eine leere richtet
-/// sich nach ihrem Ordnernamen. E-Books und Comics stehen zusammen.
+/// Wohin die Bibliothek gehört: zu ihrer Art. Ist die noch nicht festgelegt (vor 1.6.3), zu dem,
+/// wovon sie am meisten enthält; eine leere richtet sich nach ihrem Ordnernamen.
 BookKind libraryGroup(Library lib) {
+  if (lib.kind case final kind?) return kind;
   final audio = lib.audioCount ?? 0;
   final listens = lib.bookCount > 0
       ? audio * 2 > lib.bookCount
       : lib.audioKind == BookKind.audiodrama ||
-            lib.paths.any((p) => audioDefaults(p) != null);
+            lib.paths.any((p) => libraryDefaults(p).kind.isAudio);
   return listens ? lib.audioKind : BookKind.ebook;
 }
 
-/// Alle Bibliotheken nach Art: E-Books, Hörbücher, Hörspiele. Leere Gruppen fehlen.
+/// Alle Bibliotheken nach Art, solche ohne festgelegte Art zuerst. Leere Gruppen fehlen.
 class LibraryList extends StatelessWidget {
   const LibraryList({
     super.key,
@@ -40,8 +41,10 @@ class LibraryList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (kind, icon, name) in [
+        for (final (BookKind? kind, icon, name) in [
+          (null, Icons.help_outline, l.libraryKindMissing),
           (BookKind.ebook, Icons.menu_book_outlined, l.kindEbook),
+          (BookKind.comic, Icons.photo_album_outlined, l.kindComic),
           (BookKind.audiobook, Icons.headphones_outlined, l.navAudiobooks),
           (
             BookKind.audiodrama,
@@ -51,7 +54,7 @@ class LibraryList extends StatelessWidget {
         ])
           if ([
                 for (final b in libraries)
-                  if (libraryGroup(b) == kind) b,
+                  if (b.kind == kind) b,
               ]
               case final group when group.isNotEmpty)
             _Group(
@@ -59,6 +62,7 @@ class LibraryList extends StatelessWidget {
               icon: icon,
               name: name,
               libraries: group,
+              hint: kind == null ? l.libraryKindMissingHint : null,
               child: _Panel(group, all: libraries, onAction: onAction),
             ),
       ],
@@ -73,12 +77,16 @@ class _Group extends StatefulWidget {
     required this.name,
     required this.libraries,
     required this.child,
+    this.hint,
   });
 
   final IconData icon;
   final String name;
   final List<Library> libraries;
   final Widget child;
+
+  /// Hinweis über den Bibliotheken der Gruppe
+  final String? hint;
 
   @override
   State<_Group> createState() => _GroupState();
@@ -140,6 +148,11 @@ class _GroupState extends State<_Group> {
               ),
             ),
           ),
+          if (_open && widget.hint != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+              child: Text(widget.hint!, style: TextStyle(color: skin.body)),
+            ),
           if (_open) widget.child,
         ],
       ),
@@ -192,9 +205,15 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l;
     final skin = context.skin;
-    // Reine E-Book-Bibliotheken haben nichts aufzuteilen
-    final audio = lib.audioCount != 0 || libraryGroup(lib) != BookKind.ebook;
+    // Nur Hörbibliotheken haben etwas aufzuteilen
+    final audio = libraryGroup(lib).isAudio;
     final unit = lib.audioUnit == AudioUnit.file ? l.perFile : l.perFolder;
+    // Art (und Aufteilung) auf einen Blick; ohne festgelegte Art die Aufforderung dazu
+    final mode = switch (lib.kind) {
+      null => l.libraryKindSet,
+      final kind when kind.isAudio => '${libraryKindName(l, kind)} · $unit',
+      final kind => libraryKindName(l, kind),
+    };
     final small = TextStyle(color: skin.muted, fontSize: 13);
     final (color, status) = lib.scanning
         ? (skin.accent, l.scanning)
@@ -207,7 +226,7 @@ class _Row extends StatelessWidget {
       decoration: BoxDecoration(shape: BoxShape.circle, color: color),
     );
     final actions = [
-      if (audio) (LibraryAction.audio, Icons.tune, l.audioSettings, !lib.busy),
+      (LibraryAction.mode, Icons.tune, l.libraryKindSettings, !lib.busy),
       (LibraryAction.autoMatch, Icons.auto_fix_high, l.autoMatch, true),
       (LibraryAction.scan, Icons.refresh, l.scanNow, !lib.busy),
       (LibraryAction.delete, Icons.delete_outline, l.delete, true),
@@ -246,7 +265,8 @@ class _Row extends StatelessWidget {
                       Text(
                         [
                           titles,
-                          if (audio) unit,
+                          if (lib.kind == null) l.libraryKindMissing,
+                          if (lib.kind != null && audio) unit,
                           if (lib.busy) status,
                         ].join(' · '),
                         style: small,
@@ -268,23 +288,22 @@ class _Row extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (wide) ...[
-                if (audio)
-                  Tooltip(
-                    message: l.audioSettings,
-                    child: TextButton(
-                      onPressed: lib.busy
-                          ? null
-                          : () => onAction(LibraryAction.audio),
-                      child: Text(unit, style: const TextStyle(fontSize: 13)),
-                    ),
+                Tooltip(
+                  message: l.libraryKindSettings,
+                  child: TextButton(
+                    onPressed: lib.busy
+                        ? null
+                        : () => onAction(LibraryAction.mode),
+                    child: Text(mode, style: const TextStyle(fontSize: 13)),
                   ),
+                ),
                 const SizedBox(width: 8),
                 dot,
                 const SizedBox(width: 6),
                 Text(status, style: TextStyle(fontSize: 13, color: skin.body)),
                 const SizedBox(width: 8),
                 for (final (action, icon, label, on) in actions)
-                  if (action != LibraryAction.audio)
+                  if (action != LibraryAction.mode)
                     IconButton(
                       tooltip: label,
                       icon: Icon(

@@ -15,6 +15,8 @@ pub struct Library {
     id: i64,
     name: String,
     paths: Vec<String>,
+    /// Beim Anlegen gewählt; fehlt bei Bibliotheken von vor 1.6.3, bis der Admin sie festlegt
+    kind: Option<Kind>,
     /// Wozu die Audiodateien zählen (Hörbuch oder Hörspiel) und was dabei ein Titel ist
     audio_kind: Kind,
     audio_unit: AudioUnit,
@@ -41,8 +43,8 @@ pub async fn can_access(db: &SqlitePool, user: &CurrentUser, library_id: i64) ->
 }
 
 async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
-    let (name, audio_kind, audio_unit): (String, Kind, AudioUnit) =
-        sqlx::query_as("SELECT name, audio_kind, audio_unit FROM libraries WHERE id = ?")
+    let (name, kind, audio_kind, audio_unit): (String, Option<Kind>, Kind, AudioUnit) =
+        sqlx::query_as("SELECT name, kind, audio_kind, audio_unit FROM libraries WHERE id = ?")
             .bind(id)
             .fetch_optional(&state.db)
             .await?
@@ -65,6 +67,7 @@ async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
         id,
         name,
         paths,
+        kind,
         audio_kind,
         audio_unit,
         book_count,
@@ -101,15 +104,17 @@ pub async fn list(
 pub struct LibraryInput {
     name: Option<String>,
     paths: Option<Vec<String>>,
+    kind: Option<Kind>,
     audio_kind: Option<Kind>,
     audio_unit: Option<AudioUnit>,
 }
 
 impl LibraryInput {
+    /// Bei einer Bibliothek zum Hören legt ihre Art auch fest, wozu die Audiodateien zählen
     fn audio_kind(&self) -> ApiResult<Option<Kind>> {
         match self.audio_kind {
             Some(kind) if !kind.is_audio() => Err(ApiError::bad_request("invalid_audio_kind")),
-            kind => Ok(kind),
+            kind => Ok(self.kind.filter(|k| k.is_audio()).or(kind)),
         }
     }
 }
@@ -161,9 +166,10 @@ pub async fn create(
     let audio_kind = req.audio_kind()?.unwrap_or(Kind::Audiobook);
     let mut tx = state.db.begin().await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO libraries (name, audio_kind, audio_unit, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+        "INSERT INTO libraries (name, kind, audio_kind, audio_unit, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(name)
+    .bind(req.kind)
     .bind(audio_kind)
     .bind(req.audio_unit.unwrap_or(AudioUnit::Folder))
     .bind(now())
@@ -183,10 +189,14 @@ pub async fn update(
 ) -> ApiResult<Json<Library>> {
     let current = load(&state, id).await?;
     let paths = req.paths.as_deref().map(checked_paths).transpose()?;
+    let kind = req.kind.filter(|k| current.kind != Some(*k));
     let audio_kind = req.audio_kind()?.filter(|k| *k != current.audio_kind);
     let audio_unit = req.audio_unit.filter(|u| *u != current.audio_unit);
+    // Hörbuch ↔ Hörspiel ist nur ein Etikett; jeder andere Wechsel liest alles neu ein
+    let relabel_only = current.kind.is_some_and(Kind::is_audio) && kind.is_some_and(Kind::is_audio);
+    let reread = kind.is_some() && !relabel_only;
     // Ein laufender Scan arbeitet noch nach den alten Angaben
-    if (audio_kind.is_some() || audio_unit.is_some()) && scan::busy(&state, id) {
+    if (kind.is_some() || audio_kind.is_some() || audio_unit.is_some()) && scan::busy(&state, id) {
         return Err(ApiError::new(StatusCode::CONFLICT, "library_scanning"));
     }
     let mut tx = state.db.begin().await?;
@@ -202,6 +212,22 @@ pub async fn update(
     }
     if let Some(paths) = &paths {
         set_paths(&mut tx, id, paths).await?;
+    }
+    if let Some(kind) = kind {
+        sqlx::query("UPDATE libraries SET kind = ? WHERE id = ?")
+            .bind(kind)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if reread {
+        // Wie „Neu einlesen“: jede Datei bekommt die neue Art, Unpassendes fällt danach weg
+        sqlx::query(
+            "UPDATE book_files SET modified_at = 0 WHERE book_id IN (SELECT id FROM books WHERE library_id = ?)",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     }
     if let Some(kind) = audio_kind {
         // Hörbuch oder Hörspiel ist nur ein Etikett: sofort umstellen, der Hörstand bleibt
@@ -227,7 +253,7 @@ pub async fn update(
         .await?;
     }
     tx.commit().await?;
-    if paths.is_some() || audio_unit.is_some() {
+    if paths.is_some() || audio_unit.is_some() || reread {
         scan::start(state.clone(), id);
     }
     Ok(Json(load(&state, id).await?))

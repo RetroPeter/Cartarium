@@ -60,6 +60,7 @@ pub struct ListQuery {
     /// Bibliotheken ausblenden, z. B. auf der Startseite: „1,3“
     pub exclude_libraries: Option<String>,
     pub shelf_id: Option<i64>,
+    /// Eine Art oder mehrere mit Komma: „ebook,comic“
     pub kind: Option<String>,
     pub status: Option<String>,
     pub q: Option<String>,
@@ -355,8 +356,13 @@ pub async fn find(
         qb.push(" AND b.kind NOT IN ")
             .push(crate::media::AUDIO_KINDS);
     }
-    if let Some(kind) = q.kind.filter(|k| !k.is_empty()) {
-        qb.push(" AND b.kind = ").push_bind(kind);
+    // Eine oder mehrere Arten, z. B. „ebook,comic“
+    if let Some(kinds) = q.kind.as_deref().filter(|k| !k.is_empty()) {
+        qb.push(" AND b.kind IN (''");
+        for kind in kinds.split(',').map(str::trim).take(4) {
+            qb.push(", ").push_bind(kind.to_owned());
+        }
+        qb.push(")");
     }
     if let Some(status) = q.status.filter(|s| !s.is_empty()) {
         qb.push(" AND COALESCE(p.status, 'unread') = ")

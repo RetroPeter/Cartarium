@@ -4534,12 +4534,6 @@ abstract class L {
   /// **'{name} im Menü zeigen'**
   String showInMenu(String name);
 
-  /// No description provided for @audioAppearsUnder.
-  ///
-  /// In de, this message translates to:
-  /// **'Erscheint im Menü unter „{name}“'**
-  String audioAppearsUnder(String name);
-
   /// No description provided for @audioUnitQuestion.
   ///
   /// In de, this message translates to:
@@ -4569,18 +4563,6 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Jede Datei ist ein eigener Titel, auch wenn viele in einem Ordner liegen.'**
   String get audioUnitFileHint;
-
-  /// No description provided for @audioKindQuestion.
-  ///
-  /// In de, this message translates to:
-  /// **'Audiodateien gehören zu'**
-  String get audioKindQuestion;
-
-  /// No description provided for @audioKindHint.
-  ///
-  /// In de, this message translates to:
-  /// **'E-Books und Comics in dieser Bibliothek bleiben, was sie sind.'**
-  String get audioKindHint;
 
   /// No description provided for @audioUnitChangeConfirm.
   ///
@@ -4756,17 +4738,89 @@ abstract class L {
   /// **'pro Datei'**
   String get perFile;
 
-  /// No description provided for @audioSettings.
-  ///
-  /// In de, this message translates to:
-  /// **'Hörbücher oder Hörspiele'**
-  String get audioSettings;
-
   /// No description provided for @libraryActions.
   ///
   /// In de, this message translates to:
   /// **'Aktionen'**
   String get libraryActions;
+
+  /// No description provided for @libraryKind.
+  ///
+  /// In de, this message translates to:
+  /// **'Art der Bibliothek'**
+  String get libraryKind;
+
+  /// No description provided for @libraryKindEbookHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Erscheint unter „Bibliothek“. Audiodateien werden übergangen, CBZ, CBR und CB7 stehen unter „Comics“.'**
+  String get libraryKindEbookHint;
+
+  /// No description provided for @libraryKindComicHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Erscheint unter „Comics“, auch PDF und EPUB. Audiodateien werden übergangen.'**
+  String get libraryKindComicHint;
+
+  /// No description provided for @libraryKindAudioHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur Audiodateien; E-Books, Comics und PDFs werden übergangen.'**
+  String get libraryKindAudioHint;
+
+  /// No description provided for @libraryKindChangeConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Die Bibliothek wird als „{kind}“ neu eingelesen. Was nicht dazu passt, verschwindet samt Lese- und Hörstand aus Cartarium. Die Dateien selbst bleiben unangetastet.'**
+  String libraryKindChangeConfirm(String kind);
+
+  /// No description provided for @libraryKindMissing.
+  ///
+  /// In de, this message translates to:
+  /// **'Art noch nicht festgelegt'**
+  String get libraryKindMissing;
+
+  /// No description provided for @libraryKindMissingHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Bibliotheken stammen aus einer älteren Version und lesen noch alles ein. Lege für jede fest, was sie ist. Danach nimmt sie nur noch auf, was dazu passt.'**
+  String get libraryKindMissingHint;
+
+  /// No description provided for @libraryKindSet.
+  ///
+  /// In de, this message translates to:
+  /// **'Art festlegen'**
+  String get libraryKindSet;
+
+  /// No description provided for @libraryKindSettings.
+  ///
+  /// In de, this message translates to:
+  /// **'Art der Bibliothek'**
+  String get libraryKindSettings;
+
+  /// No description provided for @err_wrong_library_kind.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Datei passt nicht zur Art der gewählten Bibliothek.'**
+  String get err_wrong_library_kind;
+
+  /// No description provided for @navComics.
+  ///
+  /// In de, this message translates to:
+  /// **'Comics'**
+  String get navComics;
+
+  /// No description provided for @navMore.
+  ///
+  /// In de, this message translates to:
+  /// **'Mehr'**
+  String get navMore;
+
+  /// No description provided for @libraryKindMissingOne.
+  ///
+  /// In de, this message translates to:
+  /// **'Diese Bibliothek stammt aus einer älteren Version und liest noch alles ein. Sobald du ihre Art festlegst, nimmt sie nur noch auf, was dazu passt.'**
+  String get libraryKindMissingOne;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

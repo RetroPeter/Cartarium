@@ -30,10 +30,15 @@
   Bibliothek, Scan beim Start, alle 30 Minuten und auf Knopfdruck. Systemordner
   der NAS (z. B. `@eaDir`, `#recycle`) werden übersprungen. Comics mit Passwort
   sind nicht lesbar
-- **Hörspiele:** Eine Bibliothek kann ihre Audiodateien als Hörspiele führen, sie
-  bekommen dann einen eigenen Menüpunkt. Je Bibliothek ist einstellbar, ob ein Ordner
-  oder jede Datei ein Titel ist. Ordner namens `audiodramas` oder „Hörspiele“ werden
-  gleich als Hörspiele angelegt (jede Datei eine Folge, das Album wird zur Reihe)
+- **Feste Art je Bibliothek:** Beim Anlegen legst du fest, ob eine Bibliothek E-Books,
+  Comics, Hörbücher oder Hörspiele enthält; vorgeschlagen wird nach dem Ordnernamen.
+  Jede Art hat ihren eigenen Menüpunkt. Eine Bibliothek nimmt nur auf, was zu ihr passt:
+  E-Book-Bibliotheken übergehen Audiodateien (CBZ, CBR und CB7 darin stehen unter
+  „Comics“), Comic-Bibliotheken führen auch PDF und EPUB als Comic, Hörbibliotheken
+  übergehen alles außer Audio. Die Art lässt sich später ändern, die Bibliothek wird
+  dann neu eingelesen
+- **Hörspiele:** Je Bibliothek ist einstellbar, ob ein Ordner oder jede Datei ein Titel
+  ist; Hörspiele sind als einzelne Folgen vorgeschlagen (das Album wird zur Reihe)
 - **Metadaten und Cover** direkt aus den Dateien: Titel, Autoren, Sprecher,
   Beschreibung, Sprache, ISBN, Reihe und Band
 - **Benutzer und Rechte:** Administratoren und Benutzer, Freigabe je Bibliothek,
@@ -116,7 +121,8 @@
   (je Art die letzten 7) unter `data/backups`; Zurückspielen über die Einstellungen
 - **Eigene Schriften** für den EPUB-Reader der App
 - **Darstellung:** hell, dunkel oder OLED-Schwarz, auf Wunsch wie das System.
-  Menüpunkte lassen sich ordnen und ausblenden
+  Menüpunkte lassen sich ordnen und ausblenden; die Titel eines ausgeblendeten Punkts
+  (Comics, Hörbücher, Hörspiele) stehen dann unter „Bibliothek“, mit Auswahl nach Art
 
 ## Installieren
 
@@ -138,11 +144,11 @@ Voraussetzung: DSM 7.2 oder neuer mit **Container Manager**.
    Inhalt von [`docker-compose.yml`](docker-compose.yml) einfügen. Den Bücherordner
    (`/volume1/ebooks`) bei Bedarf anpassen. Wichtig ist nur die rechte Seite:
    Im Container muss der Bücherordner unter `/books` liegen, also z. B.
-   `/volume1/eBooks:/books`. Hörbücher aus einem eigenen Ordner kommen nach
-   `/audiobooks`, Hörspiele nach `/audiodramas`; die Zeilen dafür stehen schon in der
-   Datei. Wer andere oder weitere Pfade
+   `/volume1/eBooks:/books`. Comics aus einem eigenen Ordner kommen nach `/comics`,
+   Hörbücher nach `/audiobooks`, Hörspiele nach `/audiodramas`; die Zeilen dafür stehen
+   schon in der Datei. Wer andere oder weitere Pfade
    im Container möchte, nennt unter `environment` alle, mit Doppelpunkt getrennt:
-   `CARTARIUM_BOOKS=/books:/audiobooks:/audiodramas:/comics`. Ist keiner davon vorhanden, meldet die Ordnerauswahl „Der Bücherordner des Servers wurde nicht gefunden“.
+   `CARTARIUM_BOOKS=/books:/comics:/audiobooks:/audiodramas:/zeitschriften`. Ist keiner davon vorhanden, meldet die Ordnerauswahl „Der Bücherordner des Servers wurde nicht gefunden“.
 4. **Starten:** Danach zeigt `http://<NAS-IP>:6060/api/v1/system` die Version an.
 5. **Einrichten:** Im Browser `http://<NAS-IP>:6060` öffnen (oder in der
    Cartarium-App diese Adresse eingeben), den ersten Benutzer (Administrator) anlegen und
@@ -263,7 +269,7 @@ Einstellbar über Umgebungsvariablen: `CARTARIUM_DATA` (Datenordner),
 `CARTARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:6060`), `CARTARIUM_TRUSTED_PROXIES`,
 `CARTARIUM_NETWORK` (siehe Sicherheit), `CARTARIUM_WEB`
 (Ordner der Weboberfläche, Standard `web`) und `CARTARIUM_BOOKS` (Bücherordner für die
-Ordnerauswahl, Standard `/books:/audiobooks:/audiodramas`, unter Windows mit `;` getrennt).
+Ordnerauswahl, Standard `/books:/comics:/audiobooks:/audiodramas`, unter Windows mit `;` getrennt).
 
 Android-App (APK): `cd app && flutter build apk --release`.
 

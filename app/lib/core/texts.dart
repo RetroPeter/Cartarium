@@ -53,6 +53,7 @@ String errorText(BuildContext context, Object error) {
     'inbox_not_configured' => l.err_inbox_not_configured,
     'inbox_item_not_found' => l.err_inbox_item_not_found,
     'import_failed' => l.err_import_failed,
+    'wrong_library_kind' => l.err_wrong_library_kind,
     'upload_failed' => l.err_upload_failed,
     'library_not_found' => l.err_library_not_found,
     'unsupported_font' => l.err_unsupported_font,

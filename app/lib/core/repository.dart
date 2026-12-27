@@ -49,6 +49,7 @@ class BookFilter {
 class BookQuery {
   const BookQuery({
     this.kind,
+    this.kinds = const {},
     this.status,
     this.q,
     this.sort = BookSort.title,
@@ -66,6 +67,9 @@ class BookQuery {
   });
 
   final BookKind? kind;
+
+  /// Ohne gewählte Art nur diese Arten; leer = alle
+  final Set<BookKind> kinds;
   final ReadStatus? status;
   final String? q;
   final BookSort sort;
@@ -92,6 +96,7 @@ class BookQuery {
   BookQuery copyWith({
     BookKind? kind,
     bool clearKind = false,
+    Set<BookKind>? kinds,
     String? q,
     BookSort? sort,
     bool? reverse,
@@ -99,6 +104,7 @@ class BookQuery {
     bool? collapseSeries,
   }) => BookQuery(
     kind: clearKind ? null : kind ?? this.kind,
+    kinds: kinds ?? this.kinds,
     status: status,
     q: q ?? this.q,
     sort: sort ?? this.sort,
@@ -116,7 +122,9 @@ class BookQuery {
   );
 
   Map<String, Object?> toQuery() => {
-    'kind': kind?.name,
+    'kind':
+        kind?.name ??
+        (kinds.isEmpty ? null : kinds.map((k) => k.name).join(',')),
     'status': status?.name,
     ...filter.toQuery(),
     if (collapseSeries) 'collapse_series': true,
@@ -615,26 +623,27 @@ class Repository {
   Future<void> createLibrary(
     String name,
     List<String> paths, {
-    BookKind audioKind = BookKind.audiobook,
+    required BookKind kind,
     AudioUnit audioUnit = AudioUnit.folder,
   }) async {
     await _api.post<void>('/libraries', {
       'name': name,
       'paths': paths,
-      'audio_kind': audioKind.name,
+      'kind': kind.name,
       'audio_unit': audioUnit.name,
     });
     librariesChanged.value++;
   }
 
   /// Hörbuch oder Hörspiel, ein Titel je Ordner oder je Datei
-  Future<void> setLibraryAudio(
+  /// Art und Aufteilung; eine neue Art (außer Hörbuch ↔ Hörspiel) liest die Bibliothek neu ein
+  Future<void> setLibraryMode(
     int id,
-    BookKind audioKind,
+    BookKind kind,
     AudioUnit audioUnit,
   ) async {
     await _api.patch<void>('/libraries/$id', {
-      'audio_kind': audioKind.name,
+      'kind': kind.name,
       'audio_unit': audioUnit.name,
     });
     librariesChanged.value++;

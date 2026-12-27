@@ -144,11 +144,16 @@ pub async fn import(
         .unwrap_or_else(|| DEFAULT_NAMING_PATTERN.to_owned());
 
     // Benannt wird nach denselben Regeln, nach denen die Bibliothek ihre Titel liest
-    let (_, unit) = scan::audio_mode(&state, req.library_id).await?;
+    let mode = scan::mode(&state, req.library_id).await?;
+    let unit = mode.audio_unit;
     let metadata = req.metadata;
     let (metadata, moved) = tokio::task::spawn_blocking(move || {
         let moved = (|| {
-            let entry = inbox::entry(&source)?;
+            let entry = inbox::entry(&source).ok_or("import_failed")?;
+            // Nicht erst verschieben, was der Scan in dieser Bibliothek übergehen würde
+            if mode.assign(entry.kind).is_none() {
+                return Err("wrong_library_kind");
+            }
             let mut meta: Meta = media::read(entry.kind, entry.format, &entry.files, unit);
             if let Some(edit) = &metadata {
                 edit.name_meta(&mut meta);
@@ -156,17 +161,15 @@ pub async fn import(
             let base = PathBuf::from(&library_root).join(inbox::render(&pattern, &meta));
             let ext = source.is_file().then_some(entry.format);
             let target = inbox::free_target(&base, ext);
-            inbox::move_entry(&source, &target).ok()?;
-            Some((target, entry.kind, entry.format))
+            inbox::move_entry(&source, &target).map_err(|_| "import_failed")?;
+            Ok((target, entry.kind, entry.format))
         })();
         (metadata, moved)
     })
     .await
     .map_err(|_| ApiError::INTERNAL)?;
-    let (target, kind, format) = moved.ok_or(ApiError::new(
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "import_failed",
-    ))?;
+    let (target, kind, format) =
+        moved.map_err(|code| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, code))?;
 
     // Die Datei liegt jetzt in der Bibliothek; klappt das Aufnehmen nicht, holt sie der Scan.
     let files = inbox::entry(&target).map(|e| e.files).unwrap_or_default();

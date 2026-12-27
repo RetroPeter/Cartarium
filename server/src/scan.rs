@@ -100,8 +100,11 @@ pub async fn add_entry(
         tokio::time::sleep(WAIT).await;
     }
     let result = async {
-        let (audio_kind, audio_unit) = audio_mode(state, library_id).await?;
-        let kind = if kind.is_audio() { audio_kind } else { kind };
+        let mode = mode(state, library_id).await?;
+        let kind = mode
+            .assign(kind)
+            .ok_or("Passt nicht zur Art der Bibliothek")?;
+        let audio_unit = mode.audio_unit;
         let (unit, meta) = tokio::task::spawn_blocking(move || -> std::io::Result<_> {
             let infos = files
                 .iter()
@@ -176,9 +179,9 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
             .bind(library_id)
             .fetch_all(&state.db)
             .await?;
-    let (audio_kind, audio_unit) = audio_mode(state, library_id).await?;
-    let (units, unreadable) =
-        tokio::task::spawn_blocking(move || collect(&roots, audio_kind, audio_unit)).await?;
+    let mode = mode(state, library_id).await?;
+    let audio_unit = mode.audio_unit;
+    let (units, unreadable) = tokio::task::spawn_blocking(move || collect(&roots, mode)).await?;
 
     let mut seen = HashSet::new();
     let mut changed = 0;
@@ -214,15 +217,63 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
     }
     mark_missing(state, library_id, &seen, unreadable == 0).await?;
     delete_fileless(state, library_id).await?;
+    if unreadable == 0 {
+        delete_unfitting(state, library_id, mode).await?;
+    }
     Ok(changed)
 }
 
-/// Wozu die Audiodateien der Bibliothek zählen und was dabei ein Titel ist
-pub async fn audio_mode(state: &AppState, library_id: i64) -> sqlx::Result<(Kind, AudioUnit)> {
-    sqlx::query_as("SELECT audio_kind, audio_unit FROM libraries WHERE id = ?")
+/// Was eine Bibliothek aufnimmt und was bei ihr ein Titel zum Hören ist
+#[derive(Debug, Clone, Copy, sqlx::FromRow)]
+pub struct Mode {
+    /// Beim Anlegen gewählt; `None` bei Bibliotheken von vor 1.6.3: Sie nehmen alles auf
+    pub kind: Option<Kind>,
+    /// Wozu Audiodateien zählen, solange `kind` fehlt
+    pub audio_kind: Kind,
+    pub audio_unit: AudioUnit,
+}
+
+impl Mode {
+    /// Als was eine Datei dieser Art hier zählt; `None`: Sie gehört nicht in diese Bibliothek.
+    /// Texte und Audio schließen sich aus; in einer Comic-Bibliothek ist jeder Text ein Comic.
+    pub fn assign(self, file: Kind) -> Option<Kind> {
+        match self.kind {
+            None if file.is_audio() => Some(self.audio_kind),
+            None => Some(file),
+            Some(lib) if lib.is_audio() != file.is_audio() => None,
+            Some(lib) if lib.is_audio() || lib == Kind::Comic => Some(lib),
+            Some(_) => Some(file),
+        }
+    }
+}
+
+pub async fn mode(state: &AppState, library_id: i64) -> sqlx::Result<Mode> {
+    sqlx::query_as("SELECT kind, audio_kind, audio_unit FROM libraries WHERE id = ?")
         .bind(library_id)
         .fetch_one(&state.db)
         .await
+}
+
+/// Nach einem Wechsel der Art: Titel, die nicht mehr in die Bibliothek gehören, entfernen.
+/// Alle passenden Dateien sind dann schon mit der neuen Art gespeichert.
+async fn delete_unfitting(state: &AppState, library_id: i64, mode: Mode) -> sqlx::Result<()> {
+    if mode.kind.is_none() {
+        return Ok(());
+    }
+    let books: Vec<(i64, Kind)> = sqlx::query_as("SELECT id, kind FROM books WHERE library_id = ?")
+        .bind(library_id)
+        .fetch_all(&state.db)
+        .await?;
+    for (id, kind) in books {
+        if mode.assign(kind) != Some(kind) {
+            sqlx::query("DELETE FROM books WHERE id = ?")
+                .bind(id)
+                .execute(&state.db)
+                .await?;
+            remove_cover(state, id);
+        }
+    }
+    Ok(())
 }
 
 /// Titel ohne Datei bleiben zurück, wenn ihre Dateien zu einem anderen Titel gewandert sind
@@ -251,10 +302,10 @@ fn skip_dir(name: &str) -> bool {
 }
 
 /// Findet alle Medien; zählt dazu die Einträge, die nicht gelesen werden konnten.
-fn collect(roots: &[String], audio_kind: Kind, audio_unit: AudioUnit) -> (Vec<Unit>, usize) {
+fn collect(roots: &[String], mode: Mode) -> (Vec<Unit>, usize) {
     let mut units = Vec::new();
     let mut unreadable = 0;
-    let mut audio_groups: BTreeMap<PathBuf, Vec<(FileInfo, &'static str)>> = BTreeMap::new();
+    let mut audio_groups: BTreeMap<PathBuf, Vec<(FileInfo, Kind, &'static str)>> = BTreeMap::new();
     for root in roots {
         let walker = walkdir::WalkDir::new(root)
             .follow_links(false)
@@ -279,6 +330,9 @@ fn collect(roots: &[String], audio_kind: Kind, audio_unit: AudioUnit) -> (Vec<Un
             let Some((kind, format)) = media::classify(entry.path()) else {
                 continue;
             };
+            let Some(kind) = mode.assign(kind) else {
+                continue;
+            };
             let md = match entry.metadata() {
                 Ok(md) => md,
                 Err(e) => {
@@ -290,12 +344,12 @@ fn collect(roots: &[String], audio_kind: Kind, audio_unit: AudioUnit) -> (Vec<Un
             let info = FileInfo::new(entry.path(), &md);
             if kind.is_audio() {
                 let file = entry.path();
-                let group = match audio_unit {
+                let group = match mode.audio_unit {
                     AudioUnit::Folder => media::disc::book_dir(file).unwrap_or(Path::new(root)),
                     AudioUnit::File => file,
                 };
                 let group = audio_groups.entry(group.to_path_buf()).or_default();
-                group.push((info, format));
+                group.push((info, kind, format));
             } else {
                 units.push(Unit {
                     kind,
@@ -309,11 +363,11 @@ fn collect(roots: &[String], audio_kind: Kind, audio_unit: AudioUnit) -> (Vec<Un
         files.sort_by(|a, b| {
             media::natural_cmp(&a.0.path.to_string_lossy(), &b.0.path.to_string_lossy())
         });
-        let format = files[0].1;
+        let (kind, format) = (files[0].1, files[0].2);
         units.push(Unit {
-            kind: audio_kind,
+            kind,
             format,
-            files: files.into_iter().map(|(f, _)| f).collect(),
+            files: files.into_iter().map(|(f, ..)| f).collect(),
         });
     }
     (units, unreadable)

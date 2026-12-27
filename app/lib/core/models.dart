@@ -345,6 +345,10 @@ class Library {
     : id = j['id'] as int,
       name = j['name'] as String,
       paths = _strings(j['paths']),
+      kind = switch (j['kind']) {
+        final String k => BookKind.parse(k),
+        _ => null,
+      },
       audioKind = j['audio_kind'] == 'audiodrama'
           ? BookKind.audiodrama
           : BookKind.audiobook,
@@ -357,6 +361,9 @@ class Library {
   final int id;
   final String name;
   final List<String> paths;
+
+  /// Beim Anlegen gewählt; `null` bei Bibliotheken von vor 1.6.3, bis der Admin sie festlegt
+  final BookKind? kind;
 
   /// Wozu die Audiodateien zählen (Hörbuch oder Hörspiel) und was dabei ein Titel ist
   final BookKind audioKind;
@@ -415,6 +422,8 @@ class MissingBooks {
 class LibraryStats {
   LibraryStats.fromJson(Json j)
     : books = j['books'] as int,
+      ebooks = j['ebooks'] as int? ?? 0,
+      comics = j['comics'] as int? ?? 0,
       audiobooks = j['audiobooks'] as int,
       // Fehlt bei Servern vor 1.0.11
       audiodramas = j['audiodramas'] as int? ?? 0,
@@ -422,6 +431,8 @@ class LibraryStats {
       series = j['series'] as int;
 
   final int books;
+  final int ebooks;
+  final int comics;
   final int audiobooks;
   final int audiodramas;
   final int authors;

@@ -25,8 +25,11 @@ services:
       # Datenbank, Cover und Sicherungen (wird immer gebraucht)
       - ./data:/data
 
-      # books = Bücher: E-Books und Comics
+      # books = E-Books (EPUB, PDF, FB2, MOBI, AZW3)
       - /volume1/ebooks:/books
+
+      # comics = Comics und Mangas (CBZ, CBR, CB7, auch PDF)
+      # - /volume1/comics:/comics
 
       # audiobooks = Hörbücher (je Hörbuch ein eigener Unterordner)
       # - /volume1/hoerbuecher:/audiobooks
@@ -34,14 +37,13 @@ services:
       # audiodramas = Hörspiele (jede Datei ist eine Folge; in der App umstellbar)
       # - /volume1/hoerspiele:/audiodramas
 
-      # Noch ein eigener Ordner, hier als Beispiel Comics. Dafür zusätzlich unten
-      # die Zeile CARTARIUM_BOOKS einschalten.
-      # - /volume1/comics:/comics
+      # Was eine Bibliothek ist (E-Books, Comics, Hörbücher, Hörspiele), legst du beim
+      # Anlegen in der App fest; die App schlägt es nach dem Ordnernamen vor.
     environment:
       - TZ=Europe/Berlin
-      # Nur nötig, wenn oben andere Namen als books, audiobooks und audiodramas stehen:
-      # alle Namen von der rechten Seite nennen, mit Doppelpunkt getrennt.
-      # - CARTARIUM_BOOKS=/books:/audiobooks:/audiodramas:/comics
+      # Nur nötig, wenn oben andere Namen als books, comics, audiobooks und audiodramas
+      # stehen: alle Namen von der rechten Seite nennen, mit Doppelpunkt getrennt.
+      # - CARTARIUM_BOOKS=/books:/comics:/audiobooks:/audiodramas:/zeitschriften
       # Läuft der Zugriff über den Reverse-Proxy der Synology (HTTPS), diese Zeile aktivieren:
       # Dann zählen Anmeldesperre und Protokoll die echte Adresse statt die des Proxys.
       # - CARTARIUM_TRUSTED_PROXIES=172.16.0.0/12

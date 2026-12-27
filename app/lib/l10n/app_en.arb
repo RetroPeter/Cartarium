@@ -740,14 +740,11 @@
   "hideAudiodramas": "Hide audio dramas",
   "customizeMenuHint": "Drag to reorder. The switch hides an entry from the menu.",
   "showInMenu": "Show {name} in the menu",
-  "audioAppearsUnder": "Appears in the menu under “{name}”",
   "audioUnitQuestion": "What counts as one title?",
   "audioUnitFolder": "Each folder",
   "audioUnitFile": "Each file",
   "audioUnitFolderHint": "All files in a folder belong together, e.g. chapters or CDs.",
   "audioUnitFileHint": "Each file is a title of its own, even if many share a folder.",
-  "audioKindQuestion": "Audio files belong to",
-  "audioKindHint": "E-books and comics in this library stay what they are.",
   "audioUnitChangeConfirm": "The library will be read again and split differently. Listening progress is kept for only some of the titles.",
   "audioUnitChangeAction": "Change",
   "err_library_scanning": "The library is being scanned right now. Please try again afterwards.",
@@ -777,6 +774,25 @@
   "libraryGroupInfo": "{count, plural, =1{1 library} other{{count} libraries}}",
   "perFolder": "per folder",
   "perFile": "per file",
-  "audioSettings": "Audiobooks or audio dramas",
-  "libraryActions": "Actions"
+  "libraryActions": "Actions",
+  "libraryKind": "Library type",
+  "libraryKindEbookHint": "Shown under “Library”. Audio files are skipped, CBZ, CBR and CB7 appear under “Comics”.",
+  "libraryKindComicHint": "Shown under “Comics”, PDF and EPUB included. Audio files are skipped.",
+  "libraryKindAudioHint": "Audio files only; e-books, comics and PDFs are skipped.",
+  "libraryKindChangeConfirm": "The library will be read again as “{kind}”. Anything that doesn't fit disappears from Cartarium together with its reading and listening progress. The files themselves stay untouched.",
+  "libraryKindMissing": "Type not set yet",
+  "libraryKindMissingHint": "These libraries come from an older version and still take in everything. Set what each one is. From then on it only takes in what fits.",
+  "libraryKindSet": "Set type",
+  "libraryKindSettings": "Library type",
+  "err_wrong_library_kind": "This file doesn't fit the type of the selected library.",
+  "navComics": "Comics",
+  "@libraryKindChangeConfirm": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "navMore": "More",
+  "libraryKindMissingOne": "This library comes from an older version and still takes in everything. Once you set its type, it only takes in what fits."
 }

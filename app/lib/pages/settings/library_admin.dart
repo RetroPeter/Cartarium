@@ -229,7 +229,7 @@ class _LibrariesState extends State<_Libraries> {
       for (final lib in _libraries ?? const <Library>[]) (lib.name, lib.paths),
     ];
     final clashes = <String>[];
-    for (final (:name, :path, audio: _) in picked) {
+    for (final (:name, :path, mode: _) in picked) {
       final other = overlappingLibrary(path, known);
       if (other != null) clashes.add('• ${l.libraryOverlapItem(path, other)}');
       known.add((name, [path]));
@@ -245,38 +245,40 @@ class _LibrariesState extends State<_Libraries> {
     if (!mounted) return;
     // Jeder Ordner eine eigene Bibliothek
     if (await run(context, () async {
-      for (final (:name, :path, :audio) in picked) {
+      for (final (:name, :path, :mode) in picked) {
         await repo.createLibrary(
           name,
           [path],
-          audioKind: audio.kind,
-          audioUnit: audio.unit,
+          kind: mode.kind,
+          audioUnit: mode.unit,
         );
       }
     }))
       _load();
   }
 
-  Future<void> _audioSettings(Library lib) async {
+  Future<void> _modeSettings(Library lib) async {
     final l = context.l;
-    final picked = await showDialog<AudioMode>(
+    final picked = await showDialog<LibraryMode>(
       context: context,
-      builder: (_) => _AudioDialog(lib),
+      builder: (_) => _ModeDialog(lib),
     );
     if (picked == null || !mounted) return;
-    // Anders aufteilen liest neu ein; dabei geht ein Teil des Hörstands verloren
-    if (picked.unit != lib.audioUnit &&
-        !await confirm(
-          context,
-          l.audioUnitChangeConfirm,
-          action: l.audioUnitChangeAction,
-        )) {
+    // Hörbuch ↔ Hörspiel ist nur ein Etikett; jede andere neue Art liest neu ein
+    final relabel = lib.kind?.isAudio == true && picked.kind.isAudio;
+    final question = picked.kind != lib.kind && !relabel
+        ? l.libraryKindChangeConfirm(libraryKindName(l, picked.kind))
+        : picked.kind.isAudio && picked.unit != lib.audioUnit
+        ? l.audioUnitChangeConfirm
+        : null;
+    if (question != null &&
+        !await confirm(context, question, action: l.audioUnitChangeAction)) {
       return;
     }
     if (mounted &&
         await run(
           context,
-          () => context.repo.setLibraryAudio(lib.id, picked.kind, picked.unit),
+          () => context.repo.setLibraryMode(lib.id, picked.kind, picked.unit),
         ))
       _load();
   }
@@ -284,8 +286,8 @@ class _LibrariesState extends State<_Libraries> {
   Future<void> _act(Library lib, LibraryAction action) async {
     final l = context.l;
     switch (action) {
-      case LibraryAction.audio:
-        await _audioSettings(lib);
+      case LibraryAction.mode:
+        await _modeSettings(lib);
       case LibraryAction.autoMatch:
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -329,23 +331,24 @@ class _LibrariesState extends State<_Libraries> {
   }
 }
 
-/// Hörbücher oder Hörspiele, ein Titel je Ordner oder je Datei
-class _AudioDialog extends StatefulWidget {
-  const _AudioDialog(this.library);
+/// Art der Bibliothek und bei Hörbibliotheken, was ein Titel ist
+class _ModeDialog extends StatefulWidget {
+  const _ModeDialog(this.library);
 
   final Library library;
 
   @override
-  State<_AudioDialog> createState() => _AudioDialogState();
+  State<_ModeDialog> createState() => _ModeDialogState();
 }
 
-class _AudioDialogState extends State<_AudioDialog> {
-  late BookKind _kind = widget.library.audioKind;
+class _ModeDialogState extends State<_ModeDialog> {
+  late BookKind? _kind = widget.library.kind;
   late AudioUnit _unit = widget.library.audioUnit;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l;
+    final kind = _kind;
     return AlertDialog(
       title: Text(widget.library.name),
       content: SizedBox(
@@ -354,29 +357,15 @@ class _AudioDialogState extends State<_AudioDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(l.audioKindQuestion),
-              const SizedBox(height: 6),
-              SegmentedButton<BookKind>(
-                segments: [
-                  ButtonSegment(
-                    value: BookKind.audiobook,
-                    label: Text(l.navAudiobooks),
-                  ),
-                  ButtonSegment(
-                    value: BookKind.audiodrama,
-                    label: Text(l.navAudiodramas),
-                  ),
-                ],
-                selected: {_kind},
-                onSelectionChanged: (s) => setState(() => _kind = s.first),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                l.audioKindHint,
-                style: TextStyle(color: context.skin.muted, fontSize: 13),
-              ),
-              const SizedBox(height: 20),
-              AudioUnitChoice(_unit, (u) => setState(() => _unit = u)),
+              if (kind == null) ...[
+                Text(l.libraryKindMissingOne),
+                const SizedBox(height: 16),
+              ],
+              LibraryKindChoice(kind, (k) => setState(() => _kind = k)),
+              if (kind != null && kind.isAudio) ...[
+                const SizedBox(height: 20),
+                AudioUnitChoice(_unit, (u) => setState(() => _unit = u)),
+              ],
             ],
           ),
         ),
@@ -387,7 +376,9 @@ class _AudioDialogState extends State<_AudioDialog> {
           child: Text(l.cancel),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(context, (kind: _kind, unit: _unit)),
+          onPressed: kind == null
+              ? null
+              : () => Navigator.pop(context, (kind: kind, unit: _unit)),
           child: Text(l.save),
         ),
       ],

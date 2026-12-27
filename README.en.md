@@ -30,10 +30,14 @@
   library, scan on start, every 30 minutes and on demand. NAS system folders
   (e.g. `@eaDir`, `#recycle`) are skipped. Comics with a password
   cannot be read
-- **Audio dramas:** a library can treat its audio files as audio dramas, which then
-  get their own menu entry. Per library you choose whether a folder or each file is one
-  title. Folders named `audiodramas` are set up as audio dramas right away (each file an
-  episode, the album becomes the series)
+- **A fixed type per library:** when adding a library you choose whether it holds
+  e-books, comics, audiobooks or audio dramas; the folder name suggests one. Each type
+  has its own menu entry. A library only takes in what fits: e-book libraries skip audio
+  files (CBZ, CBR and CB7 in them appear under “Comics”), comic libraries treat PDF and
+  EPUB as comics too, audio libraries skip everything but audio. The type can be changed
+  later; the library is then read again
+- **Audio dramas:** per library you choose whether a folder or each file is one title;
+  audio dramas are suggested as single episodes (the album becomes the series)
 - **Metadata and covers** straight from the files: title, authors, narrators,
   description, language, ISBN, series and volume
 - **Users and permissions:** administrators and users, access per library,
@@ -110,7 +114,8 @@
   (the last 7 of each kind) in `data/backups`; restore from the settings
 - **Custom fonts** for the app's EPUB reader
 - **Appearance:** light, dark or OLED black, or following the system. Menu entries can
-  be reordered and hidden
+  be reordered and hidden; the titles of a hidden entry (comics, audiobooks, audio dramas)
+  then appear under “Library”, with a choice by type
 
 ## Installation
 
@@ -132,10 +137,10 @@ Requirement: DSM 7.2 or later with **Container Manager**.
    paste the content of [`docker-compose.yml`](docker-compose.yml). Adjust the books
    folder (`/volume1/ebooks`) if needed. Only the right-hand side matters: inside
    the container the book folder must be at `/books`, e.g. `/volume1/eBooks:/books`.
-   Audiobooks from a separate folder go to `/audiobooks`, audio dramas to
-   `/audiodramas`; the lines for them are already in the file. For other or additional paths in the container,
-   list all of them under `environment`, separated by colons:
-   `CARTARIUM_BOOKS=/books:/audiobooks:/audiodramas:/comics`. If none of them exists, the folder
+   Comics from a separate folder go to `/comics`, audiobooks to `/audiobooks`, audio
+   dramas to `/audiodramas`; the lines for them are already in the file. For other or
+   additional paths in the container, list all of them under `environment`, separated
+   by colons: `CARTARIUM_BOOKS=/books:/comics:/audiobooks:/audiodramas:/magazines`. If none of them exists, the folder
    picker reports “The server's books folder was not found”.
 4. **Start:** afterwards `http://<NAS-IP>:6060/api/v1/system` shows the version.
 5. **Set up:** open `http://<NAS-IP>:6060` in the browser (or enter this address in
@@ -252,7 +257,7 @@ Configurable via environment variables: `CARTARIUM_DATA` (data folder),
 `CARTARIUM_BIND` (address and port, default `0.0.0.0:6060`), `CARTARIUM_TRUSTED_PROXIES`,
 `CARTARIUM_NETWORK` (see security), `CARTARIUM_WEB`
 (folder of the web interface, default `web`) and `CARTARIUM_BOOKS` (book folders for the
-folder picker, default `/books:/audiobooks:/audiodramas`, separated by `;` on Windows).
+folder picker, default `/books:/comics:/audiobooks:/audiodramas`, separated by `;` on Windows).
 
 Android app (APK): `cd app && flutter build apk --release`.
 

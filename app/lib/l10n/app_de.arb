@@ -1457,21 +1457,11 @@
       }
     }
   },
-  "audioAppearsUnder": "Erscheint im Menü unter „{name}“",
-  "@audioAppearsUnder": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "audioUnitQuestion": "Was ist ein Titel?",
   "audioUnitFolder": "Jeder Ordner",
   "audioUnitFile": "Jede Datei",
   "audioUnitFolderHint": "Alle Dateien eines Ordners gehören zusammen, z. B. Kapitel oder CDs.",
   "audioUnitFileHint": "Jede Datei ist ein eigener Titel, auch wenn viele in einem Ordner liegen.",
-  "audioKindQuestion": "Audiodateien gehören zu",
-  "audioKindHint": "E-Books und Comics in dieser Bibliothek bleiben, was sie sind.",
   "audioUnitChangeConfirm": "Die Bibliothek wird neu eingelesen und anders aufgeteilt. Der Hörstand bleibt dabei nur für einen Teil der Titel erhalten.",
   "audioUnitChangeAction": "Umstellen",
   "err_library_scanning": "Die Bibliothek wird gerade eingelesen. Bitte danach noch einmal versuchen.",
@@ -1528,6 +1518,25 @@
   },
   "perFolder": "pro Ordner",
   "perFile": "pro Datei",
-  "audioSettings": "Hörbücher oder Hörspiele",
-  "libraryActions": "Aktionen"
+  "libraryActions": "Aktionen",
+  "libraryKind": "Art der Bibliothek",
+  "libraryKindEbookHint": "Erscheint unter „Bibliothek“. Audiodateien werden übergangen, CBZ, CBR und CB7 stehen unter „Comics“.",
+  "libraryKindComicHint": "Erscheint unter „Comics“, auch PDF und EPUB. Audiodateien werden übergangen.",
+  "libraryKindAudioHint": "Nur Audiodateien; E-Books, Comics und PDFs werden übergangen.",
+  "libraryKindChangeConfirm": "Die Bibliothek wird als „{kind}“ neu eingelesen. Was nicht dazu passt, verschwindet samt Lese- und Hörstand aus Cartarium. Die Dateien selbst bleiben unangetastet.",
+  "libraryKindMissing": "Art noch nicht festgelegt",
+  "libraryKindMissingHint": "Diese Bibliotheken stammen aus einer älteren Version und lesen noch alles ein. Lege für jede fest, was sie ist. Danach nimmt sie nur noch auf, was dazu passt.",
+  "libraryKindSet": "Art festlegen",
+  "libraryKindSettings": "Art der Bibliothek",
+  "err_wrong_library_kind": "Diese Datei passt nicht zur Art der gewählten Bibliothek.",
+  "navComics": "Comics",
+  "@libraryKindChangeConfirm": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "navMore": "Mehr",
+  "libraryKindMissingOne": "Diese Bibliothek stammt aus einer älteren Version und liest noch alles ein. Sobald du ihre Art festlegst, nimmt sie nur noch auf, was dazu passt."
 }

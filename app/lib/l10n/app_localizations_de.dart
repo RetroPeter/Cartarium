@@ -2619,11 +2619,6 @@ class LDe extends L {
   }
 
   @override
-  String audioAppearsUnder(String name) {
-    return 'Erscheint im Menü unter „$name“';
-  }
-
-  @override
   String get audioUnitQuestion => 'Was ist ein Titel?';
 
   @override
@@ -2639,13 +2634,6 @@ class LDe extends L {
   @override
   String get audioUnitFileHint =>
       'Jede Datei ist ein eigener Titel, auch wenn viele in einem Ordner liegen.';
-
-  @override
-  String get audioKindQuestion => 'Audiodateien gehören zu';
-
-  @override
-  String get audioKindHint =>
-      'E-Books und Comics in dieser Bibliothek bleiben, was sie sind.';
 
   @override
   String get audioUnitChangeConfirm =>
@@ -2776,8 +2764,52 @@ class LDe extends L {
   String get perFile => 'pro Datei';
 
   @override
-  String get audioSettings => 'Hörbücher oder Hörspiele';
+  String get libraryActions => 'Aktionen';
 
   @override
-  String get libraryActions => 'Aktionen';
+  String get libraryKind => 'Art der Bibliothek';
+
+  @override
+  String get libraryKindEbookHint =>
+      'Erscheint unter „Bibliothek“. Audiodateien werden übergangen, CBZ, CBR und CB7 stehen unter „Comics“.';
+
+  @override
+  String get libraryKindComicHint =>
+      'Erscheint unter „Comics“, auch PDF und EPUB. Audiodateien werden übergangen.';
+
+  @override
+  String get libraryKindAudioHint =>
+      'Nur Audiodateien; E-Books, Comics und PDFs werden übergangen.';
+
+  @override
+  String libraryKindChangeConfirm(String kind) {
+    return 'Die Bibliothek wird als „$kind“ neu eingelesen. Was nicht dazu passt, verschwindet samt Lese- und Hörstand aus Cartarium. Die Dateien selbst bleiben unangetastet.';
+  }
+
+  @override
+  String get libraryKindMissing => 'Art noch nicht festgelegt';
+
+  @override
+  String get libraryKindMissingHint =>
+      'Diese Bibliotheken stammen aus einer älteren Version und lesen noch alles ein. Lege für jede fest, was sie ist. Danach nimmt sie nur noch auf, was dazu passt.';
+
+  @override
+  String get libraryKindSet => 'Art festlegen';
+
+  @override
+  String get libraryKindSettings => 'Art der Bibliothek';
+
+  @override
+  String get err_wrong_library_kind =>
+      'Diese Datei passt nicht zur Art der gewählten Bibliothek.';
+
+  @override
+  String get navComics => 'Comics';
+
+  @override
+  String get navMore => 'Mehr';
+
+  @override
+  String get libraryKindMissingOne =>
+      'Diese Bibliothek stammt aus einer älteren Version und liest noch alles ein. Sobald du ihre Art festlegst, nimmt sie nur noch auf, was dazu passt.';
 }

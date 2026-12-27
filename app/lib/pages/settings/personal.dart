@@ -144,7 +144,7 @@ class ViewPage extends StatelessWidget {
       (BookKind.comic, l.hideComics),
       (BookKind.audiobook, l.hideAudiobooks),
       // Nur wer Hörspiele hat, kann sie ausblenden
-      if (Shell.of(context)?.hasAudio(BookKind.audiodrama) ?? false)
+      if (Shell.of(context)?.has(BookKind.audiodrama) ?? false)
         (BookKind.audiodrama, l.hideAudiodramas),
     ];
     Widget chips<T>(

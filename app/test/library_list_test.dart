@@ -12,6 +12,7 @@ Library _lib(
   int books = 10,
   int? audio = 0,
   String kind = 'audiobook',
+  String? type,
   String unit = 'folder',
   String path = '/books/x',
   bool scanning = false,
@@ -19,6 +20,7 @@ Library _lib(
   'id': id,
   'name': name,
   'paths': ['$path$id'],
+  'kind': type,
   'audio_kind': kind,
   'audio_unit': unit,
   'book_count': books,
@@ -36,19 +38,37 @@ void main() {
       BookKind.audiodrama,
     );
     expect(libraryGroup(_lib(1, 'Gemischt', audio: 4)), BookKind.ebook);
+    // Ein Begleitheft macht eine Hörbibliothek nicht zur E-Book-Bibliothek
+    expect(libraryGroup(_lib(1, 'Hörbücher', audio: 9)), BookKind.audiobook);
+    // Server vor 1.6.0 ohne Zahl: zählt als E-Book-Bibliothek, steht also unter „Bibliothek“
+    expect(libraryGroup(_lib(1, 'Alt', audio: null)), BookKind.ebook);
     // Leer: der Ordnername entscheidet wie beim Anlegen
     expect(libraryGroup(_lib(1, 'Neu', books: 0)), BookKind.ebook);
     Library empty(String path, [String kind = 'audiobook']) =>
         _lib(1, 'Neu', books: 0, path: path, kind: kind);
     expect(libraryGroup(empty('/audiobooks/')), BookKind.audiobook);
     expect(libraryGroup(empty('/x/', 'audiodrama')), BookKind.audiodrama);
+    // Festgelegte Art geht vor, egal was drin ist
+    expect(libraryGroup(_lib(1, 'Mangas', type: 'comic')), BookKind.comic);
+    expect(
+      libraryGroup(_lib(1, 'Hören', audio: 10, type: 'ebook')),
+      BookKind.ebook,
+    );
   });
 
   final libraries = [
-    _lib(1, 'Krimis', audio: 10, kind: 'audiodrama', unit: 'file'),
-    _lib(2, 'Romane'),
-    _lib(3, 'Ratgeber', audio: 10, scanning: true),
-    _lib(4, 'Kinderbücher'),
+    _lib(
+      1,
+      'Krimis',
+      audio: 10,
+      kind: 'audiodrama',
+      type: 'audiodrama',
+      unit: 'file',
+    ),
+    _lib(2, 'Romane', type: 'ebook'),
+    _lib(3, 'Ratgeber', audio: 10, type: 'audiobook', scanning: true),
+    _lib(4, 'Kinderbücher', type: 'ebook'),
+    _lib(5, 'Mangas', type: 'comic'),
   ];
 
   Future<List<(int, LibraryAction)>> show(
@@ -80,7 +100,9 @@ void main() {
     return done;
   }
 
-  double y(WidgetTester t, String text) => t.getTopLeft(find.text(text)).dy;
+  // Breit steht die Art auch in der Zeile jeder Bibliothek: die Überschrift kommt zuerst
+  double y(WidgetTester t, String text) =>
+      t.getTopLeft(find.text(text).first).dy;
 
   for (final (name, size) in [
     ('Tablet', const Size(1000, 1400)),
@@ -90,41 +112,57 @@ void main() {
       await show(t, size, libraries);
       final order = [
         'E-Books', 'Romane', 'Kinderbücher', //
-        'Hörbücher', 'Ratgeber', 'Hörspiele', 'Krimis',
+        'Comics', 'Mangas', 'Hörbücher', 'Ratgeber', 'Hörspiele', 'Krimis',
       ].map((n) => y(t, n)).toList();
       expect(order, [...order]..sort());
       expect(find.text('2 Bibliotheken · 20 Titel'), findsOneWidget);
       // Zuklappen blendet nur diese Gruppe aus
-      await t.tap(find.text('E-Books'));
+      await t.tap(find.text('E-Books').first);
       await t.pump();
       expect(find.text('Romane'), findsNothing);
       expect(find.text('Krimis'), findsOneWidget);
     });
   }
 
-  testWidgets('Aufteilung nur, wo es etwas zu hören gibt', (t) async {
+  testWidgets('Art je Bibliothek, Aufteilung nur bei Hörbibliotheken', (
+    t,
+  ) async {
     final done = await show(t, const Size(1000, 1400), libraries);
-    expect(find.text('pro Datei'), findsOneWidget);
-    expect(find.text('pro Ordner'), findsOneWidget);
-    await t.tap(find.text('pro Datei'));
+    expect(find.text('Hörspiele · pro Datei'), findsOneWidget);
+    expect(find.text('Hörbücher · pro Ordner'), findsOneWidget);
+    // Zeilentext der Bibliotheken; die Überschrift der Gruppe zählt mit
+    expect(find.text('Comics'), findsNWidgets(2));
+    await t.tap(find.text('Hörspiele · pro Datei'));
     // Während des Einlesens gesperrt
-    await t.tap(find.text('pro Ordner'));
+    await t.tap(find.text('Hörbücher · pro Ordner'));
     await t.tap(find.byTooltip('Löschen').first);
-    expect(done, [(1, LibraryAction.audio), (2, LibraryAction.delete)]);
+    expect(done, [(1, LibraryAction.mode), (2, LibraryAction.delete)]);
+  });
+
+  testWidgets('ohne festgelegte Art: eigene Gruppe mit Hinweis ganz oben', (
+    t,
+  ) async {
+    final done = await show(t, const Size(1000, 1400), [
+      _lib(1, 'Romane', type: 'ebook'),
+      _lib(2, 'Alt'),
+    ]);
+    expect(y(t, 'Art noch nicht festgelegt'), lessThan(y(t, 'E-Books')));
+    expect(find.textContaining('älteren Version'), findsOneWidget);
+    await t.tap(find.text('Art festlegen'));
+    expect(done, [(2, LibraryAction.mode)]);
   });
 
   testWidgets('Handy: Aktionen im Menü', (t) async {
     final done = await show(t, const Size(340, 1400), libraries);
     await t.tap(find.byTooltip('Aktionen').first);
     await t.pumpAndSettle();
-    expect(find.text('Hörbücher oder Hörspiele'), findsNothing);
     await t.tap(find.text('Neu scannen'));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Aktionen').last);
     await t.pumpAndSettle();
-    await t.tap(find.text('Hörbücher oder Hörspiele'));
+    await t.tap(find.text('Art der Bibliothek'));
     await t.pumpAndSettle();
-    expect(done, [(2, LibraryAction.scan), (1, LibraryAction.audio)]);
+    expect(done, [(2, LibraryAction.scan), (1, LibraryAction.mode)]);
   });
 
   testWidgets('älterer Server: eine Liste ohne Einteilung', (t) async {
@@ -134,7 +172,8 @@ void main() {
     ]);
     expect(find.text('E-Books'), findsNothing);
     expect(find.text('Krimis'), findsOneWidget);
-    expect(find.text('pro Ordner'), findsNWidgets(2));
+    // Ein so alter Server kennt keine Art; festlegen geht erst nach seinem Update
+    expect(find.text('Art festlegen'), findsNWidgets(2));
   });
 
   test('Dateien nach CD-Ordnern', () {

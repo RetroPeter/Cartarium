@@ -15,12 +15,14 @@ import '../metadata/editor_page.dart';
 import 'catalog_page.dart';
 import 'home_page.dart';
 import 'library_page.dart';
+import 'settings/library_list.dart' show libraryGroup;
 import 'settings/settings_page.dart';
 import 'shelves_page.dart';
 
 enum Area {
   home,
   library,
+  comics,
   series,
   authors,
   audiobooks,
@@ -54,23 +56,25 @@ class ShellState extends State<Shell> {
   };
   final _visited = <Area>{Area.home};
 
-  /// In der Seitenleiste gewählte Bibliothek; `null` = alle
-  int? _libraryId;
+  /// In der Seitenleiste gewählte Bibliothek je Bereich; fehlt = alle
+  final _libraryIds = <Area, int>{};
   List<Library>? _loadedLibraries;
 
-  /// Was die Listen zeigen (ausgeblendete Arten, „Bibliothek“ im Menü); bei Änderung neu aufbauen
+  /// Was die Listen zeigen (ausgeblendete Arten, Menüpunkte); bei Änderung neu aufbauen
   String? _content;
-  bool _librariesOpen = false;
+
+  /// Bereiche, deren Bibliotheken in der Seitenleiste aufgeklappt sind
+  final _opened = <Area>{};
 
   /// Bücher, mit denen der Metadaten-Editor geöffnet wurde; `null` = alle
   List<int>? _metadataIds;
 
-  /// Hörbücher und Hörspiele: Ohne Titel in den sichtbaren Bibliotheken gibt es den Bereich nicht
-  Set<BookKind> _audioKinds = const {};
+  /// Arten mit Titeln in den sichtbaren Bibliotheken: Ohne Titel gibt es weder Menüpunkt noch Filter
+  Set<BookKind> _present = const {};
 
   Timer? _poll;
 
-  bool hasAudio(BookKind kind) => _audioKinds.contains(kind);
+  bool has(BookKind kind) => _present.contains(kind);
 
   @override
   void initState() {
@@ -111,15 +115,18 @@ class ShellState extends State<Shell> {
           _renewContent();
         }
         _loadedLibraries = libraries;
-        _audioKinds = {
+        _present = {
+          if (stats.ebooks > 0) BookKind.ebook,
+          if (stats.comics > 0) BookKind.comic,
           if (stats.audiobooks > 0) BookKind.audiobook,
           if (stats.audiodramas > 0) BookKind.audiodrama,
         };
         // Gelöschte Bibliothek war gewählt: zurück zu allen
-        if (_libraryId != null && !libraries.any((l) => l.id == _libraryId)) {
-          _libraryId = null;
-          _navigators[Area.library] = GlobalKey<NavigatorState>();
-        }
+        for (final MapEntry(key: area, value: id) in [..._libraryIds.entries])
+          if (!libraries.any((l) => l.id == id)) {
+            _libraryIds.remove(area);
+            _navigators[area] = GlobalKey<NavigatorState>();
+          }
       });
     } catch (_) {
       // Ohne Netz bleibt die Seitenleiste schlicht
@@ -136,37 +143,52 @@ class ShellState extends State<Shell> {
 
   static String _shape(List<Library> libraries) => [
     for (final l in libraries)
-      '${l.id}:${l.audioKind.name}:${l.audioUnit.name}',
+      '${l.id}:${l.kind?.name}:${l.audioKind.name}:${l.audioUnit.name}',
   ].join(',');
+
+  bool _visible(BookKind kind) =>
+      !context.app.settings.hiddenKinds.contains(kind);
 
   bool shown(Area tab) {
     final settings = context.app.settings;
-    bool visible(BookKind kind) => !settings.hiddenKinds.contains(kind);
-    bool audio(BookKind kind) => hasAudio(kind) && visible(kind);
+    bool own(BookKind kind) => has(kind) && _visible(kind);
     return !settings.hiddenAreas.contains(tab.name) &&
         switch (tab) {
-          // Nur Hörtitel eingeschaltet: Die Bibliothek wäre doppelt, außer es führt
-          // sonst kein Punkt im Menü zu den Büchern
-          Area.library =>
-            visible(BookKind.ebook) ||
-                visible(BookKind.comic) ||
-                !(shown(Area.audiobooks) || shown(Area.audiodramas)),
+          // Führt kein anderer Punkt zu den Titeln, bleibt die Bibliothek
+          Area.library => libraryKinds.any(_visible),
           Area.metadata =>
             context.app.session.user!.isAdmin ||
                 context.app.session.user!.canEdit,
-          Area.audiobooks => audio(BookKind.audiobook),
-          Area.audiodramas => audio(BookKind.audiodrama),
+          Area.comics => own(BookKind.comic),
+          Area.audiobooks => own(BookKind.audiobook),
+          Area.audiodramas => own(BookKind.audiodrama),
           _ => true,
         };
   }
 
-  void selectLibrary(int? id) {
+  /// Was „Bibliothek“ zeigt: E-Books und jede Art, deren eigener Menüpunkt ausgeblendet ist
+  Set<BookKind> get libraryKinds => {
+    BookKind.ebook,
+    for (final (area, kind) in const [
+      (Area.comics, BookKind.comic),
+      (Area.audiobooks, BookKind.audiobook),
+      (Area.audiodramas, BookKind.audiodrama),
+    ])
+      if (has(kind) && !shown(area)) kind,
+  };
+
+  /// Eine Bibliothek im Bereich wählen; `null` = alle
+  void selectLibrary(Area area, int? id) {
     setState(() {
-      _libraryId = id;
+      if (id == null) {
+        _libraryIds.remove(area);
+      } else {
+        _libraryIds[area] = id;
+      }
       // Neuer Inhalt: Verlauf des Bereichs beginnt von vorn
-      _navigators[Area.library] = GlobalKey<NavigatorState>();
+      _navigators[area] = GlobalKey<NavigatorState>();
     });
-    select(Area.library);
+    select(area);
   }
 
   /// Metadaten-Editor öffnen, wahlweise nur mit diesen Büchern
@@ -193,8 +215,14 @@ class ShellState extends State<Shell> {
   Widget _root(Area tab) => switch (tab) {
     Area.home => const HomePage(),
     Area.library => LibraryPage(
-      key: ValueKey('library$_libraryId'),
-      query: BookQuery(libraryId: _libraryId),
+      key: ValueKey('library${_libraryIds[Area.library]}'),
+      kinds: libraryKinds,
+      query: BookQuery(libraryId: _libraryIds[Area.library]),
+    ),
+    Area.comics => LibraryPage(
+      key: ValueKey('comics${_libraryIds[Area.comics]}'),
+      kind: BookKind.comic,
+      query: BookQuery(libraryId: _libraryIds[Area.comics]),
     ),
     Area.series => const CatalogPage(catalog: Catalog.series),
     Area.authors => const CatalogPage(catalog: Catalog.authors),
@@ -221,11 +249,13 @@ class ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= Shell.wideBreakpoint;
-    // Ausgeblendete Inhalte geändert oder „Bibliothek“ im Menü ein-/ausgeblendet
-    // (Startseite: „Alle anzeigen“): Listen neu aufbauen, die Einstellungen bleiben
+    // Ausgeblendete Inhalte geändert, „Bibliothek“ im Menü ein-/ausgeblendet (Startseite:
+    // „Alle anzeigen“) oder sie zeigt andere Arten: Listen neu aufbauen, die Einstellungen bleiben
+    String names(Iterable<BookKind> kinds) =>
+        (kinds.map((k) => k.name).toList()..sort()).join(',');
     final shows =
-        '${(context.app.settings.hiddenKinds.map((k) => k.name).toList()..sort()).join(',')}'
-        '|${shown(Area.library)}';
+        '${names(context.app.settings.hiddenKinds)}'
+        '|${shown(Area.library)}|${names(libraryKinds)}';
     // Erst mit geladenen Bibliotheken vergleichen: Vorher fehlen die Hörtitel noch
     if (_loadedLibraries != null) {
       if (_content != null && _content != shows) _renewContent();
@@ -270,11 +300,13 @@ class ShellState extends State<Shell> {
               onSelect: select,
               shown: shown,
               libraries: _loadedLibraries ?? const [],
-              libraryId: _libraryId,
-              librariesOpen: _librariesOpen,
+              libraryKinds: libraryKinds,
+              libraryIds: _libraryIds,
+              opened: _opened,
               onLibrary: selectLibrary,
-              onToggleLibraries: () =>
-                  setState(() => _librariesOpen = !_librariesOpen),
+              onToggleLibraries: (area) => setState(() {
+                if (!_opened.remove(area)) _opened.add(area);
+              }),
             ),
             Expanded(
               child: Column(
@@ -289,11 +321,19 @@ class ShellState extends State<Shell> {
       );
     }
     final l = context.l;
-    // Auf dem Handy ohne Reihen und Autoren (die gibt es in der Bibliothek)
+    // Auf dem Handy ohne Reihen und Autoren (die gibt es in der Bibliothek). Mehr als fünf
+    // Plätze werden zu eng: Die hinteren kommen unter „Mehr“.
     final mobileTabs = orderedAreas(
       context.app.settings.sidebarOrder,
     ).where((a) => a != Area.series && a != Area.authors).where(shown).toList();
-    final index = mobileTabs.indexOf(_tab);
+    const maxPlaces = 5;
+    final more = mobileTabs.length > maxPlaces
+        ? mobileTabs.sublist(maxPlaces - 1)
+        : const <Area>[];
+    final bar = more.isEmpty
+        ? mobileTabs
+        : mobileTabs.sublist(0, maxPlaces - 1);
+    final index = more.contains(_tab) ? bar.length : bar.indexOf(_tab);
     return Scaffold(
       body: Column(
         children: [
@@ -305,9 +345,10 @@ class ShellState extends State<Shell> {
           ? null
           : NavigationBar(
               selectedIndex: index,
-              onDestinationSelected: (i) => select(mobileTabs[i]),
+              onDestinationSelected: (i) =>
+                  i < bar.length ? select(bar[i]) : _showMore(more),
               destinations: [
-                for (final tab in mobileTabs)
+                for (final tab in bar)
                   switch (tab) {
                     Area.home => NavigationDestination(
                       icon: const Icon(Icons.home_outlined),
@@ -318,6 +359,11 @@ class ShellState extends State<Shell> {
                       icon: const Icon(Icons.auto_stories_outlined),
                       selectedIcon: const Icon(Icons.auto_stories),
                       label: l.navLibrary,
+                    ),
+                    Area.comics => NavigationDestination(
+                      icon: const Icon(Icons.photo_album_outlined),
+                      selectedIcon: const Icon(Icons.photo_album),
+                      label: l.navComics,
                     ),
                     Area.audiobooks => NavigationDestination(
                       icon: const Icon(Icons.headphones_outlined),
@@ -339,8 +385,39 @@ class ShellState extends State<Shell> {
                       label: l.navSearch,
                     ),
                   },
+                if (more.isNotEmpty)
+                  NavigationDestination(
+                    icon: const Icon(Icons.more_horiz),
+                    label: l.navMore,
+                  ),
               ],
             ),
+    );
+  }
+
+  /// Die Bereiche, die in der Leiste keinen Platz mehr haben
+  void _showMore(List<Area> areas) {
+    final l = context.l;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final a in areas)
+              ListTile(
+                leading: Icon(areaIcon(a)),
+                title: Text(areaLabel(l, a)),
+                selected: a == _tab,
+                onTap: () {
+                  Navigator.pop(sheet);
+                  select(a);
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -350,6 +427,7 @@ List<Area> orderedAreas(List<String> order) {
   const movable = [
     Area.home,
     Area.library,
+    Area.comics,
     Area.audiobooks,
     Area.audiodramas,
     Area.series,
@@ -368,6 +446,7 @@ List<Area> orderedAreas(List<String> order) {
 IconData areaIcon(Area a) => switch (a) {
   Area.home => Icons.home_outlined,
   Area.library => Icons.auto_stories_outlined,
+  Area.comics => Icons.photo_album_outlined,
   Area.series => Icons.layers_outlined,
   Area.authors => Icons.people_outline,
   Area.audiobooks => Icons.headphones_outlined,
@@ -381,6 +460,7 @@ IconData areaIcon(Area a) => switch (a) {
 String areaLabel(L l, Area a) => switch (a) {
   Area.home => l.navHome,
   Area.library => l.navLibrary,
+  Area.comics => l.navComics,
   Area.series => l.navSeries,
   Area.authors => l.navAuthors,
   Area.audiobooks => l.navAudiobooks,
@@ -422,8 +502,9 @@ class _Sidebar extends StatelessWidget {
     required this.onSelect,
     required this.shown,
     required this.libraries,
-    required this.libraryId,
-    required this.librariesOpen,
+    required this.libraryKinds,
+    required this.libraryIds,
+    required this.opened,
     required this.onLibrary,
     required this.onToggleLibraries,
   });
@@ -432,10 +513,11 @@ class _Sidebar extends StatelessWidget {
   final ValueChanged<Area> onSelect;
   final bool Function(Area) shown;
   final List<Library> libraries;
-  final int? libraryId;
-  final bool librariesOpen;
-  final ValueChanged<int?> onLibrary;
-  final VoidCallback onToggleLibraries;
+  final Set<BookKind> libraryKinds;
+  final Map<Area, int> libraryIds;
+  final Set<Area> opened;
+  final void Function(Area, int?) onLibrary;
+  final ValueChanged<Area> onToggleLibraries;
 
   @override
   Widget build(BuildContext context) {
@@ -490,27 +572,75 @@ class _Sidebar extends StatelessWidget {
       );
     }
 
-    Widget item(Area tab, IconData icon, String label, {Widget? trailing}) {
-      final active =
-          tab == current &&
-          (tab != Area.library || libraryId == null || !librariesOpen);
-      return entry(
-        active: active,
-        onTap: () => tab == Area.library ? onLibrary(null) : onSelect(tab),
-        leading: Icon(icon, size: 20, color: active ? skin.accent : skin.muted),
-        label: label,
-        trailing: trailing,
+    // Unter „Bibliothek“ und „Comics“ stehen ihre Bibliotheken, eingeteilt wie in den
+    // Einstellungen: Ein Begleitheft macht eine Hörbibliothek nicht zur E-Book-Bibliothek
+    final sublists = {
+      Area.library: [
+        for (final lib in libraries)
+          if (libraryKinds.contains(libraryGroup(lib))) lib,
+      ],
+      Area.comics: [
+        for (final lib in libraries)
+          if (libraryGroup(lib) == BookKind.comic) lib,
+      ],
+    };
+
+    Widget item(Area tab) {
+      // Ab zwei Bibliotheken lässt sich der Bereich aufklappen
+      final libs = sublists[tab] ?? const <Library>[];
+      final expandable = libs.length > 1;
+      final open = expandable && opened.contains(tab);
+      final picked = open ? libraryIds[tab] : null;
+      final active = tab == current && picked == null;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          entry(
+            active: active,
+            onTap: () => sublists.containsKey(tab)
+                ? onLibrary(tab, null)
+                : onSelect(tab),
+            leading: Icon(
+              areaIcon(tab),
+              size: 20,
+              color: active ? skin.accent : skin.muted,
+            ),
+            label: areaLabel(l, tab),
+            trailing: expandable
+                ? IconButton(
+                    tooltip: open ? l.collapseLibraries : l.expandLibraries,
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    onPressed: () => onToggleLibraries(tab),
+                    icon: AnimatedRotation(
+                      turns: open ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 150),
+                      child: Icon(Icons.chevron_right, color: skin.muted),
+                    ),
+                  )
+                : null,
+          ),
+          if (open)
+            for (final lib in libs)
+              Padding(
+                padding: const EdgeInsets.only(left: 20),
+                child: entry(
+                  active: current == tab && picked == lib.id,
+                  onTap: () => onLibrary(tab, lib.id),
+                  leading: Icon(
+                    Icons.folder_outlined,
+                    size: 18,
+                    color: current == tab && picked == lib.id
+                        ? skin.accent
+                        : skin.muted,
+                  ),
+                  label: lib.name,
+                ),
+              ),
+        ],
       );
     }
 
-    // Unter „Bibliothek“ nur Bibliotheken mit E-Books oder Comics; reine Hörbibliotheken
-    // stehen bei Hörbüchern und Hörspielen (Server vor 1.6.0 liefern keine Zahl)
-    final readable = [
-      for (final lib in libraries)
-        if (lib.audioCount == null || lib.bookCount > lib.audioCount!) lib,
-    ];
-    // Ab zwei Bibliotheken lässt sich „Bibliothek“ aufklappen
-    final expandable = readable.length > 1;
     return Semantics(
       label: l.mainNavigation,
       container: true,
@@ -537,62 +667,10 @@ class _Sidebar extends StatelessWidget {
                     for (final a in orderedAreas(
                       context.app.settings.sidebarOrder,
                     ))
-                      ...switch (a) {
-                        _ when !shown(a) => const <Widget>[],
-                        Area.library => [
-                          item(
-                            Area.library,
-                            Icons.auto_stories_outlined,
-                            l.navLibrary,
-                            trailing: expandable
-                                ? IconButton(
-                                    tooltip: librariesOpen
-                                        ? l.collapseLibraries
-                                        : l.expandLibraries,
-                                    visualDensity: VisualDensity.compact,
-                                    iconSize: 20,
-                                    onPressed: onToggleLibraries,
-                                    icon: AnimatedRotation(
-                                      turns: librariesOpen ? 0.25 : 0,
-                                      duration: const Duration(
-                                        milliseconds: 150,
-                                      ),
-                                      child: Icon(
-                                        Icons.chevron_right,
-                                        color: skin.muted,
-                                      ),
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          if (expandable && librariesOpen)
-                            for (final lib in readable)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 20),
-                                child: entry(
-                                  active:
-                                      current == Area.library &&
-                                      libraryId == lib.id,
-                                  onTap: () => onLibrary(lib.id),
-                                  leading: Icon(
-                                    Icons.folder_outlined,
-                                    size: 18,
-                                    color:
-                                        current == Area.library &&
-                                            libraryId == lib.id
-                                        ? skin.accent
-                                        : skin.muted,
-                                  ),
-                                  label: lib.name,
-                                ),
-                              ),
-                        ],
-                        _ => [item(a, areaIcon(a), areaLabel(l, a))],
-                      },
-                    if (shown(Area.metadata))
-                      item(Area.metadata, Icons.edit_note, l.navMetadata),
+                      if (shown(a)) item(a),
+                    if (shown(Area.metadata)) item(Area.metadata),
                     const SizedBox(height: 18),
-                    item(Area.settings, Icons.settings_outlined, l.navSettings),
+                    item(Area.settings),
                   ],
                 ),
               ),
