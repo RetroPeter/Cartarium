@@ -799,5 +799,55 @@
   "settingsScanHint": "How the server reads new and changed files.",
   "settingFastScan": "Fast library scan",
   "settingFastScanHint": "Reads several books at the same time instead of one after another.",
-  "settingFastScanWarning": "Needs considerably more processing power, memory and disk access. On weaker NAS devices the server responds more slowly during the scan. Still only one library is scanned at a time."
+  "settingFastScanWarning": "Needs considerably more processing power, memory and disk access. On weaker NAS devices the server responds more slowly during the scan. Still only one library is scanned at a time.",
+  "taskAutoMatch": "Metadata matching: {count, plural, =1{1 book left} other{{count} books left}}",
+  "@taskAutoMatch": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskAutoMatchIn": "Metadata matching: {library}, {count, plural, =1{1 book left} other{{count} books left}}",
+  "@taskAutoMatchIn": {
+    "placeholders": {
+      "library": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskAutoMatchPaused": "{provider} paused until {time}",
+  "@taskAutoMatchPaused": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "auditAutoMatchRun": "Matching started",
+  "auditAutoMatchSetting": "Matching configured",
+  "auditAutoMatchAccept": "Match accepted",
+  "auditAutoMatchAcceptAll": "All matches accepted",
+  "auditAutoMatchUndo": "Match undone",
+  "auditMetadataBulkEdit": "Several books edited",
+  "auditWrittenToFile": "Written to file",
+  "auditMissingDeleted": "Missing books deleted",
+  "auditNameRemoved": "Name removed",
+  "auditBookSent": "Sent to eReader",
+  "auditEmailTest": "Test email sent",
+  "matchStepOf": "{n} of {total}",
+  "@matchStepOf": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "matchTakeNext": "Apply {count} & next",
+  "@matchTakeNext": {"placeholders": {"count": {"type": "int"}}},
+  "matchNothingPicked": "Nothing selected",
+  "matchDoneNext": "Done & next",
+  "matchOtherHits": "Other matches",
+  "matchShowAll": "Show all fields",
+  "matchShowDiff": "Show differences only"
 }

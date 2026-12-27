@@ -75,10 +75,17 @@ class _LibraryPageState extends State<LibraryPage> {
         _picked.add(b.id);
       }
     });
+    // Rahmen etwas außerhalb der Kachel, damit er Titel und Autor nicht anschneidet
+    const outset = 7.0;
     return Stack(
+      clipBehavior: Clip.none,
       children: [
         child,
         Positioned.fill(
+          left: -outset,
+          top: -outset,
+          right: -outset,
+          bottom: -outset,
           child: Semantics(
             checked: on,
             label: b.title,
@@ -98,7 +105,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 child: Align(
                   alignment: Alignment.topRight,
                   child: Container(
-                    margin: const EdgeInsets.all(4),
+                    margin: const EdgeInsets.all(4 + outset),
                     decoration: BoxDecoration(
                       color: skin.background,
                       borderRadius: BorderRadius.circular(8),

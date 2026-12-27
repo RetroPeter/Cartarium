@@ -241,3 +241,80 @@ async fn auto_match_settings_queue_review_accept_and_undo() {
     let (s, _) = call(&ctx, "GET", &uri, Some(&reader), None).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn accept_only_picked_fields() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let effi = book(&ctx, &token, "effi").await;
+    let id = effi["id"].as_i64().unwrap();
+    let hit = json!({"result": {"provider": "dnb", "title": "Anderer Titel", "authors": ["Neue Autorin"],
+        "description": "Neue Beschreibung", "publisher": "Reclam", "tags": [], "series": null,
+        "published": null, "language": null, "isbn": null, "cover_url": null},
+        "sources": ["dnb"], "score": 60, "lead": 40});
+    sqlx::query("INSERT INTO auto_match (book_id, status, score, reason, candidate, updated_at) VALUES (?, 'review', 60, 'below_min', ?, 0)")
+        .bind(id)
+        .bind(hit.to_string())
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    let (_, v) = call(
+        &ctx,
+        "GET",
+        "/api/v1/auto-match?status=review",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert!(
+        v["items"][0]["fields"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("description"))
+    );
+
+    let uri = format!("/api/v1/auto-match/{id}/accept");
+    let (s, _) = call(
+        &ctx,
+        "POST",
+        &uri,
+        Some(&token),
+        Some(json!({"fields": ["password"]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "unbekanntes Feld abgelehnt");
+    let (s, _) = call(
+        &ctx,
+        "POST",
+        &uri,
+        Some(&token),
+        Some(json!({"fields": ["publisher", "authors"]})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let after = book(&ctx, &token, "effi").await;
+    assert_eq!(after["publisher"], "Reclam");
+    assert_eq!(after["authors"], json!(["Neue Autorin"]));
+    assert_eq!(after["title"], effi["title"], "nicht angehakt bleibt");
+    assert_eq!(
+        after["description"], effi["description"],
+        "nicht angehakt bleibt"
+    );
+
+    let (s, _) = call(
+        &ctx,
+        "POST",
+        &format!("/api/v1/auto-match/{id}/undo"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let back = book(&ctx, &token, "effi").await;
+    assert_eq!(
+        back["authors"], effi["authors"],
+        "Autoren wieder wie vorher"
+    );
+    assert_eq!(back["publisher"], effi["publisher"]);
+}

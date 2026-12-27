@@ -439,7 +439,7 @@ class _MatchPanelState extends State<MatchPanel> {
                 ),
               for (final f in matchFields)
                 if (f != 'cover' && hitValue(r, f) != null && current.offers(f))
-                  _FieldRow(
+                  MatchFieldRow(
                     label: matchFieldLabel(l, f),
                     now: f == 'published'
                         ? displayDate(l, current.values[f] ?? '')
@@ -681,8 +681,9 @@ class _HitRow extends StatelessWidget {
   }
 }
 
-class _FieldRow extends StatelessWidget {
-  const _FieldRow({
+class MatchFieldRow extends StatelessWidget {
+  const MatchFieldRow({
+    super.key,
     required this.label,
     required this.now,
     required this.offered,

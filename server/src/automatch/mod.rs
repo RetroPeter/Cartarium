@@ -467,7 +467,7 @@ pub async fn apply_hit(
     cfg: &Config,
     hit: &Candidate,
 ) -> ApiResult<Value> {
-    let (book, _, series, tags) = load_book(state, book_id).await?;
+    let (book, authors, series, tags) = load_book(state, book_id).await?;
     let allowed = |field: &str| cfg.uses(field) && !book.locked_fields.iter().any(|f| f == field);
     let mut change = Map::new();
     let mut previous = Map::new();
@@ -509,6 +509,18 @@ pub async fn apply_hit(
         list.extend(series.iter().skip(1).cloned());
         change.insert("series".into(), json!(list));
         previous.insert("series".into(), json!(series));
+    }
+    // Personen nur, wenn man sie in der Prüfliste von Hand anhakt
+    if allowed("authors") && !hit.authors.is_empty() && hit.authors != authors {
+        change.insert("authors".into(), json!(hit.authors));
+        previous.insert("authors".into(), json!(authors));
+    }
+    if allowed("narrators") && !hit.narrators.is_empty() {
+        let narrators = crate::routes::books::people(&state.db, book_id, "narrator").await?;
+        if hit.narrators != narrators {
+            change.insert("narrators".into(), json!(hit.narrators));
+            previous.insert("narrators".into(), json!(narrators));
+        }
     }
     // Genres kommen hinzu, vorhandene bleiben
     if allowed("tags") {
@@ -625,8 +637,19 @@ pub async fn undo(state: &AppState, book_id: i64) -> ApiResult<()> {
     Ok(())
 }
 
-/// Einen gemerkten Treffer von Hand übernehmen (Knopf „Übernehmen“ in der Prüfliste)
-pub async fn accept(state: &AppState, book_id: i64) -> ApiResult<()> {
+/// Felder, die man beim Übernehmen von Hand anhaken darf: alle des Abgleichs plus Personen
+const PICKABLE: &[&str] = &["authors", "narrators"];
+
+/// Einen gemerkten Treffer von Hand übernehmen (Knopf „Übernehmen“ in der Prüfliste).
+/// Mit `fields` nur die angehakten Felder, und die ersetzen auch Vorhandenes.
+pub async fn accept(state: &AppState, book_id: i64, fields: Option<Vec<String>>) -> ApiResult<()> {
+    if let Some(f) = &fields
+        && !f
+            .iter()
+            .all(|f| FIELDS.contains(&f.as_str()) || PICKABLE.contains(&f.as_str()))
+    {
+        return Err(ApiError::bad_request("invalid_fields"));
+    }
     let row: Option<(i64, Option<String>)> = sqlx::query_as(
         "SELECT b.library_id, a.candidate FROM auto_match a JOIN books b ON b.id = a.book_id
          WHERE a.book_id = ? AND a.status = 'review'",
@@ -639,7 +662,11 @@ pub async fn accept(state: &AppState, book_id: i64) -> ApiResult<()> {
     };
     let stored: Value = serde_json::from_str(&stored).map_err(|_| ApiError::INTERNAL)?;
     let hit = candidate_from(&stored["result"]).ok_or(ApiError::INTERNAL)?;
-    let cfg = config(state, library_id).await?;
+    let mut cfg = config(state, library_id).await?;
+    if let Some(fields) = fields {
+        cfg.fields = fields;
+        cfg.overwrite = true;
+    }
     let previous = apply_hit(state, book_id, &cfg, &hit).await?;
     set_status(
         state,

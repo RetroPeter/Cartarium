@@ -716,6 +716,8 @@ class AutoMatchItem {
       score = j['score'] as int?,
       reason = j['reason'] as String? ?? '',
       sources = _strings((j['candidate'] as Json?)?['sources']),
+      fields = _strings(j['fields']).toSet(),
+      overwrite = j['overwrite'] == true,
       hit = switch ((j['candidate'] as Json?)?['result']) {
         final Json r => MetadataResult.fromJson(r),
         _ => null,
@@ -732,6 +734,10 @@ class AutoMatchItem {
   final String reason;
   final List<String> sources;
   final MetadataResult? hit;
+
+  /// Einstellung der Bibliothek: welche Felder der Abgleich füllt, ob er ersetzt
+  final Set<String> fields;
+  final bool overwrite;
 }
 
 typedef AutoMatchSummary = ({

@@ -4851,6 +4851,132 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen.'**
   String get settingFastScanWarning;
+
+  /// No description provided for @taskAutoMatch.
+  ///
+  /// In de, this message translates to:
+  /// **'Metadatenabgleich: {count, plural, =1{noch 1 Buch} other{noch {count} Bücher}}'**
+  String taskAutoMatch(int count);
+
+  /// No description provided for @taskAutoMatchIn.
+  ///
+  /// In de, this message translates to:
+  /// **'Metadatenabgleich: {library}, {count, plural, =1{noch 1 Buch} other{noch {count} Bücher}}'**
+  String taskAutoMatchIn(String library, int count);
+
+  /// No description provided for @taskAutoMatchPaused.
+  ///
+  /// In de, this message translates to:
+  /// **'{provider} pausiert bis {time}'**
+  String taskAutoMatchPaused(String provider, String time);
+
+  /// No description provided for @auditAutoMatchRun.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich gestartet'**
+  String get auditAutoMatchRun;
+
+  /// No description provided for @auditAutoMatchSetting.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich eingestellt'**
+  String get auditAutoMatchSetting;
+
+  /// No description provided for @auditAutoMatchAccept.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich übernommen'**
+  String get auditAutoMatchAccept;
+
+  /// No description provided for @auditAutoMatchAcceptAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Abgleiche übernommen'**
+  String get auditAutoMatchAcceptAll;
+
+  /// No description provided for @auditAutoMatchUndo.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgleich rückgängig gemacht'**
+  String get auditAutoMatchUndo;
+
+  /// No description provided for @auditMetadataBulkEdit.
+  ///
+  /// In de, this message translates to:
+  /// **'Mehrere Bücher bearbeitet'**
+  String get auditMetadataBulkEdit;
+
+  /// No description provided for @auditWrittenToFile.
+  ///
+  /// In de, this message translates to:
+  /// **'In Datei geschrieben'**
+  String get auditWrittenToFile;
+
+  /// No description provided for @auditMissingDeleted.
+  ///
+  /// In de, this message translates to:
+  /// **'Fehlende Bücher gelöscht'**
+  String get auditMissingDeleted;
+
+  /// No description provided for @auditNameRemoved.
+  ///
+  /// In de, this message translates to:
+  /// **'Name entfernt'**
+  String get auditNameRemoved;
+
+  /// No description provided for @auditBookSent.
+  ///
+  /// In de, this message translates to:
+  /// **'An eReader gesendet'**
+  String get auditBookSent;
+
+  /// No description provided for @auditEmailTest.
+  ///
+  /// In de, this message translates to:
+  /// **'Test-Mail gesendet'**
+  String get auditEmailTest;
+
+  /// No description provided for @matchStepOf.
+  ///
+  /// In de, this message translates to:
+  /// **'{n} von {total}'**
+  String matchStepOf(int n, int total);
+
+  /// No description provided for @matchTakeNext.
+  ///
+  /// In de, this message translates to:
+  /// **'{count} übernehmen & weiter'**
+  String matchTakeNext(int count);
+
+  /// No description provided for @matchNothingPicked.
+  ///
+  /// In de, this message translates to:
+  /// **'Nichts angehakt'**
+  String get matchNothingPicked;
+
+  /// No description provided for @matchDoneNext.
+  ///
+  /// In de, this message translates to:
+  /// **'Erledigt & weiter'**
+  String get matchDoneNext;
+
+  /// No description provided for @matchOtherHits.
+  ///
+  /// In de, this message translates to:
+  /// **'Andere Treffer'**
+  String get matchOtherHits;
+
+  /// No description provided for @matchShowAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Felder zeigen'**
+  String get matchShowAll;
+
+  /// No description provided for @matchShowDiff.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur Unterschiede zeigen'**
+  String get matchShowDiff;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

@@ -1543,5 +1543,55 @@
   "settingsScanHint": "Wie der Server neue und geänderte Dateien einliest.",
   "settingFastScan": "Schneller Bibliotheksscan",
   "settingFastScanHint": "Liest mehrere Bücher gleichzeitig statt eins nach dem anderen.",
-  "settingFastScanWarning": "Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen."
+  "settingFastScanWarning": "Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen.",
+  "taskAutoMatch": "Metadatenabgleich: {count, plural, =1{noch 1 Buch} other{noch {count} Bücher}}",
+  "@taskAutoMatch": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskAutoMatchIn": "Metadatenabgleich: {library}, {count, plural, =1{noch 1 Buch} other{noch {count} Bücher}}",
+  "@taskAutoMatchIn": {
+    "placeholders": {
+      "library": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskAutoMatchPaused": "{provider} pausiert bis {time}",
+  "@taskAutoMatchPaused": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "auditAutoMatchRun": "Abgleich gestartet",
+  "auditAutoMatchSetting": "Abgleich eingestellt",
+  "auditAutoMatchAccept": "Abgleich übernommen",
+  "auditAutoMatchAcceptAll": "Alle Abgleiche übernommen",
+  "auditAutoMatchUndo": "Abgleich rückgängig gemacht",
+  "auditMetadataBulkEdit": "Mehrere Bücher bearbeitet",
+  "auditWrittenToFile": "In Datei geschrieben",
+  "auditMissingDeleted": "Fehlende Bücher gelöscht",
+  "auditNameRemoved": "Name entfernt",
+  "auditBookSent": "An eReader gesendet",
+  "auditEmailTest": "Test-Mail gesendet",
+  "matchStepOf": "{n} von {total}",
+  "@matchStepOf": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "matchTakeNext": "{count} übernehmen & weiter",
+  "@matchTakeNext": {"placeholders": {"count": {"type": "int"}}},
+  "matchNothingPicked": "Nichts angehakt",
+  "matchDoneNext": "Erledigt & weiter",
+  "matchOtherHits": "Andere Treffer",
+  "matchShowAll": "Alle Felder zeigen",
+  "matchShowDiff": "Nur Unterschiede zeigen"
 }

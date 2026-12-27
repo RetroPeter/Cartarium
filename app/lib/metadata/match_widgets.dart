@@ -160,6 +160,7 @@ class CoverCompare extends StatelessWidget {
     required this.take,
     required this.locked,
     required this.onTake,
+    this.width,
   });
 
   final MatchCurrent current;
@@ -172,12 +173,15 @@ class CoverCompare extends StatelessWidget {
   final bool locked;
   final ValueChanged<bool> onTake;
 
+  /// Breite der Cover; ohne Angabe die kleine Größe des Abgleich-Dialogs
+  final double? width;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l;
     final skin = context.skin;
     final label = TextStyle(color: skin.muted, fontSize: 12);
-    final width = square ? 120.0 : 90.0;
+    final width = this.width ?? (square ? 120.0 : 90.0);
     final height = square ? width : width * 1.5;
     const gap = EdgeInsets.all(4);
     // Beide Cover gleich groß, mittig, Beschriftung in gleich hoher Zeile darunter

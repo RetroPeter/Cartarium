@@ -2830,4 +2830,89 @@ class LDe extends L {
   @override
   String get settingFastScanWarning =>
       'Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen.';
+
+  @override
+  String taskAutoMatch(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'noch $count Bücher',
+      one: 'noch 1 Buch',
+    );
+    return 'Metadatenabgleich: $_temp0';
+  }
+
+  @override
+  String taskAutoMatchIn(String library, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'noch $count Bücher',
+      one: 'noch 1 Buch',
+    );
+    return 'Metadatenabgleich: $library, $_temp0';
+  }
+
+  @override
+  String taskAutoMatchPaused(String provider, String time) {
+    return '$provider pausiert bis $time';
+  }
+
+  @override
+  String get auditAutoMatchRun => 'Abgleich gestartet';
+
+  @override
+  String get auditAutoMatchSetting => 'Abgleich eingestellt';
+
+  @override
+  String get auditAutoMatchAccept => 'Abgleich übernommen';
+
+  @override
+  String get auditAutoMatchAcceptAll => 'Alle Abgleiche übernommen';
+
+  @override
+  String get auditAutoMatchUndo => 'Abgleich rückgängig gemacht';
+
+  @override
+  String get auditMetadataBulkEdit => 'Mehrere Bücher bearbeitet';
+
+  @override
+  String get auditWrittenToFile => 'In Datei geschrieben';
+
+  @override
+  String get auditMissingDeleted => 'Fehlende Bücher gelöscht';
+
+  @override
+  String get auditNameRemoved => 'Name entfernt';
+
+  @override
+  String get auditBookSent => 'An eReader gesendet';
+
+  @override
+  String get auditEmailTest => 'Test-Mail gesendet';
+
+  @override
+  String matchStepOf(int n, int total) {
+    return '$n von $total';
+  }
+
+  @override
+  String matchTakeNext(int count) {
+    return '$count übernehmen & weiter';
+  }
+
+  @override
+  String get matchNothingPicked => 'Nichts angehakt';
+
+  @override
+  String get matchDoneNext => 'Erledigt & weiter';
+
+  @override
+  String get matchOtherHits => 'Andere Treffer';
+
+  @override
+  String get matchShowAll => 'Alle Felder zeigen';
+
+  @override
+  String get matchShowDiff => 'Nur Unterschiede zeigen';
 }

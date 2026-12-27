@@ -713,8 +713,12 @@ class Repository {
     AutoMatchItem.fromJson,
   );
 
-  Future<void> acceptAutoMatch(int bookId) =>
-      _api.post<void>('/auto-match/$bookId/accept');
+  /// Mit [fields] nur die angehakten Felder (die ersetzen auch Vorhandenes)
+  Future<void> acceptAutoMatch(int bookId, {Set<String>? fields}) =>
+      _api.post<void>(
+        '/auto-match/$bookId/accept',
+        fields == null ? null : {'fields': fields.toList()},
+      );
 
   Future<void> dismissAutoMatch(int bookId) =>
       _api.post<void>('/auto-match/$bookId/dismiss');

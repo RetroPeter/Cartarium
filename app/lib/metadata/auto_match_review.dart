@@ -8,8 +8,8 @@ import '../theme/skin.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
 import 'editor_page.dart' show openMetadataEditor;
-import 'match_panel.dart' show providerName;
-import 'match_widgets.dart' show HitCover, SourceBadge;
+import 'match_panel.dart';
+import 'match_widgets.dart' show CoverCompare, HitCover, SourceBadge;
 
 /// „Abgleich prüfen“: was der automatische Abgleich nicht allein übernommen hat,
 /// was er übernommen hat (mit Rückgängig) und wo er nichts fand.
@@ -23,6 +23,9 @@ class AutoMatchReviewPage extends StatefulWidget {
 class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
   static const _acceptFrom = 70;
   var _status = 'review';
+
+  /// Buch, das in „Prüfen“ gerade angezeigt wird
+  var _index = 0;
   AutoMatchSummary? _summary;
   List<AutoMatchItem>? _items;
   String? _cursor;
@@ -47,6 +50,9 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
         _items = page.items;
         _cursor = page.nextCursor;
         _error = null;
+        _index = page.items.isEmpty
+            ? 0
+            : _index.clamp(0, page.items.length - 1);
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -82,18 +88,50 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
     if (mounted) showMessage(context, l.acceptedCount(n));
   }
 
+  /// Zum Buch [i] in „Prüfen“; am Ende der geladenen Seite die nächste holen
+  Future<void> _go(int i) async {
+    if (i >= _items!.length && _cursor != null) await _more();
+    if (mounted) setState(() => _index = i % _items!.length);
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.l.reviewMatches)),
-    body: _error != null
-        ? ErrorView(_error!, onRetry: _load)
-        : _summary == null || _items == null
-        ? const Center(child: CircularProgressIndicator())
-        : ListView(
-            padding: const EdgeInsets.all(16),
-            children: [_content(context)],
-          ),
-  );
+  Widget build(BuildContext context) {
+    final items = _items;
+    final step = _status == 'review' && items != null && items.isNotEmpty;
+    return Scaffold(
+      appBar: AppBar(title: Text(context.l.reviewMatches)),
+      body: _error != null
+          ? ErrorView(_error!, onRetry: _load)
+          : _summary == null || items == null
+          ? const Center(child: CircularProgressIndicator())
+          : step
+          ? _step(context, items)
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [_content(context)],
+            ),
+    );
+  }
+
+  Widget _step(BuildContext context, List<AutoMatchItem> items) {
+    final l = context.l;
+    final repo = context.repo;
+    final item = items[_index];
+    final total = _summary!.review;
+    return _Step(
+      key: ValueKey(item.bookId),
+      header: _content(context),
+      item: item,
+      position: l.matchStepOf(_index + 1, total),
+      onPrevious: _index > 0 ? () => _go(_index - 1) : null,
+      onNext: total > 1 ? () => _go(_index + 1) : null,
+      // Ohne Meldung: sie läge über den Knöpfen, und das nächste Buch zeigt den Erfolg
+      onTake: (fields) =>
+          _act(() => repo.acceptAutoMatch(item.bookId, fields: fields)),
+      onDone: () => _act(() => repo.dismissAutoMatch(item.bookId)),
+      onOther: () => openMetadataEditor(context, ids: [item.bookId]),
+    );
+  }
 
   Widget _content(BuildContext context) {
     final l = context.l;
@@ -182,23 +220,20 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Text(l.nothingToReview, style: TextStyle(color: skin.muted)),
           ),
-        for (final item in items)
-          _Row(
-            item: item,
-            status: _status,
-            onAccept: () => _act(
-              () => context.repo.acceptAutoMatch(item.bookId),
-              success: l.saved,
+        if (_status != 'review')
+          for (final item in items)
+            _Row(
+              item: item,
+              status: _status,
+              onCompare: () => openMetadataEditor(context, ids: [item.bookId]),
+              onSkip: () =>
+                  _act(() => context.repo.dismissAutoMatch(item.bookId)),
+              onUndo: () => _act(
+                () => context.repo.undoAutoMatch(item.bookId),
+                success: l.undone,
+              ),
             ),
-            onCompare: () => openMetadataEditor(context, ids: [item.bookId]),
-            onSkip: () =>
-                _act(() => context.repo.dismissAutoMatch(item.bookId)),
-            onUndo: () => _act(
-              () => context.repo.undoAutoMatch(item.bookId),
-              success: l.undone,
-            ),
-          ),
-        if (_cursor != null)
+        if (_cursor != null && _status != 'review')
           Center(
             child: TextButton(onPressed: _more, child: Text(l.loadMore)),
           ),
@@ -222,7 +257,6 @@ class _Row extends StatelessWidget {
   const _Row({
     required this.item,
     required this.status,
-    required this.onAccept,
     required this.onCompare,
     required this.onSkip,
     required this.onUndo,
@@ -230,7 +264,7 @@ class _Row extends StatelessWidget {
 
   final AutoMatchItem item;
   final String status;
-  final VoidCallback onAccept, onCompare, onSkip, onUndo;
+  final VoidCallback onCompare, onSkip, onUndo;
 
   @override
   Widget build(BuildContext context) {
@@ -239,8 +273,7 @@ class _Row extends StatelessWidget {
     final hit = item.hit;
     final (fg, bg) = switch (status) {
       'applied' => (Skin.ok, Skin.ok.withValues(alpha: .14)),
-      'none' => (Skin.danger, Skin.danger.withValues(alpha: .12)),
-      _ => (skin.accent, skin.accent.withValues(alpha: .14)),
+      _ => (Skin.danger, Skin.danger.withValues(alpha: .12)),
     };
     final book = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -346,13 +379,8 @@ class _Row extends StatelessWidget {
         'applied' => [
           OutlinedButton(onPressed: onUndo, child: Text(l.undoHit)),
         ],
-        'none' => [
-          OutlinedButton(onPressed: onCompare, child: Text(l.searchMyself)),
-          TextButton(onPressed: onSkip, child: Text(l.skipHit)),
-        ],
         _ => [
-          FilledButton(onPressed: onAccept, child: Text(l.takeOver)),
-          OutlinedButton(onPressed: onCompare, child: Text(l.compareHit)),
+          OutlinedButton(onPressed: onCompare, child: Text(l.searchMyself)),
           TextButton(onPressed: onSkip, child: Text(l.skipHit)),
         ],
       },
@@ -393,6 +421,252 @@ class _Row extends StatelessWidget {
                     actions,
                   ],
                 ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ein Buch aus „Prüfen“: Cover und Felder mit Häkchen, unten die Knöpfe
+class _Step extends StatefulWidget {
+  const _Step({
+    super.key,
+    required this.header,
+    required this.item,
+    required this.position,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onTake,
+    required this.onDone,
+    required this.onOther,
+  });
+
+  /// Laufender Abgleich, Reiter usw.; scrollt mit, damit auf dem Handy Platz bleibt
+  final Widget header;
+  final AutoMatchItem item;
+
+  /// „1 von 25“
+  final String position;
+  final VoidCallback? onPrevious, onNext;
+  final ValueChanged<Set<String>> onTake;
+  final VoidCallback onDone, onOther;
+
+  @override
+  State<_Step> createState() => _StepState();
+}
+
+class _StepState extends State<_Step> {
+  MatchCurrent? _current;
+  Object? _error;
+  Set<String> _take = {};
+  var _showAll = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final book = await context.repo.book(widget.item.bookId);
+      if (!mounted) return;
+      final current = matchCurrentOf(book);
+      final hit = widget.item.hit;
+      setState(() {
+        _current = current;
+        _error = null;
+        // Vorbelegt wie der automatische Abgleich: seine Felder, ohne Ersetzen nur leere
+        _take = hit == null
+            ? {}
+            : {
+                for (final f in current.preset(
+                  hit,
+                  onlyEmpty: !widget.item.overwrite,
+                ))
+                  if (widget.item.fields.contains(f)) f,
+              };
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  void _toggle(String field, bool on) =>
+      setState(() => on ? _take.add(field) : _take.remove(field));
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _current;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              widget.header,
+              if (_error != null)
+                ErrorView(_error!, onRetry: _load)
+              else if (current == null)
+                const Center(child: CircularProgressIndicator())
+              else
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: _card(context, current),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (current != null) _buttons(context),
+      ],
+    );
+  }
+
+  Widget _card(BuildContext context, MatchCurrent current) {
+    final l = context.l;
+    final skin = context.skin;
+    final item = widget.item;
+    final hit = item.hit;
+    final square = item.kind.isAudio;
+    final source = [
+      ...item.sources.map(providerName),
+      if (item.score case final s?) '$s %',
+      _reason(l, item.reason),
+    ].join(' · ');
+    final rows = [
+      if (hit != null)
+        for (final f in matchFields)
+          if (f != 'cover' && current.offers(f))
+            if (hitValue(hit, f) case final v? when v.isNotEmpty)
+              if (_showAll || !current.same(f, v)) (f, v),
+    ];
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: l.previous,
+                  onPressed: widget.onPrevious,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        item.title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        '${widget.position} · $source',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: skin.muted, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: l.next,
+                  onPressed: widget.onNext,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (hit?.coverUrl case final url?)
+              CoverCompare(
+                current: current,
+                title: item.title,
+                url: url,
+                square: square,
+                width: square ? 170 : 130,
+                take: _take.contains('cover'),
+                locked: current.locked.contains('cover'),
+                onTake: (on) => _toggle('cover', on),
+              ),
+            for (final (f, v) in rows)
+              MatchFieldRow(
+                label: matchFieldLabel(l, f),
+                now: f == 'published'
+                    ? displayDate(l, current.values[f] ?? '')
+                    : current.values[f] ?? '',
+                offered: f == 'published' ? displayDate(l, v) : v,
+                same: current.same(f, v),
+                locked: current.locked.contains(f),
+                take: _take.contains(f),
+                onTake: (on) => _toggle(f, on),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => setState(() => _showAll = !_showAll),
+                child: Text(_showAll ? l.matchShowDiff : l.matchShowAll),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Fest am unteren Rand, damit die Knöpfe auch bei langer Beschreibung zu sehen sind
+  Widget _buttons(BuildContext context) {
+    final l = context.l;
+    final skin = context.skin;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(top: BorderSide(color: skin.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: widget.onNext,
+                    child: Text(l.skipHit),
+                  ),
+                  OutlinedButton(
+                    onPressed: widget.onDone,
+                    child: Text(l.matchDoneNext),
+                  ),
+                  FilledButton(
+                    onPressed: _take.isEmpty
+                        ? null
+                        : () => widget.onTake({..._take}),
+                    child: Text(
+                      _take.isEmpty
+                          ? l.matchNothingPicked
+                          : l.matchTakeNext(_take.length),
+                    ),
+                  ),
+                ],
+              ),
+              TextButton(
+                onPressed: widget.onOther,
+                child: Text(l.matchOtherHits),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -26,14 +26,13 @@ pub struct LibrarySetting {
     unmatched: i64,
 }
 
-async fn library_exists(state: &AppState, id: i64) -> ApiResult<()> {
-    let found: Option<i64> = sqlx::query_scalar("SELECT 1 FROM libraries WHERE id = ?")
+/// Name der Bibliothek (fürs Protokoll); Fehler, wenn es sie nicht gibt
+async fn library_name(state: &AppState, id: i64) -> ApiResult<String> {
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM libraries WHERE id = ?")
         .bind(id)
         .fetch_optional(&state.db)
         .await?;
-    found
-        .map(|_| ())
-        .ok_or(ApiError::not_found("library_not_found"))
+    name.ok_or(ApiError::not_found("library_not_found"))
 }
 
 async fn setting_of(state: &AppState, id: i64) -> ApiResult<LibrarySetting> {
@@ -57,7 +56,7 @@ pub async fn get_setting(
     _: Admin,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<LibrarySetting>> {
-    library_exists(&state, id).await?;
+    library_name(&state, id).await?;
     Ok(Json(setting_of(&state, id).await?))
 }
 
@@ -67,15 +66,9 @@ pub async fn put_setting(
     Path(id): Path<i64>,
     Json(cfg): Json<Config>,
 ) -> ApiResult<Json<LibrarySetting>> {
-    library_exists(&state, id).await?;
+    let name = library_name(&state, id).await?;
     automatch::save_config(&state, id, &cfg).await?;
-    audit(
-        &state.db,
-        me.id,
-        "auto_match_setting",
-        format!("Bibliothek {id}"),
-    )
-    .await;
+    audit(&state.db, me.id, "auto_match_setting", name).await;
     Ok(Json(setting_of(&state, id).await?))
 }
 
@@ -90,7 +83,7 @@ pub async fn run_now(
     Admin(me): Admin,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Queued>> {
-    library_exists(&state, id).await?;
+    let name = library_name(&state, id).await?;
     if !automatch::config(&state, id).await?.enabled {
         return Err(ApiError::bad_request("auto_match_off"));
     }
@@ -99,7 +92,7 @@ pub async fn run_now(
         &state.db,
         me.id,
         "auto_match_run",
-        format!("Bibliothek {id}: {queued}"),
+        format!("{name}: {queued}"),
     )
     .await;
     Ok(Json(Queued { queued }))
@@ -186,6 +179,11 @@ pub struct Item {
     updated_at: i64,
     #[sqlx(skip)]
     authors: Vec<String>,
+    /// Einstellung der Bibliothek, damit die App die Häkchen vorbelegen kann
+    #[sqlx(skip)]
+    fields: Vec<String>,
+    #[sqlx(skip)]
+    overwrite: bool,
 }
 
 pub async fn list(
@@ -215,8 +213,15 @@ pub async fn list(
     let mut items: Vec<Item> = qb.build_query_as().fetch_all(&state.db).await?;
     let more = items.len() as i64 > PAGE;
     items.truncate(PAGE as usize);
+    let mut configs = std::collections::HashMap::new();
     for item in &mut items {
         item.authors = people(&state.db, item.book_id, "author").await?;
+        if let std::collections::hash_map::Entry::Vacant(e) = configs.entry(item.library_id) {
+            e.insert(automatch::config(&state, item.library_id).await?);
+        }
+        let cfg = &configs[&item.library_id];
+        item.fields.clone_from(&cfg.fields);
+        item.overwrite = cfg.overwrite;
     }
     Ok(Json(Page {
         items,
@@ -229,13 +234,20 @@ async fn checked(state: &AppState, user: &CurrentUser, id: i64) -> ApiResult<()>
     require_visible(&state.db, user, id).await
 }
 
+#[derive(Deserialize)]
+pub struct Pick {
+    fields: Vec<String>,
+}
+
+/// Ohne Körper wie eingestellt, mit `{"fields": [...]}` nur die angehakten Felder
 pub async fn accept(
     State(state): State<AppState>,
     user: CurrentUser,
     Path(id): Path<i64>,
+    pick: Option<Json<Pick>>,
 ) -> ApiResult<StatusCode> {
     checked(&state, &user, id).await?;
-    automatch::accept(&state, id).await?;
+    automatch::accept(&state, id, pick.map(|Json(p)| p.fields)).await?;
     audit(
         &state.db,
         user.id,
@@ -296,7 +308,7 @@ pub async fn accept_all(
     let ids: Vec<i64> = qb.build_query_scalar().fetch_all(&state.db).await?;
     let mut accepted = 0;
     for id in ids.into_iter().take(MAX_ACCEPT_ALL) {
-        match automatch::accept(&state, id).await {
+        match automatch::accept(&state, id, None).await {
             Ok(()) => accepted += 1,
             Err(e) => tracing::warn!("Abgleich Buch {id} nicht übernommen: {}", e.code),
         }

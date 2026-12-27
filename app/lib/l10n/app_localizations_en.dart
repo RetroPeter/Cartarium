@@ -2809,4 +2809,89 @@ class LEn extends L {
   @override
   String get settingFastScanWarning =>
       'Needs considerably more processing power, memory and disk access. On weaker NAS devices the server responds more slowly during the scan. Still only one library is scanned at a time.';
+
+  @override
+  String taskAutoMatch(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count books left',
+      one: '1 book left',
+    );
+    return 'Metadata matching: $_temp0';
+  }
+
+  @override
+  String taskAutoMatchIn(String library, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count books left',
+      one: '1 book left',
+    );
+    return 'Metadata matching: $library, $_temp0';
+  }
+
+  @override
+  String taskAutoMatchPaused(String provider, String time) {
+    return '$provider paused until $time';
+  }
+
+  @override
+  String get auditAutoMatchRun => 'Matching started';
+
+  @override
+  String get auditAutoMatchSetting => 'Matching configured';
+
+  @override
+  String get auditAutoMatchAccept => 'Match accepted';
+
+  @override
+  String get auditAutoMatchAcceptAll => 'All matches accepted';
+
+  @override
+  String get auditAutoMatchUndo => 'Match undone';
+
+  @override
+  String get auditMetadataBulkEdit => 'Several books edited';
+
+  @override
+  String get auditWrittenToFile => 'Written to file';
+
+  @override
+  String get auditMissingDeleted => 'Missing books deleted';
+
+  @override
+  String get auditNameRemoved => 'Name removed';
+
+  @override
+  String get auditBookSent => 'Sent to eReader';
+
+  @override
+  String get auditEmailTest => 'Test email sent';
+
+  @override
+  String matchStepOf(int n, int total) {
+    return '$n of $total';
+  }
+
+  @override
+  String matchTakeNext(int count) {
+    return 'Apply $count & next';
+  }
+
+  @override
+  String get matchNothingPicked => 'Nothing selected';
+
+  @override
+  String get matchDoneNext => 'Done & next';
+
+  @override
+  String get matchOtherHits => 'Other matches';
+
+  @override
+  String get matchShowAll => 'Show all fields';
+
+  @override
+  String get matchShowDiff => 'Show differences only';
 }
