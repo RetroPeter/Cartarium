@@ -7,29 +7,6 @@ use cartarium_server::scan;
 use common::*;
 use serde_json::Value;
 
-/// Seiten absichtlich nicht in Lesereihenfolge; jede hat eine eigene Größe zum Wiedererkennen
-fn files() -> Vec<(&'static str, Vec<u8>)> {
-    let page = |width| {
-        let mut out = std::io::Cursor::new(Vec::new());
-        image::RgbImage::new(width, 60)
-            .write_to(&mut out, image::ImageFormat::Png)
-            .unwrap();
-        out.into_inner()
-    };
-    let info = "<ComicInfo><Title>Der Fluch</Title><Series>Gespenster</Series><Number>7</Number></ComicInfo>";
-    vec![
-        ("Heft/10.png", page(110)),
-        ("Heft/2.png", page(102)),
-        ("Heft/1.png", page(101)),
-        ("Heft/lies mich.txt", b"kein Bild".to_vec()),
-        ("ComicInfo.xml", info.as_bytes().to_vec()),
-    ]
-}
-
-fn width(png: &[u8]) -> u32 {
-    image::load_from_memory(png).unwrap().width()
-}
-
 async fn book(ctx: &Ctx, token: &str, title: &str) -> Value {
     let (_, list) = call(ctx, "GET", "/api/v1/books", Some(token), None).await;
     let found = list["items"].as_array().unwrap().iter();
@@ -95,7 +72,7 @@ async fn reads_like_cbz(name: &str, write: impl Fn(&std::path::Path)) {
 
 #[tokio::test]
 async fn cbr_reads_like_cbz() {
-    reads_like_cbz("fluch.cbr", |p| write_cbr(p, &files())).await;
+    reads_like_cbz("fluch.cbr", |p| write_cbr(p, &comic_files())).await;
 }
 
 /// Älteres RAR-Format, komprimiert und zusammenhängend gepackt: daran scheitern viele Leser
@@ -109,12 +86,12 @@ async fn old_solid_cbr_reads_like_cbz() {
 
 #[tokio::test]
 async fn cb7_reads_like_cbz() {
-    reads_like_cbz("fluch.cb7", |p| write_cb7(p, &files())).await;
+    reads_like_cbz("fluch.cb7", |p| write_cb7(p, &comic_files())).await;
 }
 
 #[tokio::test]
 async fn content_counts_not_the_extension() {
-    reads_like_cbz("falsch benannt.cbz", |p| write_cbr(p, &files())).await;
+    reads_like_cbz("falsch benannt.cbz", |p| write_cbr(p, &comic_files())).await;
 
     let (ctx, token, _) = library_with("umbenannt.cbr", write_cbz).await;
     let b = book(&ctx, &token, "umbenannt").await;
@@ -129,7 +106,7 @@ async fn content_counts_not_the_extension() {
 #[tokio::test]
 async fn broken_archives_fail_cleanly() {
     let (ctx, token, _) = library_with("kaputt.cbr", |p| {
-        write_cbr(p, &files());
+        write_cbr(p, &comic_files());
         let data = std::fs::read(p).unwrap();
         std::fs::write(p, &data[..data.len() / 3]).unwrap();
     })
@@ -145,7 +122,7 @@ async fn broken_archives_fail_cleanly() {
 
 #[tokio::test]
 async fn rescan_fills_pages_but_keeps_edited_title() {
-    let (ctx, token, library) = library_with("alt.cb7", |p| write_cb7(p, &files())).await;
+    let (ctx, token, library) = library_with("alt.cb7", |p| write_cb7(p, &comic_files())).await;
     let id = book(&ctx, &token, "Der Fluch").await["id"].clone();
     // So stand das Buch vor der CB7-Unterstützung in der Datenbank
     sqlx::query(

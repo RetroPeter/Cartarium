@@ -3,7 +3,6 @@
 mod common;
 
 use axum::http::StatusCode;
-use cartarium_server::scan;
 use common::*;
 use serde_json::{Value, json};
 
@@ -992,42 +991,18 @@ async fn wishlist() {
 }
 
 #[tokio::test]
-async fn locked_fields_survive_refresh() {
+async fn only_known_fields_can_be_locked() {
     let ctx = setup_ctx().await;
     let token = admin_token(&ctx).await;
-    let lib = library(&ctx, &token).await;
+    library(&ctx, &token).await;
     let (first, _) = book_ids(&ctx, &token).await;
     let uri = format!("/api/v1/books/{first}");
-    let (_, before) = call(&ctx, "GET", &uri, Some(&token), None).await;
-    let (s, _) = call(
-        &ctx,
-        "PATCH",
-        &uri,
-        Some(&token),
-        Some(json!({"title": "Mein Titel", "description": "Meine Beschreibung", "locked_fields": ["title"]})),
-    )
-    .await;
+    let lock = |fields: Value| call(&ctx, "PATCH", &uri, Some(&token), Some(fields));
+    let (s, _) = lock(json!({"locked_fields": ["title"]})).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     let (_, v) = call(&ctx, "GET", &uri, Some(&token), None).await;
     assert_eq!(v["locked_fields"], json!(["title"]));
-    // Abgleich aus der Datei: der gesperrte Titel bleibt, die Beschreibung kommt aus der Datei
-    let (s, _) = call(&ctx, "POST", &format!("{uri}/refresh"), Some(&token), None).await;
-    assert_eq!(s, StatusCode::ACCEPTED);
-    while scan::busy(&ctx.state, lib) {
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    scan::scan_library(ctx.state.clone(), lib).await;
-    let (_, v) = call(&ctx, "GET", &uri, Some(&token), None).await;
-    assert_eq!(v["title"], "Mein Titel");
-    assert_eq!(v["description"], before["description"]);
-    let (s, _) = call(
-        &ctx,
-        "PATCH",
-        &uri,
-        Some(&token),
-        Some(json!({"locked_fields": ["passwort"]})),
-    )
-    .await;
+    let (s, _) = lock(json!({"locked_fields": ["passwort"]})).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
 

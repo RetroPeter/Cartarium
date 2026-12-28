@@ -296,6 +296,17 @@ class _LibrariesState extends State<_Libraries> {
         );
       case LibraryAction.scan:
         if (await run(context, () => context.repo.scanLibrary(lib.id))) _load();
+      case LibraryAction.reread:
+        if (!await confirm(
+          context,
+          l.rereadLibraryConfirm(lib.name),
+          action: l.rereadLibraryAction,
+          danger: true,
+        ))
+          return;
+        if (mounted &&
+            await run(context, () => context.repo.rereadLibrary(lib.id)))
+          _load();
       case LibraryAction.delete:
         if (!await confirm(
           context,

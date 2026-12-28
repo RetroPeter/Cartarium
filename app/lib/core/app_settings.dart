@@ -73,6 +73,17 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const _seriesNumberKey = 'series_number_on_cover';
+
+  /// Nummer in der Reihe als Band auf den Covern: ein Schalter für alle Listen, anders
+  /// als Raster und Kartengröße (nur dieses Gerät)
+  bool get seriesNumberOnCover => _prefs.getBool(_seriesNumberKey) ?? true;
+
+  Future<void> setSeriesNumberOnCover(bool on) async {
+    await _prefs.setBool(_seriesNumberKey, on);
+    notifyListeners();
+  }
+
   Future<void> setKindShown(BookKind kind, bool shown) async {
     final next = {...hiddenKinds};
     shown ? next.remove(kind) : next.add(kind);

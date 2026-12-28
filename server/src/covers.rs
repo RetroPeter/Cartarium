@@ -132,17 +132,14 @@ fn same_picture(a: &image::RgbImage, b: &image::RgbImage) -> bool {
 /// Fürs Nachlesen nach einem Update: ersetzt das gespeicherte Cover durch das aus der Datei,
 /// in voller Größe. `false`: Das bisherige bleibt.
 ///
-/// Bei einem von Hand bearbeiteten Buch (`edited`) ist Vorsicht nötig: Vor Version 1.6.4
-/// wurde nicht vermerkt, ob sein Cover in Cartarium gewählt wurde (Upload, Abgleich). Dort
-/// kommt das Cover der Datei deshalb nur, wenn es sicher dasselbe Bild ist und größer als
-/// das gespeicherte. Ein gewähltes Cover geht so nie verloren.
-pub fn refresh(bytes: &[u8], cfg: &Config, book_id: i64, edited: bool) -> Result<bool, BoxError> {
+/// Vor Version 1.6.4 wurde nicht vermerkt, ob ein Cover in Cartarium gewählt wurde (Upload,
+/// Abgleich). Das Cover der Datei kommt deshalb nur, wenn es sicher dasselbe Bild ist und
+/// größer als das gespeicherte. Ein gewähltes Cover geht so nie verloren.
+pub fn refresh(bytes: &[u8], cfg: &Config, book_id: i64) -> Result<bool, BoxError> {
     let new = decode(bytes)?;
-    if edited {
-        let stored = image::open(small(cfg, book_id))?.into_rgb8();
-        if fits(&new, SMALL) || !same_picture(&stored, &new) {
-            return Ok(false);
-        }
+    let stored = image::open(small(cfg, book_id))?.into_rgb8();
+    if fits(&new, SMALL) || !same_picture(&stored, &new) {
+        return Ok(false);
     }
     save(new, cfg, book_id)?;
     Ok(true)
@@ -183,30 +180,22 @@ pub fn remove(cfg: &Config, book_id: i64) {
     std::fs::remove_file(full(cfg, book_id)).ok();
 }
 
-/// Speichert ein Cover (oder entfernt es bei `None`) und vermerkt das am Buch.
-pub async fn store(
-    state: &AppState,
-    book_id: i64,
-    cover: Option<Vec<u8>>,
-) -> Result<bool, BoxError> {
-    let has_cover = match cover {
-        Some(bytes) => {
-            let cfg = state.cfg.clone();
-            tokio::task::spawn_blocking(move || write(&bytes, &cfg, book_id))
-                .await?
-                .is_ok()
-        }
-        None => false,
-    };
-    if !has_cover {
-        remove(&state.cfg, book_id);
+/// Speichert das Cover aus der Datei und vermerkt das am Buch. Lässt sich das Bild nicht
+/// lesen, bleibt das bisherige Cover.
+pub async fn store(state: &AppState, book_id: i64, cover: Vec<u8>) -> Result<(), BoxError> {
+    let cfg = state.cfg.clone();
+    if tokio::task::spawn_blocking(move || write(&cover, &cfg, book_id))
+        .await?
+        .is_err()
+    {
+        return Ok(());
     }
-    sqlx::query("UPDATE books SET has_cover = ? WHERE id = ?")
-        .bind(has_cover)
+    // Ein in Cartarium gewähltes Cover ist damit ersetzt
+    sqlx::query("UPDATE books SET has_cover = 1, cover_custom = 0 WHERE id = ?")
         .bind(book_id)
         .execute(&state.db)
         .await?;
-    Ok(has_cover)
+    Ok(())
 }
 
 /// Ablage des Covers von vor dem automatischen Abgleich, für „Rückgängig“
@@ -336,21 +325,16 @@ mod tests {
         };
         let file = picture(1200, 1800, 0.3);
 
-        // Nie bearbeitet: Das Cover stammt sicher aus der Datei
-        old(1, &picture(1200, 1800, 0.7));
-        assert!(refresh(&file, &cfg, 1, false).unwrap());
-        assert_eq!(size(best(&cfg, 1)), (1200, 1800));
-
-        // Bearbeitet, dasselbe Bild wie in der Datei: Die große Fassung kommt
+        // Dasselbe Bild wie in der Datei: Die große Fassung kommt
         old(2, &file);
-        assert!(refresh(&file, &cfg, 2, true).unwrap());
+        assert!(refresh(&file, &cfg, 2).unwrap());
         assert_eq!(size(best(&cfg, 2)), (1200, 1800));
         assert_eq!(size(small(&cfg, 2)), (600, 900));
 
-        // Bearbeitet, anderes Bild (in Cartarium gewählt): bleibt, Byte für Byte
+        // Anderes Bild (in Cartarium gewählt): bleibt, Byte für Byte
         old(3, &picture(1200, 1800, 0.7));
         let before = std::fs::read(small(&cfg, 3)).unwrap();
-        assert!(!refresh(&file, &cfg, 3, true).unwrap());
+        assert!(!refresh(&file, &cfg, 3).unwrap());
         assert_eq!(std::fs::read(small(&cfg, 3)).unwrap(), before);
         assert_eq!(best(&cfg, 3), small(&cfg, 3), "keine große Fassung");
 
@@ -367,17 +351,17 @@ mod tests {
             jpg
         };
         old(7, &flat([41, 93, 143]));
-        assert!(!refresh(&flat([151, 60, 41]), &cfg, 7, true).unwrap());
+        assert!(!refresh(&flat([151, 60, 41]), &cfg, 7).unwrap());
 
-        // Bearbeitet, dasselbe Bild, aber anderes Seitenverhältnis oder nicht größer: bleibt
+        // Dasselbe Bild, aber anderes Seitenverhältnis oder nicht größer: bleibt
         old(4, &picture(1200, 1200, 0.3));
-        assert!(!refresh(&file, &cfg, 4, true).unwrap());
+        assert!(!refresh(&file, &cfg, 4).unwrap());
         old(5, &file);
-        assert!(!refresh(&picture(400, 600, 0.3), &cfg, 5, true).unwrap());
+        assert!(!refresh(&picture(400, 600, 0.3), &cfg, 5).unwrap());
         assert_eq!(size(small(&cfg, 5)), (600, 900));
 
         // Ohne gespeichertes Bild lässt sich nichts vergleichen
-        assert!(refresh(&file, &cfg, 6, true).is_err());
+        assert!(refresh(&file, &cfg, 6).is_err());
         assert!(!small(&cfg, 6).exists());
     }
 

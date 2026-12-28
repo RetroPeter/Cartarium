@@ -138,8 +138,7 @@ class MatchCurrent {
       !_optionalFields.contains(field) || values.containsKey(field);
 
   /// Die weiteren Mitwirkenden sperrt ein gemeinsames Schloss
-  bool isLocked(String field) =>
-      locked.contains(creditRoles.contains(field) ? 'credits' : field);
+  bool isLocked(String field) => locked.contains(lockOf(field));
 
   bool isEmpty(String field) =>
       field == 'cover' ? !hasCover : (values[field] ?? '').trim().isEmpty;
@@ -172,6 +171,24 @@ class MatchCurrent {
             // Genres kommen nur dazu, nichts wird überschrieben
             (!onlyEmpty || isEmpty(f) || f == 'tags'))
           f,
+  };
+}
+
+/// Schloss, das eine Angabe schützt: Sprecher teilen sich das der Autoren, die weiteren
+/// Mitwirkenden haben zusammen eines
+String lockOf(String field) => switch (field) {
+  'narrators' => 'authors',
+  _ when creditRoles.contains(field) => 'credits',
+  _ => field,
+};
+
+/// Alle Schlösser, die es bei diesem Buch gibt
+Set<String> lockableOf(BookDetail b) {
+  final values = matchCurrentOf(b).values;
+  return {
+    for (final f in values.keys)
+      if (f != 'page_count' && f != 'duration') lockOf(f),
+    'cover',
   };
 }
 

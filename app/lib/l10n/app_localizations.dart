@@ -970,12 +970,6 @@ abstract class L {
   /// **'In die Datei geschrieben.'**
   String get writtenToFile;
 
-  /// No description provided for @lockedHint.
-  ///
-  /// In de, this message translates to:
-  /// **'Von Hand bearbeitet · beim Scan geschützt'**
-  String get lockedHint;
-
   /// No description provided for @markRead.
   ///
   /// In de, this message translates to:
@@ -3046,6 +3040,12 @@ abstract class L {
   /// **'Reihen zusammenfassen'**
   String get collapseSeries;
 
+  /// No description provided for @seriesNumberOnCover.
+  ///
+  /// In de, this message translates to:
+  /// **'Reihennummer auf dem Cover'**
+  String get seriesNumberOnCover;
+
   /// No description provided for @randomBook.
   ///
   /// In de, this message translates to:
@@ -3139,14 +3139,74 @@ abstract class L {
   /// No description provided for @fieldLocked.
   ///
   /// In de, this message translates to:
-  /// **'Gesperrt – bleibt beim Abgleich aus der Datei'**
+  /// **'Gesperrt – Scan und Abgleich ändern das nicht'**
   String get fieldLocked;
+
+  /// No description provided for @fieldLockedByEdit.
+  ///
+  /// In de, this message translates to:
+  /// **'Von Hand geändert – wird beim Speichern gesperrt'**
+  String get fieldLockedByEdit;
 
   /// No description provided for @fieldUnlocked.
   ///
   /// In de, this message translates to:
   /// **'Sperren'**
   String get fieldUnlocked;
+
+  /// No description provided for @lockAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle sperren'**
+  String get lockAll;
+
+  /// No description provided for @unlockAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle entsperren'**
+  String get unlockAll;
+
+  /// No description provided for @locks.
+  ///
+  /// In de, this message translates to:
+  /// **'Schlösser'**
+  String get locks;
+
+  /// No description provided for @lockAllConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Alle Angaben dieses Buchs sperren?} other{Alle Angaben der {count} Bücher sperren?}} Scan und Abgleich ändern dann nichts mehr daran.'**
+  String lockAllConfirm(int count);
+
+  /// No description provided for @unlockAllConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'{count, plural, =1{Alle Schlösser dieses Buchs öffnen?} other{Alle Schlösser der {count} Bücher öffnen?}} Scan und Abgleich dürfen die Angaben dann wieder ändern.'**
+  String unlockAllConfirm(int count);
+
+  /// No description provided for @locksAlreadySo.
+  ///
+  /// In de, this message translates to:
+  /// **'Bei allen Büchern ist das schon so.'**
+  String get locksAlreadySo;
+
+  /// No description provided for @rereadLibrary.
+  ///
+  /// In de, this message translates to:
+  /// **'Neu aus den Dateien einlesen'**
+  String get rereadLibrary;
+
+  /// No description provided for @rereadLibraryConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Alle Metadaten der Bibliothek „{name}“ neu aus den Dateien einlesen?\n\nDabei werden alle Schlösser dieser Bibliothek entfernt. Was in den Dateien steht, ersetzt die Angaben in Cartarium, auch von Hand Eingetragenes. Was nur in Cartarium steht, bleibt.'**
+  String rereadLibraryConfirm(String name);
+
+  /// No description provided for @rereadLibraryAction.
+  ///
+  /// In de, this message translates to:
+  /// **'Neu einlesen'**
+  String get rereadLibraryAction;
 
   /// No description provided for @coverLock.
   ///
@@ -3157,7 +3217,7 @@ abstract class L {
   /// No description provided for @lockHint.
   ///
   /// In de, this message translates to:
-  /// **'Gesperrte Felder (Schloss) bleiben auch beim Abgleich aus der Datei, wie du sie eingetragen hast.'**
+  /// **'Was du von Hand änderst, wird beim Speichern gesperrt (Schloss). Gesperrtes ändern weder der Scan noch der Abgleich.'**
   String get lockHint;
 
   /// No description provided for @applyMetadata.
@@ -3751,7 +3811,7 @@ abstract class L {
   /// No description provided for @bulkLockHint.
   ///
   /// In de, this message translates to:
-  /// **'Geänderte Bücher werden gesperrt, damit der nächste Scan nichts überschreibt.'**
+  /// **'Was du hier änderst, wird gesperrt: Scan und Abgleich lassen es stehen.'**
   String get bulkLockHint;
 
   /// No description provided for @preview.
@@ -3937,7 +3997,7 @@ abstract class L {
   /// No description provided for @settingsWriteFilesHint.
   ///
   /// In de, this message translates to:
-  /// **'Beim Speichern die Angaben auch direkt in die Buchdatei schreiben: EPUB (auch ein eigenes Cover und die ISBN), CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbücher. Dann bleiben sie erhalten, auch wenn die Bibliothek neu angelegt wird. CBR und CB7 lassen sich nicht beschreiben. Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.'**
+  /// **'Jede Änderung auch direkt in die Buchdatei schreiben: beim Speichern, bei Sammeländerungen, im Abgleich, bei der Übernahme aus dem Eingang und beim Umbenennen oder Entfernen von Autoren, Reihen und Genres. Geschrieben wird in EPUB (auch ein eigenes Cover und die ISBN), CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbücher. Dann bleiben die Angaben erhalten, auch wenn die Bibliothek neu eingelesen wird. CBR, CB7, MOBI, AZW3 und FB2 lassen sich nicht beschreiben; ihre Angaben kommen auf Wunsch in eine Datei daneben. Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.'**
   String get settingsWriteFilesHint;
 
   /// No description provided for @settingWriteOnSave.
@@ -4852,6 +4912,72 @@ abstract class L {
   /// **'Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen.'**
   String get settingFastScanWarning;
 
+  /// No description provided for @settingWriteSidecar.
+  ///
+  /// In de, this message translates to:
+  /// **'Sonst eine Datei daneben anlegen'**
+  String get settingWriteSidecar;
+
+  /// No description provided for @settingWriteSidecarHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Für Formate, die sich nicht beschreiben lassen: MOBI, AZW3, FB2, CBR und CB7. Beispiel: Buch.mobi.opf'**
+  String get settingWriteSidecarHint;
+
+  /// No description provided for @settingsConvertComics.
+  ///
+  /// In de, this message translates to:
+  /// **'Comics umwandeln'**
+  String get settingsConvertComics;
+
+  /// No description provided for @settingsConvertComicsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Eine CBZ lässt sich beschreiben und öffnet im Leser sofort, CBR und CB7 nicht. Was sich nicht umwandeln lässt (mit Passwort, beschädigt, Name schon vergeben), bleibt, wie es ist, und steht im Protokoll.'**
+  String get settingsConvertComicsHint;
+
+  /// No description provided for @settingConvertComics.
+  ///
+  /// In de, this message translates to:
+  /// **'CBR und CB7 in CBZ umwandeln'**
+  String get settingConvertComics;
+
+  /// No description provided for @settingConvertComicsHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Beim Einlesen und bei der Übernahme aus dem Eingang.'**
+  String get settingConvertComicsHint;
+
+  /// No description provided for @settingConvertComicsWarning.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Original wird gelöscht, sobald die neue CBZ geprüft ist. Das lässt sich nicht rückgängig machen.'**
+  String get settingConvertComicsWarning;
+
+  /// No description provided for @convertComicsConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'CBR und CB7 in CBZ umwandeln?\n\n{count, plural, =0{In den Bibliotheken liegt zurzeit kein CBR oder CB7.} =1{1 Comic wird beim nächsten Einlesen umgewandelt.} other{{count} Comics werden beim nächsten Einlesen umgewandelt.}} Neue kommen künftig gleich als CBZ an. Die Originale werden gelöscht, sobald die neue Datei geprüft ist. Das lässt sich nicht rückgängig machen.'**
+  String convertComicsConfirm(int count);
+
+  /// No description provided for @convertComicsAction.
+  ///
+  /// In de, this message translates to:
+  /// **'Umwandeln'**
+  String get convertComicsAction;
+
+  /// No description provided for @auditComicsConverted.
+  ///
+  /// In de, this message translates to:
+  /// **'Comics in CBZ umgewandelt'**
+  String get auditComicsConverted;
+
+  /// No description provided for @auditComicsNotConverted.
+  ///
+  /// In de, this message translates to:
+  /// **'Comics nicht umgewandelt'**
+  String get auditComicsNotConverted;
+
   /// No description provided for @taskAutoMatch.
   ///
   /// In de, this message translates to:
@@ -4923,6 +5049,12 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Name entfernt'**
   String get auditNameRemoved;
+
+  /// No description provided for @auditLibraryReread.
+  ///
+  /// In de, this message translates to:
+  /// **'Bibliothek neu aus den Dateien eingelesen'**
+  String get auditLibraryReread;
 
   /// No description provided for @auditBookSent.
   ///

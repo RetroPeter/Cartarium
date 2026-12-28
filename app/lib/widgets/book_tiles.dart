@@ -70,61 +70,86 @@ class BookTile extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: frame,
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Stack(
-                children: [
-                  coverOf(book),
-                  if ((book.percent ?? 0) > 0 && book.status != ReadStatus.read)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: _ProgressBar(book.percent! / 100, height: 3),
-                    ),
-                  if (volumes > 1)
-                    Positioned(
-                      left: 6,
-                      top: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
+            // Die Breite der Kachel entscheidet über die Größe des Bandes
+            child: LayoutBuilder(
+              builder: (context, box) => Align(
+                alignment: Alignment.bottomCenter,
+                child: Stack(
+                  children: [
+                    coverOf(book),
+                    if ((book.percent ?? 0) > 0 &&
+                        book.status != ReadStatus.read)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: _ProgressBar(book.percent! / 100, height: 3),
+                      ),
+                    if (volumes > 1)
+                      Positioned(
+                        left: 6,
+                        top: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: skin.fill,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            context.l.seriesVolumes(volumes),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: skin.onFill,
+                            ),
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: skin.fill,
-                          borderRadius: BorderRadius.circular(999),
+                      ),
+                    if (book.seriesNumber case final number?)
+                      Positioned(
+                        left: 10,
+                        top: 0,
+                        child: _SeriesRibbon(
+                          number,
+                          small: box.maxWidth < _SeriesRibbon.fullFrom,
                         ),
-                        child: Text(
-                          context.l.seriesVolumes(volumes),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                      ),
+                    // Unten rechts liegt sonst nichts: Der Balken darunter erscheint nur
+                    // bei ungelesenen Büchern, der Auswahlkasten sitzt oben rechts
+                    if (book.status == ReadStatus.read)
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        // Groß und mit dunklem Rand, damit er auch auf hellen Covern auffällt
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: skin.fill,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: skin.background,
+                              width: 2,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x80000000),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            Icons.check,
+                            size: 16,
                             color: skin.onFill,
                           ),
                         ),
                       ),
-                    ),
-                  if (book.status == ReadStatus.read)
-                    Positioned(
-                      right: 6,
-                      top: 6,
-                      // Groß und mit dunklem Rand, damit er auch auf hellen Covern auffällt
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: skin.fill,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: skin.background, width: 2),
-                          boxShadow: const [
-                            BoxShadow(color: Color(0x80000000), blurRadius: 4),
-                          ],
-                        ),
-                        child: Icon(Icons.check, size: 16, color: skin.onFill),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -286,6 +311,77 @@ class ContinueCard extends StatelessWidget {
   }
 }
 
+/// Lesebändchen an der Oberkante des Covers mit der Nummer in der Reihe. Dunkel mit
+/// Gold in jedem Farbschema: Es liegt auf dem Cover, nicht auf der Oberfläche der App.
+class _SeriesRibbon extends StatelessWidget {
+  const _SeriesRibbon(this.number, {required this.small});
+
+  /// Ab dieser Kachelbreite die volle Größe. Darunter (Handy, kleine Karten) eine Stufe
+  /// kleiner, sonst ragt das Band in den Titel auf dem Cover.
+  static const fullFrom = 120.0;
+
+  final String number;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.app.settings;
+    final long = number.length > 2;
+    final (width, font, top, bottom) = small
+        ? (long ? 30.0 : 24.0, 12.0, 4.0, 10.0)
+        : (long ? 34.0 : 28.0, 13.0, 5.0, 12.0);
+    // Abschaltbar unter „Ansicht anpassen“; gilt sofort in allen offenen Listen
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) => !settings.seriesNumberOnCover
+          ? const SizedBox.shrink()
+          : ClipPath(
+              clipper: const _RibbonClip(),
+              child: Container(
+                width: width,
+                padding: EdgeInsets.fromLTRB(3, top, 3, bottom),
+                decoration: BoxDecoration(
+                  color: Skin.dark.panel,
+                  border: Border.symmetric(
+                    vertical: BorderSide(color: Skin.dark.accent),
+                  ),
+                ),
+                // Vier und mehr Zeichen („12.5“) werden kleiner statt abgeschnitten
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    number,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: font,
+                      height: 1.2,
+                      fontWeight: FontWeight.w600,
+                      color: Skin.dark.accent,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+/// Unten eingekerbt wie ein Lesebändchen
+class _RibbonClip extends CustomClipper<Path> {
+  const _RibbonClip();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..lineTo(size.width, 0)
+    ..lineTo(size.width, size.height)
+    ..lineTo(size.width / 2, size.height * 0.8)
+    ..lineTo(0, size.height)
+    ..close();
+
+  @override
+  bool shouldReclip(_RibbonClip old) => false;
+}
+
 class _ProgressBar extends StatelessWidget {
   const _ProgressBar(this.value, {this.height = 4});
 
@@ -348,6 +444,8 @@ class _BookButton extends StatelessWidget {
       label: [
         book.title,
         book.authorLine,
+        if ((book.series, book.seriesNumber) case (final name?, final number?))
+          '$name $number',
         if (book.status == ReadStatus.read) l.statusRead,
       ].where((s) => s.isNotEmpty).join(', '),
       excludeSemantics: true,

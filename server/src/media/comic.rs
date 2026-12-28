@@ -1,6 +1,7 @@
 use super::{BoxError, Meta, ReadResult, SeriesEntry, is_image_name, natural_cmp};
 use quick_xml::Reader;
 use quick_xml::events::Event;
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -166,6 +167,43 @@ pub fn needs_repacking(path: &Path) -> std::io::Result<bool> {
 /// Höchstgröße eines entpackten Comics (Schutz vor Archiv-Bomben, die den Datenträger füllen).
 const MAX_COMIC_BYTES: u64 = 4 << 30;
 
+/// Schreibt die gewünschten Dateien des Archivs in eine neue ZIP; `rename` gibt jeder ihren
+/// Namen dort. Bilder bleiben ungepackt, denn sie sind es schon.
+fn pack(
+    archive: &mut Archive,
+    wanted: HashSet<String>,
+    target: &Path,
+    mut rename: impl FnMut(&str, &[u8]) -> String,
+) -> Result<(), BoxError> {
+    use zip::CompressionMethod::{Deflated, Stored};
+    let count = wanted.len();
+    let mut zip = zip::ZipWriter::new(File::create(target)?);
+    let mut total = 0;
+    let mut written = 0;
+    archive.extract(wanted, |name, data| {
+        total += data.len() as u64;
+        if total > MAX_COMIC_BYTES {
+            return Err("Comic zu groß".into());
+        }
+        let name = rename(name, &data);
+        let method = if is_image_name(&name) {
+            Stored
+        } else {
+            Deflated
+        };
+        let options = zip::write::SimpleFileOptions::default().compression_method(method);
+        zip.start_file(name, options)?;
+        zip.write_all(&data)?;
+        written += 1;
+        Ok(())
+    })?;
+    if written < count {
+        return Err("Archiv unvollständig".into());
+    }
+    zip.finish()?;
+    Ok(())
+}
+
 /// Packt die Seiten unkomprimiert als CBZ um. Durchnummerierte Namen halten die Reihenfolge fest.
 pub fn repack(path: &Path, target: &Path) -> Result<(), BoxError> {
     let mut archive = Archive::open(path)?;
@@ -174,31 +212,78 @@ pub fn repack(path: &Path, target: &Path) -> Result<(), BoxError> {
         .enumerate()
         .map(|(n, name)| (name, n))
         .collect();
-    let mut zip = zip::ZipWriter::new(File::create(target)?);
-    let stored =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    let mut total = 0;
-    let mut written = 0;
-    archive.extract(pages.keys().cloned().collect(), |name, data| {
-        total += data.len() as u64;
-        if total > MAX_COMIC_BYTES {
-            return Err("Comic zu groß".into());
-        }
-        let extension = name
-            .rsplit('.')
-            .next()
-            .unwrap_or("jpg")
-            .to_ascii_lowercase();
-        zip.start_file(format!("{:06}.{extension}", pages[name]), stored)?;
-        zip.write_all(&data)?;
-        written += 1;
+    pack(
+        &mut archive,
+        pages.keys().cloned().collect(),
+        target,
+        |name, _| {
+            let extension = name
+                .rsplit('.')
+                .next()
+                .unwrap_or("jpg")
+                .to_ascii_lowercase();
+            format!("{:06}.{extension}", pages[name])
+        },
+    )
+}
+
+/// Prüfsumme einer Seite: Daran zeigt sich, ob eine umgewandelte Seite Byte für Byte dieselbe ist
+pub(crate) type PageDigest = [u8; 32];
+
+/// Führt kein Name aus dem Ordner heraus, in den ein anderes Programm die CBZ entpackt?
+fn safe_name(name: &str) -> bool {
+    !name.starts_with(['/', '\\']) && name.split(['/', '\\']).all(|part| part != "..")
+}
+
+/// Packt alles als CBZ um, jede Datei unter ihrem bisherigen Namen: Die Seiten behalten so
+/// ihre Reihenfolge. Gibt die Prüfsummen der Seiten in Lesereihenfolge zurück.
+pub(crate) fn repack_all(path: &Path, target: &Path) -> Result<Vec<PageDigest>, BoxError> {
+    let mut archive = Archive::open(path)?;
+    let names = archive.names();
+    if !names.iter().all(|name| safe_name(name)) {
+        return Err("Archiv mit Namen, die aus dem Ordner führen".into());
+    }
+    let order = page_names(names.clone());
+    let mut digests: HashMap<String, PageDigest> = HashMap::new();
+    pack(
+        &mut archive,
+        names.into_iter().collect(),
+        target,
+        |name, data| {
+            if is_image_name(name) {
+                digests.insert(name.to_owned(), Sha256::digest(data).into());
+            }
+            // In einer ZIP trennt der Schrägstrich die Ordner
+            name.replace('\\', "/")
+        },
+    )?;
+    order
+        .iter()
+        .map(|name| digests.remove(name).ok_or_else(|| "Seite fehlt".into()))
+        .collect()
+}
+
+/// Prüfsummen der Seiten einer CBZ in Lesereihenfolge
+pub(crate) fn page_digests(path: &Path) -> Result<Vec<PageDigest>, BoxError> {
+    let mut zip = zip::ZipArchive::new(File::open(path)?)?;
+    page_names(zip.file_names().map(str::to_owned).collect())
+        .iter()
+        .map(|name| Ok(Sha256::digest(super::read_limited(zip.by_name(name)?)?).into()))
+        .collect()
+}
+
+/// Text der ComicInfo.xml im Archiv, falls es eine hat
+pub(crate) fn info_xml(path: &Path) -> Result<Option<String>, BoxError> {
+    let mut archive = Archive::open(path)?;
+    let Some(name) = archive.names().into_iter().find(|n| is_comic_info(n)) else {
+        return Ok(None);
+    };
+    let mut xml = None;
+    archive.extract(HashSet::from([name]), |_, data| {
+        xml = String::from_utf8(data).ok();
         Ok(())
     })?;
-    if written < pages.len() {
-        return Err("Archiv unvollständig".into());
-    }
-    zip.finish()?;
-    Ok(())
+    Ok(xml)
 }
 
 /// Mitwirkende in ComicInfo.xml (Feldname) und ihre Rolle in Cartarium
@@ -214,7 +299,7 @@ pub(crate) const COMIC_CREDITS: &[(&str, &str)] = &[
 
 /// Übernimmt Titel, Reihe, Nummer, Autor und weitere Mitwirkende, Handlungsbögen,
 /// Beschreibung, Datum, Sprache, Genres, Verlag und ISBN aus ComicInfo.xml.
-fn apply_comic_info(meta: &mut Meta, xml: &str) {
+pub(crate) fn apply_comic_info(meta: &mut Meta, xml: &str) {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(true);
     let mut field = String::new();
@@ -309,6 +394,22 @@ fn page_names(mut names: Vec<String>) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn names_must_stay_inside_the_folder() {
+        for inside in ["1.png", "Heft/1.png", "Heft\\1.png", "Teil..2/1.png"] {
+            assert!(super::safe_name(inside), "{inside}");
+        }
+        for outside in [
+            "../1.png",
+            "Heft/../../1.png",
+            "..\\1.png",
+            "/etc/1.png",
+            "\\1.png",
+        ] {
+            assert!(!super::safe_name(outside), "{outside}");
+        }
+    }
+
     #[test]
     fn reads_comic_info() {
         let mut meta = super::Meta::default();

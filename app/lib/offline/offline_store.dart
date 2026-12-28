@@ -65,8 +65,12 @@ class OfflineStore extends ChangeNotifier {
 
   Directory _dir(int id) => Directory('${_root.path}/$id');
   File? file(int id, BookFile f) {
-    if (!has(id)) return null;
-    return File('${_dir(id).path}/${f.position}.${f.format}');
+    // Gespeichert unter dem Format von damals: Der Server kann die Datei inzwischen
+    // umgewandelt haben (CBR in CBZ), auf dem Gerät liegt weiter die geladene.
+    final saved = _books[id]?.files.where((s) => s.position == f.position);
+    if (saved == null) return null;
+    final format = saved.firstOrNull?.format ?? f.format;
+    return File('${_dir(id).path}/${f.position}.$format');
   }
 
   File? cover(int id) {

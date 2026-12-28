@@ -46,24 +46,34 @@ pub fn png() -> Vec<u8> {
 }
 
 pub fn write_epub(path: &Path) {
+    write_epub_with(
+        path,
+        r##"<dc:title>Effi Briest</dc:title><dc:creator>Theodor Fontane</dc:creator><dc:language>de</dc:language>
+            <dc:description><![CDATA[Roman &amp; Ehe]]></dc:description><dc:identifier>urn:isbn:978-3-15-006961-6</dc:identifier>
+            <meta name="calibre:series" content="Klassiker"/><meta name="calibre:series_index" content="3"/>
+            <meta property="belongs-to-collection" id="s2">Fontane-Werke</meta><meta refines="#s2" property="group-position">12</meta>
+            <dc:subject>Roman</dc:subject><dc:subject>Realismus</dc:subject>"##,
+        r#"<item id="c" href="img/cover%201.png" media-type="image/png" properties="cover-image"/>"#,
+    );
+}
+
+/// EPUB mit den genannten Angaben (`metadata`) und Einträgen im Manifest; ohne Eintrag
+/// fürs Cover hat das Buch keines.
+pub fn write_epub_with(path: &Path, metadata: &str, manifest: &str) {
     let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
     let opt = zip::write::SimpleFileOptions::default();
+    let opf = format!(
+        r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            {metadata}
+            </metadata><manifest>{manifest}</manifest></package>"#
+    );
     let files: [(&str, Vec<u8>); 4] = [
         ("mimetype", b"application/epub+zip".to_vec()),
         (
             "META-INF/container.xml",
             br#"<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#.to_vec(),
         ),
-        (
-            "OEBPS/content.opf",
-            br##"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-            <dc:title>Effi Briest</dc:title><dc:creator>Theodor Fontane</dc:creator><dc:language>de</dc:language>
-            <dc:description><![CDATA[Roman &amp; Ehe]]></dc:description><dc:identifier>urn:isbn:978-3-15-006961-6</dc:identifier>
-            <meta name="calibre:series" content="Klassiker"/><meta name="calibre:series_index" content="3"/>
-            <meta property="belongs-to-collection" id="s2">Fontane-Werke</meta><meta refines="#s2" property="group-position">12</meta>
-            <dc:subject>Roman</dc:subject><dc:subject>Realismus</dc:subject>
-            </metadata><manifest><item id="c" href="img/cover%201.png" media-type="image/png" properties="cover-image"/></manifest></package>"##.to_vec(),
-        ),
+        ("OEBPS/content.opf", opf.into_bytes()),
         ("OEBPS/img/cover 1.png", png()),
     ];
     for (name, data) in files {
@@ -81,6 +91,43 @@ pub fn write_cbz(path: &Path) {
         zip.write_all(&png()).unwrap();
     }
     zip.finish().unwrap();
+}
+
+/// Inhalt eines Comics: Seiten absichtlich nicht in Lesereihenfolge, jede mit eigener Breite
+/// zum Wiedererkennen, dazu eine Textdatei und ComicInfo.xml
+pub fn comic_files() -> Vec<(&'static str, Vec<u8>)> {
+    let page = |width| {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(width, 60)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    };
+    let info = "<ComicInfo><Title>Der Fluch</Title><Series>Gespenster</Series><Number>7</Number></ComicInfo>";
+    vec![
+        ("Heft/10.png", page(110)),
+        ("Heft/2.png", page(102)),
+        ("Heft/1.png", page(101)),
+        ("Heft/lies mich.txt", b"kein Bild".to_vec()),
+        ("ComicInfo.xml", info.as_bytes().to_vec()),
+    ]
+}
+
+pub fn width(png: &[u8]) -> u32 {
+    image::load_from_memory(png).unwrap().width()
+}
+
+/// Liest die Bibliothek noch einmal ein, sobald kein Scan mehr läuft.
+pub async fn rescan(ctx: &Ctx, library: i64) {
+    while scan::busy(&ctx.state, library) {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    scan::scan_library(ctx.state.clone(), library).await;
+}
+
+pub async fn set_settings(ctx: &Ctx, token: &str, changes: Value) {
+    let (s, v) = call(ctx, "PATCH", "/api/v1/settings", Some(token), Some(changes)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
 }
 
 /// CB7 mit einem zusammenhängend gepackten Block, wie ihn 7-Zip üblicherweise anlegt

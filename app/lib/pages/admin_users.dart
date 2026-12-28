@@ -187,27 +187,23 @@ class _UserDialogState extends State<_UserDialog> {
                 ),
               ),
               const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+              SwitchBox(
                 value: _admin,
                 onChanged: (v) => setState(() => _admin = v),
                 title: Text(l.isAdmin),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+              SwitchBox(
                 value: _upload,
                 onChanged: (v) => setState(() => _upload = v),
                 title: Text(l.canUpload),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+              SwitchBox(
                 value: _edit,
                 onChanged: (v) => setState(() => _edit = v),
                 title: Text(l.canEdit),
               ),
               if (!_admin) ...[
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
+                SwitchBox(
                   value: _changePassword,
                   onChanged: (v) => setState(() => _changePassword = v),
                   title: Text(l.canChangePassword),

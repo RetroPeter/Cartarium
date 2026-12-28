@@ -8,6 +8,7 @@ import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'bulk.dart';
 import 'name_suggest.dart';
+import 'match_fields.dart' show lockableOf;
 import 'match_panel.dart' show matchFieldLabel;
 import 'bulk_match.dart';
 
@@ -417,6 +418,22 @@ class _FieldsTabState extends State<_FieldsTab> {
     if (saved) widget.onSaved();
   }
 
+  /// Alle Schlösser der gewählten Bücher schließen oder öffnen
+  Future<void> _setLocks({required bool locked}) async {
+    final l = context.l;
+    final plan = planLocks(
+      widget.books,
+      (b) => locked ? lockableOf(b) : const {},
+    );
+    if (plan.isEmpty) return showMessage(context, l.locksAlreadySo);
+    final question = locked
+        ? l.lockAllConfirm(plan.length)
+        : l.unlockAllConfirm(plan.length);
+    final action = locked ? l.lockAll : l.unlockAll;
+    if (!await confirm(context, question, action: action) || !mounted) return;
+    if (await applyPlan(context, plan)) widget.onSaved();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l;
@@ -588,6 +605,27 @@ class _FieldsTabState extends State<_FieldsTab> {
                 controller: _published,
                 mixed: _commonPublished == null,
               ),
+              const Divider(height: 28),
+              // Wirkt sofort und ohne die Vorschau: An den Angaben ändert sich nichts
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(l.locks, style: TextStyle(color: skin.muted)),
+                  OutlinedButton.icon(
+                    onPressed: () => _setLocks(locked: true),
+                    icon: const Icon(Icons.lock),
+                    label: Text(l.lockAll),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _setLocks(locked: false),
+                    icon: const Icon(Icons.lock_open),
+                    label: Text(l.unlockAll),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
             ],
           ),
         ),

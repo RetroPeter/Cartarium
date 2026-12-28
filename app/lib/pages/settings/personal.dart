@@ -178,8 +178,7 @@ class ViewPage extends StatelessWidget {
           settings.appearance,
           settings.setAppearance,
         ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
+        SwitchBox(
           title: Text(l.syncAppearance),
           value: settings.syncAppearance,
           onChanged: settings.setSyncAppearance,
@@ -192,8 +191,7 @@ class ViewPage extends StatelessWidget {
           settings.locale?.languageCode,
           settings.setLanguage,
         ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
+        SwitchBox(
           title: Text(l.syncLanguage),
           value: settings.syncLanguage,
           onChanged: settings.setSyncLanguage,
@@ -201,8 +199,7 @@ class ViewPage extends StatelessWidget {
         const SizedBox(height: 20),
         SectionHeading(l.contentSection),
         for (final (kind, label) in kinds)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             title: Text(label),
             value: settings.hiddenKinds.contains(kind),
             // Eine Art bleibt immer sichtbar, sonst wäre die Bibliothek leer
@@ -287,8 +284,7 @@ class ViewPage extends StatelessWidget {
     }
 
     return [
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
+      SwitchBox(
         title: Text(l.autoSleep),
         subtitle: Text(l.autoSleepHint),
         value: schedule != null,
@@ -436,8 +432,7 @@ class _HomeLibraries extends StatelessWidget {
       return Column(
         children: [
           for (final lib in libraries)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
+            SwitchBox(
               title: Text(lib.name),
               value: !hidden.contains(lib.id),
               onChanged: (show) async {

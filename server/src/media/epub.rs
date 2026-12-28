@@ -86,11 +86,17 @@ pub fn read(path: &Path) -> ReadResult {
 
     let opf_path = opf_path(&mut zip)?;
     let opf = String::from_utf8(read_entry(&mut zip, &opf_path)?)?;
-    let base_dir = opf_path
-        .rsplit_once('/')
-        .map_or("", |(dir, _)| dir)
-        .to_string();
+    let base_dir = opf_path.rsplit_once('/').map_or("", |(dir, _)| dir);
 
+    let (mut meta, cover) = parse_opf(&opf)?;
+    if let Some(href) = cover {
+        meta.cover = read_entry(&mut zip, &resolve(base_dir, &href)).ok();
+    }
+    Ok(meta)
+}
+
+/// Angaben aus dem Text einer OPF-Datei, dazu der Verweis auf das Cover (relativ zur OPF)
+pub(crate) fn parse_opf(opf: &str) -> Result<(Meta, Option<String>), super::BoxError> {
     let mut meta = Meta::default();
     let mut series = SeriesTags::default();
     let mut refined = Refined::default();
@@ -100,7 +106,7 @@ pub fn read(path: &Path) -> ReadResult {
     let mut current: Option<(String, HashMap<String, String>)> = None;
     let mut text = String::new();
 
-    let mut reader = Reader::from_str(&opf);
+    let mut reader = Reader::from_str(opf);
     reader.config_mut().trim_text(true);
     loop {
         match reader.read_event()? {
@@ -143,7 +149,7 @@ pub fn read(path: &Path) -> ReadResult {
     meta.series = series.into_entries();
     refined.apply(&mut meta);
 
-    let cover_href = items
+    let cover = items
         .values()
         .find(|(_, props, _)| props.split_whitespace().any(|p| p == "cover-image"))
         .or_else(|| cover_id.as_ref().and_then(|id| items.get(id)))
@@ -155,11 +161,8 @@ pub fn read(path: &Path) -> ReadResult {
                 })
                 .map(|(_, v)| v)
         })
-        .map(|(href, _, _)| resolve(&base_dir, href));
-    if let Some(href) = cover_href {
-        meta.cover = read_entry(&mut zip, &href).ok();
-    }
-    Ok(meta)
+        .map(|(href, _, _)| href.clone());
+    Ok((meta, cover))
 }
 
 fn collect_item(

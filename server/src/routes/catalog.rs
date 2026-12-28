@@ -166,7 +166,8 @@ pub struct Renamed {
     id: i64,
 }
 
-/// Autor, Reihe oder Schlagwort umbenennen bzw. mit einem bestehenden zusammenführen (nur Admin)
+/// Autor, Reihe oder Schlagwort umbenennen bzw. mit einem bestehenden zusammenführen (nur
+/// Admin). Ist „Beim Speichern in Datei schreiben“ an, bekommen die Dateien den neuen Namen.
 async fn rename(
     state: &AppState,
     user_id: i64,
@@ -184,7 +185,7 @@ async fn rename(
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
-    let kept = crate::names::rename(&mut tx, names, id, name)
+    let (kept, books) = crate::names::rename(&mut tx, names, id, name)
         .await?
         .ok_or(ApiError::not_found("name_not_found"))?;
     tx.commit().await?;
@@ -195,6 +196,7 @@ async fn rename(
         format!("{} → {name}", old.unwrap_or_default()),
     )
     .await;
+    crate::routes::metadata::write_in_background(state, books).await?;
     Ok(Json(Renamed { id: kept }))
 }
 

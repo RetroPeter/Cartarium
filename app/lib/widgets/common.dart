@@ -15,24 +15,37 @@ class SectionHeading extends StatelessWidget {
     final skin = context.skin;
     return Row(
       children: [
-        Text(
-          text.toUpperCase(),
-          style: TextStyle(
-            fontFamily: 'Cinzel',
-            fontSize: 15,
-            letterSpacing: 1.8,
-            fontWeight: FontWeight.w600,
-            color: skin.accent,
-          ),
-        ),
-        const SizedBox(width: 10),
         Expanded(
-          child: Container(
-            height: 1,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [skin.line, skin.line.withValues(alpha: 0)],
-              ),
+          // Die Breite muss bekannt sein: Eine lange Überschrift bricht dann um, statt rechts
+          // abgeschnitten zu werden, und die Linie füllt, was daneben frei bleibt
+          child: LayoutBuilder(
+            builder: (context, box) => Row(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth - 10),
+                  child: Text(
+                    text.toUpperCase(),
+                    style: TextStyle(
+                      fontFamily: 'Cinzel',
+                      fontSize: 15,
+                      letterSpacing: 1.8,
+                      fontWeight: FontWeight.w600,
+                      color: skin.accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Container(
+                    height: 1,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [skin.line, skin.line.withValues(alpha: 0)],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -167,7 +180,11 @@ Future<bool> confirm(
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        content: Text(text),
+        // Lange Fragen brechen um, statt den Dialog über den ganzen Bildschirm zu ziehen
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Text(text),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -187,6 +204,44 @@ Future<bool> confirm(
       ),
     ) ??
     false;
+
+/// Schalter mit Beschriftung als Kasten, gestaltet wie die Eingabefelder. Auch die
+/// Hervorhebung unter der Maus folgt dem Kasten. Ohne [onChanged] ist er nicht bedienbar.
+class SwitchBox extends StatelessWidget {
+  const SwitchBox({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = context.skin;
+    return Padding(
+      // Mehrere untereinander stehen so nicht Kante an Kante
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: SwitchListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        tileColor: skin.background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: skin.line),
+        ),
+        title: title,
+        subtitle: subtitle,
+        value: value,
+        onChanged: onChanged,
+      ),
+    );
+  }
+}
 
 /// Griff zum Verschieben in sortierbaren Listen; greift sofort, ohne langes Drücken.
 class DragHandle extends StatelessWidget {

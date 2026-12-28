@@ -9,11 +9,13 @@ mod audio;
 mod comic;
 mod epub;
 mod pdf;
+mod sidecar;
 
 pub use audio::write_audio;
-pub use comic::write_cbz;
+pub use comic::{convert, set_comic_info, write_cbz};
 pub use epub::write_epub;
 pub use pdf::write_pdf;
+pub use sidecar::write_sidecar;
 
 use quick_xml::Writer;
 use quick_xml::events::{BytesStart, BytesText, Event};

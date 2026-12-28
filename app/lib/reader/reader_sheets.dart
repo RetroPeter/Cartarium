@@ -5,6 +5,7 @@ import '../core/texts.dart';
 import '../l10n/app_localizations.dart';
 import '../pages/book_page.dart' show FactRow, bookFacts;
 import '../theme/skin.dart';
+import '../widgets/common.dart';
 import 'reader_prefs.dart';
 
 /// Farben für Markierungen (Gelb zuerst)
@@ -565,8 +566,7 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       children: [
         if (own != null)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             title: Text(l.readerPerBook),
             subtitle: Text(own! ? l.readerPerBookOn : l.readerPerBookOff),
             value: own!,
@@ -605,16 +605,14 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
               (v) => set(p.copyWith(zoom: v)),
             ),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             title: Text(l.spreadLabel),
             subtitle: Text(l.spreadHint),
             value: p.spread,
             onChanged: (v) => set(p.copyWith(spread: v)),
           ),
           if (p.spread)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
+            SwitchBox(
               title: Text(l.spreadCover),
               subtitle: Text(l.spreadCoverHint),
               value: p.spreadCover,
@@ -622,23 +620,20 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
             ),
         ],
         if (kinds.contains(ReaderKind.pdf))
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             title: Text(l.pdfStripLabel),
             subtitle: Text(l.pdfStripHint),
             value: p.pdfStrip,
             onChanged: (v) => set(p.copyWith(pdfStrip: v)),
           ),
         if (kinds.contains(ReaderKind.comic)) ...[
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             title: Text(l.stripLabel),
             subtitle: Text(l.stripHint),
             value: p.strip,
             onChanged: (v) => set(p.copyWith(strip: v)),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             title: Text(l.rtlLabel),
             subtitle: Text(l.rtlHint),
             value: p.rtl,
@@ -752,14 +747,12 @@ class _ReaderSettingsPanelState extends State<ReaderSettingsPanel> {
                 (v) => set(p.copyWith(gap: v)),
               ),
             ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             title: Text(l.justify),
             value: p.justify,
             onChanged: (v) => set(p.copyWith(justify: v)),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             title: Text(l.hyphenate),
             value: p.hyphenate,
             onChanged: (v) => set(p.copyWith(hyphenate: v)),

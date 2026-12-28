@@ -393,6 +393,9 @@ class _LibraryPageState extends State<LibraryPage> {
           _saveLayout(_layout.copyWith(grid: !_grid));
         } else if (v is CardSize) {
           _saveLayout(_layout.copyWith(cardSize: v, grid: true));
+        } else if (v == 'number') {
+          // Ein Schalter für alle Listen; die Kacheln hören selbst darauf
+          _settings.setSeriesNumberOnCover(!_settings.seriesNumberOnCover);
         } else if (widget.query.seriesId == null) {
           final collapse = !_query.collapseSeries;
           _reset(_query.copyWith(collapseSeries: collapse));
@@ -415,14 +418,18 @@ class _LibraryPageState extends State<LibraryPage> {
             checked: _grid && _layout.cardSize == size,
             child: Text('${l.cardSize}: $label'),
           ),
-        if (widget.query.seriesId == null) ...[
-          const PopupMenuDivider(),
+        const PopupMenuDivider(),
+        if (widget.query.seriesId == null)
           CheckedPopupMenuItem(
             value: 'collapse',
             checked: _query.collapseSeries,
             child: Text(l.collapseSeries),
           ),
-        ],
+        CheckedPopupMenuItem(
+          value: 'number',
+          checked: _settings.seriesNumberOnCover,
+          child: Text(l.seriesNumberOnCover),
+        ),
       ],
       child: IgnorePointer(
         child: tool(

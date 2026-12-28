@@ -1,10 +1,11 @@
-//! Comics (CBZ): Angaben als ComicInfo.xml ins Archiv schreiben.
+//! Comics: Angaben als ComicInfo.xml in die CBZ schreiben, CBR und CB7 in CBZ umwandeln.
 
 use super::{Fields, WriteResult, finish, temp_path, write_text};
-use crate::media::comic::COMIC_CREDITS;
+use crate::media::comic::{self, COMIC_CREDITS};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, Writer};
-use std::io::Write;
+use std::fs::File;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 
 /// Felder in ComicInfo.xml, die Cartarium verwaltet, neben den Mitwirkenden aus
@@ -33,7 +34,7 @@ fn comic_field(name: &[u8]) -> bool {
 }
 
 /// Neue ComicInfo.xml aus der alten (falls vorhanden) und den Angaben
-fn comic_info(old: Option<&str>, f: &Fields) -> WriteResult<Vec<u8>> {
+pub(super) fn comic_info(old: Option<&str>, f: &Fields) -> WriteResult<Vec<u8>> {
     let mut w = Writer::new(Vec::new());
     w.write_event(Event::Decl(quick_xml::events::BytesDecl::new(
         "1.0",
@@ -117,11 +118,8 @@ fn comic_info(old: Option<&str>, f: &Fields) -> WriteResult<Vec<u8>> {
 
 /// Schreibt die Angaben als ComicInfo.xml in eine CBZ; die Seiten bleiben, wie sie sind.
 pub fn write_cbz(path: &Path, f: &Fields) -> WriteResult<()> {
-    let mut source = zip::ZipArchive::new(std::fs::File::open(path)?)?;
-    let info_name = source
-        .file_names()
-        .find(|n| n.eq_ignore_ascii_case("ComicInfo.xml"))
-        .map(str::to_owned);
+    let mut source = zip::ZipArchive::new(File::open(path)?)?;
+    let info_name = info_name(&source);
     let old = match &info_name {
         Some(name) => Some(String::from_utf8(crate::media::read_limited(
             source.by_name(name)?,
@@ -129,9 +127,33 @@ pub fn write_cbz(path: &Path, f: &Fields) -> WriteResult<()> {
         None => None,
     };
     let info = comic_info(old.as_deref(), f)?;
+    replace_info(path, source, info_name, &info, &f.title)
+}
+
+/// Legt `info` als ComicInfo.xml in die CBZ; eine vorhandene weicht. `title` steht in `info`:
+/// Daran wird die neue Fassung geprüft.
+pub fn set_comic_info(path: &Path, info: &[u8], title: &str) -> WriteResult<()> {
+    let source = zip::ZipArchive::new(File::open(path)?)?;
+    let info_name = info_name(&source);
+    replace_info(path, source, info_name, info, title)
+}
+
+fn info_name(zip: &zip::ZipArchive<File>) -> Option<String> {
+    zip.file_names()
+        .find(|n| n.eq_ignore_ascii_case("ComicInfo.xml"))
+        .map(str::to_owned)
+}
+
+fn replace_info(
+    path: &Path,
+    mut source: zip::ZipArchive<File>,
+    info_name: Option<String>,
+    info: &[u8],
+    title: &str,
+) -> WriteResult<()> {
     let temp = temp_path(path);
     let result = (|| -> WriteResult<()> {
-        let mut out = zip::ZipWriter::new(std::fs::File::create(&temp)?);
+        let mut out = zip::ZipWriter::new(File::create(&temp)?);
         for i in 0..source.len() {
             let entry = source.by_index_raw(i)?;
             if Some(entry.name()) != info_name.as_deref() {
@@ -139,7 +161,7 @@ pub fn write_cbz(path: &Path, f: &Fields) -> WriteResult<()> {
             }
         }
         out.start_file("ComicInfo.xml", zip::write::SimpleFileOptions::default())?;
-        out.write_all(&info)?;
+        out.write_all(info)?;
         out.finish()?;
         Ok(())
     })();
@@ -148,12 +170,60 @@ pub fn write_cbz(path: &Path, f: &Fields) -> WriteResult<()> {
         return Err(e);
     }
     finish(&temp, path, |t| {
-        crate::media::comic::read(t)
-            .ok()
-            .and_then(|m| m.title)
-            .as_deref()
-            == Some(f.title.as_str())
+        comic::read(t).ok().and_then(|m| m.title).as_deref() == Some(title)
     })
+}
+
+/// Legt `from` zusätzlich unter `to` ab, ohne je eine vorhandene Datei zu ersetzen.
+/// `false`: Das Dateisystem kennt keine Verweise (exFAT, anderes Laufwerk, manche Netzlaufwerke).
+fn link_new(from: &Path, to: &Path) -> std::io::Result<bool> {
+    match std::fs::hard_link(from, to) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Err(e),
+        // Der Grund kann ein anderer sein und das Ziel trotzdem belegt
+        Err(_) if to.exists() => Err(ErrorKind::AlreadyExists.into()),
+        Err(_) => Ok(false),
+    }
+}
+
+/// Legt ein CBR oder CB7 als CBZ unter `target` ab: jede Datei unter ihrem Namen, die Seiten
+/// Byte für Byte gleich und in derselben Reihenfolge. Eine vorhandene Datei wird nie ersetzt.
+/// Das Original bleibt liegen: Es zu entfernen ist Sache des Aufrufers, sobald das Buch auf
+/// die neue Datei zeigt.
+pub fn convert(source: &Path, target: &Path) -> WriteResult<()> {
+    let zip = !comic::needs_repacking(source)?;
+    if zip {
+        // Als ZIP gilt alles, was kein RAR und kein 7z ist: erst sehen, ob es ein Comic ist
+        if comic::read(source)?.page_count.unwrap_or(0) == 0 {
+            return Err("kein lesbarer Comic".into());
+        }
+        // Viele CBR sind in Wahrheit umbenannte ZIPs: Sie brauchen nur ihren richtigen Namen
+        if link_new(source, target)? {
+            return Ok(());
+        }
+    }
+    let temp = temp_path(target);
+    let result = (|| -> WriteResult<()> {
+        let pages = if zip {
+            std::fs::copy(source, &temp)?;
+            comic::page_digests(source)?
+        } else {
+            comic::repack_all(source, &temp)?
+        };
+        if pages.is_empty() || comic::page_digests(&temp)? != pages {
+            return Err("Seiten nach dem Umwandeln nicht dieselben".into());
+        }
+        // Wer das Original lesen durfte, darf auch die neue Datei lesen
+        let _ = std::fs::set_permissions(&temp, std::fs::metadata(source)?.permissions());
+        File::open(&temp)?.sync_all()?;
+        if !link_new(&temp, target)? {
+            // Ohne Verweise bleibt Umbenennen; dass dort nichts liegt, ist eben geprüft
+            std::fs::rename(&temp, target)?;
+        }
+        Ok(())
+    })();
+    std::fs::remove_file(&temp).ok();
+    result
 }
 
 #[cfg(test)]

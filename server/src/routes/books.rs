@@ -501,6 +501,7 @@ pub async fn delete(
             let path = std::path::Path::new(path);
             match std::fs::remove_file(path) {
                 Ok(()) => {
+                    crate::media::sidecar::remove_own(path);
                     // Nur wenn leer; ein Ordner mit anderen Büchern bleibt.
                     // Beim CD-Ordner danach auch der des Buchs, nie der einer Bibliothek
                     let dirs = path.parent().into_iter().chain(disc::book_dir(path));

@@ -201,7 +201,8 @@ class BookEdit {
   /// Dasselbe Cover bei anderen Quellen; der Server speichert das größte
   final List<String> coverUrls;
 
-  /// Felder, die der Abgleich aus der Datei nicht überschreibt
+  /// Angaben mit Schloss: Scan und Abgleich ändern sie nicht. Ersetzt die bisherige
+  /// Liste; was die Änderung von Hand setzt, sperrt der Server zusätzlich.
   final Set<String>? lockedFields;
 
   Json toJson() => {
@@ -715,6 +716,12 @@ class Repository {
 
   Future<void> scanLibrary(int id) async {
     await _api.post<void>('/libraries/$id/scan');
+    librariesChanged.value++;
+  }
+
+  /// Öffnet alle Schlösser der Bibliothek und liest jede Datei neu
+  Future<void> rereadLibrary(int id) async {
+    await _api.post<void>('/libraries/$id/reread');
     librariesChanged.value++;
   }
 

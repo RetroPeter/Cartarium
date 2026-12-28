@@ -1,5 +1,6 @@
 import 'package:cartarium/core/models.dart';
 import 'package:cartarium/metadata/bulk.dart';
+import 'package:cartarium/metadata/match_fields.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 BookDetail book(
@@ -113,5 +114,54 @@ void main() {
       whole: false,
     );
     expect(part.first.edit.title, 'Klassik 06');
+  });
+
+  test('Schlösser für mehrere Bücher: nur wo sich etwas ändert', () {
+    BookDetail locked(int id, String kind, List<String> locks) =>
+        BookDetail.fromJson({
+          'id': id,
+          'library_id': 1,
+          'kind': kind,
+          'title': 'Buch $id',
+          'series': <Object>[],
+          'tags': <String>[],
+          'authors': <String>[],
+          'narrators': <String>[],
+          'has_cover': true,
+          'added_at': 0,
+          'updated_at': 0,
+          'files': <Object>[],
+          'locked_fields': locks,
+        });
+    final comic = locked(1, 'comic', []);
+    final audio = locked(2, 'audiobook', ['title']);
+    final full = locked(
+      3,
+      'ebook',
+      lockableOf(locked(3, 'ebook', [])).toList(),
+    );
+    final all = [comic, audio, full];
+
+    // Alle sperren: je Buch die Schlösser, die es bei seiner Art gibt
+    final lock = planLocks(all, lockableOf);
+    expect([for (final p in lock) p.book.id], [1, 2]);
+    expect(
+      lock[0].edit.lockedFields,
+      containsAll(['arcs', 'credits', 'cover']),
+    );
+    expect(lock[0].edit.lockedFields, isNot(contains('abridgement')));
+    expect(lock[1].edit.lockedFields, contains('abridgement'));
+    expect(lock[1].edit.lockedFields, isNot(contains('arcs')));
+    expect(lock[1].edit.lockedFields, isNot(contains('narrators')));
+    expect(lock[1].edit.lockedFields, isNot(contains('duration')));
+    expect(lock[0].edit.toJson().keys, [
+      'locked_fields',
+    ], reason: 'sonst nichts');
+
+    // Alle entsperren: nur Bücher, die ein Schloss haben
+    final unlock = planLocks(all, (_) => const {});
+    expect([for (final p in unlock) p.book.id], [2, 3]);
+    expect(unlock.first.edit.lockedFields, isEmpty);
+    expect(planLocks([comic], (_) => const {}), isEmpty);
   });
 }

@@ -3,7 +3,6 @@
 mod common;
 
 use axum::http::StatusCode;
-use cartarium_server::scan;
 use common::*;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -21,13 +20,6 @@ fn mixed_folder(dir: &Path) {
     std::fs::write(dir.join("heft.pdf"), b"%PDF-1.4\n%%EOF\n").unwrap();
     write_cbz(&dir.join("comic.cbz"));
     write_mp3(&dir.join("Hörbuch").join("Teil 1.mp3"));
-}
-
-async fn rescan(ctx: &Ctx, library: i64) {
-    while scan::busy(&ctx.state, library) {
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    scan::scan_library(ctx.state.clone(), library).await;
 }
 
 /// Format und Art aller Bücher, sortiert

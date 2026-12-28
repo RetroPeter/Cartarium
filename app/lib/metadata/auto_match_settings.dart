@@ -144,8 +144,7 @@ class _AutoMatchSettingsPageState extends State<AutoMatchSettingsPage> {
     final sections = <Widget>[
       _Card(
         children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             value: c.enabled,
             onChanged: (v) => _change((c) => c.enabled = v),
             title: Text(l.autoMatchFor),
@@ -240,8 +239,7 @@ class _AutoMatchSettingsPageState extends State<AutoMatchSettingsPage> {
           SectionHeading(l.autoMatchSafe),
           const SizedBox(height: 6),
           Text(l.autoMatchSafeHint, style: hint),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             value: c.isbnSure,
             onChanged: (v) => _change((c) => c.isbnSure = v),
             title: Text(l.autoMatchIsbn),
@@ -265,15 +263,13 @@ class _AutoMatchSettingsPageState extends State<AutoMatchSettingsPage> {
             label: l.autoMatchLeadValue(c.minLead),
             onChanged: (v) => _change((c) => c.minLead = v),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             value: c.numberBonus,
             onChanged: (v) => _change((c) => c.numberBonus = v),
             title: Text(l.autoMatchBonus),
             subtitle: Text(l.autoMatchBonusHint),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
+          SwitchBox(
             value: c.comicIssue,
             onChanged: (v) => _change((c) => c.comicIssue = v),
             title: Text(l.autoMatchComic),

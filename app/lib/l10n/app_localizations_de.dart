@@ -482,9 +482,6 @@ class LDe extends L {
   String get writtenToFile => 'In die Datei geschrieben.';
 
   @override
-  String get lockedHint => 'Von Hand bearbeitet · beim Scan geschützt';
-
-  @override
   String get markRead => 'Als gelesen markieren';
 
   @override
@@ -1650,6 +1647,9 @@ class LDe extends L {
   String get collapseSeries => 'Reihen zusammenfassen';
 
   @override
+  String get seriesNumberOnCover => 'Reihennummer auf dem Cover';
+
+  @override
   String get randomBook => 'Zufälliges Buch';
 
   @override
@@ -1702,17 +1702,66 @@ class LDe extends L {
   String get wishlistRemoved => 'Von der Merkliste genommen';
 
   @override
-  String get fieldLocked => 'Gesperrt – bleibt beim Abgleich aus der Datei';
+  String get fieldLocked => 'Gesperrt – Scan und Abgleich ändern das nicht';
+
+  @override
+  String get fieldLockedByEdit =>
+      'Von Hand geändert – wird beim Speichern gesperrt';
 
   @override
   String get fieldUnlocked => 'Sperren';
+
+  @override
+  String get lockAll => 'Alle sperren';
+
+  @override
+  String get unlockAll => 'Alle entsperren';
+
+  @override
+  String get locks => 'Schlösser';
+
+  @override
+  String lockAllConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Alle Angaben der $count Bücher sperren?',
+      one: 'Alle Angaben dieses Buchs sperren?',
+    );
+    return '$_temp0 Scan und Abgleich ändern dann nichts mehr daran.';
+  }
+
+  @override
+  String unlockAllConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Alle Schlösser der $count Bücher öffnen?',
+      one: 'Alle Schlösser dieses Buchs öffnen?',
+    );
+    return '$_temp0 Scan und Abgleich dürfen die Angaben dann wieder ändern.';
+  }
+
+  @override
+  String get locksAlreadySo => 'Bei allen Büchern ist das schon so.';
+
+  @override
+  String get rereadLibrary => 'Neu aus den Dateien einlesen';
+
+  @override
+  String rereadLibraryConfirm(String name) {
+    return 'Alle Metadaten der Bibliothek „$name“ neu aus den Dateien einlesen?\n\nDabei werden alle Schlösser dieser Bibliothek entfernt. Was in den Dateien steht, ersetzt die Angaben in Cartarium, auch von Hand Eingetragenes. Was nur in Cartarium steht, bleibt.';
+  }
+
+  @override
+  String get rereadLibraryAction => 'Neu einlesen';
 
   @override
   String get coverLock => 'Cover';
 
   @override
   String get lockHint =>
-      'Gesperrte Felder (Schloss) bleiben auch beim Abgleich aus der Datei, wie du sie eingetragen hast.';
+      'Was du von Hand änderst, wird beim Speichern gesperrt (Schloss). Gesperrtes ändern weder der Scan noch der Abgleich.';
 
   @override
   String get applyMetadata => 'Angaben übernehmen';
@@ -2092,7 +2141,7 @@ class LDe extends L {
 
   @override
   String get bulkLockHint =>
-      'Geänderte Bücher werden gesperrt, damit der nächste Scan nichts überschreibt.';
+      'Was du hier änderst, wird gesperrt: Scan und Abgleich lassen es stehen.';
 
   @override
   String get preview => 'Vorschau';
@@ -2251,7 +2300,7 @@ class LDe extends L {
 
   @override
   String get settingsWriteFilesHint =>
-      'Beim Speichern die Angaben auch direkt in die Buchdatei schreiben: EPUB (auch ein eigenes Cover und die ISBN), CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbücher. Dann bleiben sie erhalten, auch wenn die Bibliothek neu angelegt wird. CBR und CB7 lassen sich nicht beschreiben. Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.';
+      'Jede Änderung auch direkt in die Buchdatei schreiben: beim Speichern, bei Sammeländerungen, im Abgleich, bei der Übernahme aus dem Eingang und beim Umbenennen oder Entfernen von Autoren, Reihen und Genres. Geschrieben wird in EPUB (auch ein eigenes Cover und die ISBN), CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbücher. Dann bleiben die Angaben erhalten, auch wenn die Bibliothek neu eingelesen wird. CBR, CB7, MOBI, AZW3 und FB2 lassen sich nicht beschreiben; ihre Angaben kommen auf Wunsch in eine Datei daneben. Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.';
 
   @override
   String get settingWriteOnSave => 'Beim Speichern auch in die Datei schreiben';
@@ -2832,6 +2881,52 @@ class LDe extends L {
       'Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen.';
 
   @override
+  String get settingWriteSidecar => 'Sonst eine Datei daneben anlegen';
+
+  @override
+  String get settingWriteSidecarHint =>
+      'Für Formate, die sich nicht beschreiben lassen: MOBI, AZW3, FB2, CBR und CB7. Beispiel: Buch.mobi.opf';
+
+  @override
+  String get settingsConvertComics => 'Comics umwandeln';
+
+  @override
+  String get settingsConvertComicsHint =>
+      'Eine CBZ lässt sich beschreiben und öffnet im Leser sofort, CBR und CB7 nicht. Was sich nicht umwandeln lässt (mit Passwort, beschädigt, Name schon vergeben), bleibt, wie es ist, und steht im Protokoll.';
+
+  @override
+  String get settingConvertComics => 'CBR und CB7 in CBZ umwandeln';
+
+  @override
+  String get settingConvertComicsHint =>
+      'Beim Einlesen und bei der Übernahme aus dem Eingang.';
+
+  @override
+  String get settingConvertComicsWarning =>
+      'Das Original wird gelöscht, sobald die neue CBZ geprüft ist. Das lässt sich nicht rückgängig machen.';
+
+  @override
+  String convertComicsConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Comics werden beim nächsten Einlesen umgewandelt.',
+      one: '1 Comic wird beim nächsten Einlesen umgewandelt.',
+      zero: 'In den Bibliotheken liegt zurzeit kein CBR oder CB7.',
+    );
+    return 'CBR und CB7 in CBZ umwandeln?\n\n$_temp0 Neue kommen künftig gleich als CBZ an. Die Originale werden gelöscht, sobald die neue Datei geprüft ist. Das lässt sich nicht rückgängig machen.';
+  }
+
+  @override
+  String get convertComicsAction => 'Umwandeln';
+
+  @override
+  String get auditComicsConverted => 'Comics in CBZ umgewandelt';
+
+  @override
+  String get auditComicsNotConverted => 'Comics nicht umgewandelt';
+
+  @override
   String taskAutoMatch(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2884,6 +2979,9 @@ class LDe extends L {
 
   @override
   String get auditNameRemoved => 'Name entfernt';
+
+  @override
+  String get auditLibraryReread => 'Bibliothek neu aus den Dateien eingelesen';
 
   @override
   String get auditBookSent => 'An eReader gesendet';

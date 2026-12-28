@@ -1,0 +1,83 @@
+import 'dart:convert';
+
+import 'package:cartarium/core/models.dart';
+import 'package:cartarium/metadata/bulk_panel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/test_app.dart';
+
+/// Mehrere Bücher gewählt: „Alle sperren“ und „Alle entsperren“ fragen nach und ändern
+/// dann nur die Schlösser, und nur bei Büchern, bei denen sich etwas ändert.
+void main() {
+  final books = [
+    BookDetail.fromJson(bookJson(1, 'ebook', 'Effi Briest')),
+    BookDetail.fromJson(
+      bookJson(2, 'ebook', 'Der Stechlin', {
+        'locked_fields': ['title'],
+      }),
+    ),
+  ];
+
+  testWidgets('Schlösser für die Auswahl', (t) async {
+    useTestServer(t);
+    await t.runAsync(() async {
+      final sent = <(String, Json)>[];
+      final server = await TestServer.start((r) async {
+        if (r.method != 'PATCH') return null;
+        final body = jsonDecode(await utf8.decoder.bind(r).join()) as Json;
+        sent.add((r.uri.path, body));
+        return <String, Object?>{};
+      });
+      var saved = 0;
+      await t.pumpWidget(
+        await server.app(
+          Scaffold(
+            body: BulkPanel(books: books, onSaved: () => saved++),
+          ),
+        ),
+      );
+      await settle(t);
+      expect(find.text('Schlösser'), findsOneWidget);
+
+      // Nur das zweite Buch hat ein Schloss
+      await t.tap(find.text('Alle entsperren'));
+      await settle(t);
+      expect(
+        find.textContaining('Alle Schlösser dieses Buchs'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Abbrechen'));
+      await settle(t);
+      expect(sent, isEmpty);
+      await t.tap(find.text('Alle entsperren'));
+      await settle(t);
+      await t.tap(find.widgetWithText(FilledButton, 'Alle entsperren'));
+      await settle(t, steps: 10);
+      expect(sent.single.$1, '/api/v1/books/2');
+      expect(sent.single.$2, {'locked_fields': isEmpty});
+      expect(saved, 1);
+
+      // Sperren betrifft beide, und es geht nichts als die Schlösser an den Server
+      sent.clear();
+      await t.tap(find.text('Alle sperren'));
+      await settle(t);
+      expect(find.textContaining('der 2 Bücher sperren'), findsOneWidget);
+      await t.tap(find.widgetWithText(FilledButton, 'Alle sperren'));
+      await settle(t, steps: 10);
+      expect(
+        [for (final (path, _) in sent) path],
+        ['/api/v1/books/1', '/api/v1/books/2'],
+      );
+      for (final (_, body) in sent) {
+        expect(body.keys, ['locked_fields']);
+        expect(
+          body['locked_fields'],
+          containsAll(['title', 'cover', 'series']),
+        );
+      }
+      expect(t.takeException(), isNull);
+      await server.close();
+    });
+  });
+}

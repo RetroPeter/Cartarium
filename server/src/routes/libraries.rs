@@ -288,7 +288,36 @@ pub async fn scan(
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
     load(&state, id).await?;
+    // Von Hand angestoßen: auch ein neuer Versuch für Comics, die sich nicht umwandeln ließen
+    crate::convert::retry_failed();
     scan::start(state, id);
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Öffnet alle Schlösser der Bibliothek und liest jede Datei neu. Ersetzt wird, was die
+/// Dateien selbst nennen; was nur in Cartarium steht (etwa aus dem Abgleich), bleibt.
+pub async fn reread(
+    State(state): State<AppState>,
+    Admin(admin): Admin,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    let library = load(&state, id).await?;
+    // Ein laufender Scan hätte einen Teil der Dateien schon hinter sich
+    if scan::busy(&state, id) {
+        return Err(ApiError::new(StatusCode::CONFLICT, "library_scanning"));
+    }
+    let mut tx = state.db.begin().await?;
+    sqlx::query(
+        "UPDATE books SET locked_fields = '[]' WHERE library_id = ?1;
+         UPDATE book_files SET modified_at = 0 WHERE book_id IN
+            (SELECT id FROM books WHERE library_id = ?1)",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    scan::start(state.clone(), id);
+    crate::routes::admin::audit(&state.db, admin.id, "library_reread", library.name).await;
     Ok(StatusCode::ACCEPTED)
 }
 

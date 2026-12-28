@@ -4,6 +4,7 @@
 pub mod score;
 
 use crate::error::{ApiError, ApiResult};
+use crate::locks::{self, By};
 use crate::media::{CREDIT_ROLES, Credits, Kind, SeriesEntry};
 use crate::names::{self, Names};
 use crate::now;
@@ -419,7 +420,7 @@ pub async fn process(state: &AppState, book_id: i64, library_id: i64) -> ApiResu
     let stored =
         json!({ "result": result, "sources": best.sources, "score": best.score, "lead": lead });
     if matches!(reason, "isbn" | "score") {
-        let applied = apply_hit(state, book_id, &cfg, &result).await?;
+        let applied = apply_hit(state, book_id, &cfg, &result, By::Auto).await?;
         set_status(
             state,
             book_id,
@@ -511,14 +512,16 @@ impl Changes {
 }
 
 /// Übernimmt, was die Einstellung erlaubt. Gibt die alten Werte für „Rückgängig“ zurück.
+/// Von Hand (`By::Hand`, in der Prüfliste) bekommt das Übernommene Schlösser.
 pub async fn apply_hit(
     state: &AppState,
     book_id: i64,
     cfg: &Config,
     hit: &Candidate,
+    by: By,
 ) -> ApiResult<Value> {
     let (book, authors, series, tags) = load_book(state, book_id).await?;
-    let locked = |field: &str| book.locked_fields.iter().any(|f| f == field);
+    let locked = |field: &str| book.locked_fields.iter().any(|f| f == locks::of(field));
     let allowed = |field: &str| cfg.uses(field) && !locked(field);
     let audio = book.kind.is_audio();
     let mut changes = Changes::default();
@@ -653,15 +656,19 @@ pub async fn apply_hit(
     let mut edit: BookEdit =
         serde_json::from_value(Value::Object(new)).map_err(|_| ApiError::INTERNAL)?;
     edit.validate()?;
+    if by == By::Hand {
+        // „Rückgängig“ öffnet auch die Schlösser wieder, die dabei entstehen
+        old.insert("locked_fields".into(), json!(book.locked_fields));
+    }
     if cover.is_some() {
         crate::covers::keep(&state.cfg, book_id, book.has_cover).await;
         // Ein Cover, das nicht lädt, hält den Rest nicht auf
         if let Ok(Some(bytes)) = edit.fetch_cover(state).await {
-            metadata::set_cover(state, book_id, bytes).await?;
+            metadata::set_cover(state, book_id, bytes, by).await?;
             old.insert("cover".into(), json!(book.has_cover));
         }
     }
-    metadata::apply(state, book_id, &edit).await?;
+    metadata::apply(state, book_id, &edit, by).await?;
     metadata::write_in_background(state, vec![book_id]).await?;
     Ok(Value::Object(old))
 }
@@ -691,7 +698,8 @@ pub async fn undo(state: &AppState, book_id: i64) -> ApiResult<()> {
     };
     let mut previous: Map<String, Value> =
         serde_json::from_str(&previous).map_err(|_| ApiError::INTERNAL)?;
-    if let Some(had_cover) = previous.remove("cover") {
+    let cover = previous.remove("cover");
+    if let Some(had_cover) = &cover {
         if had_cover.as_bool() == Some(true) {
             crate::covers::put_back(&state.cfg, book_id)
                 .await
@@ -713,10 +721,15 @@ pub async fn undo(state: &AppState, book_id: i64) -> ApiResult<()> {
                 .await?;
         }
     }
-    if !previous.is_empty() {
+    let fields = !previous.is_empty();
+    if fields {
         let edit: BookEdit =
             serde_json::from_value(Value::Object(previous)).map_err(|_| ApiError::INTERNAL)?;
-        metadata::apply(state, book_id, &edit).await?;
+        // Stellt den alten Stand her und sperrt dabei nichts
+        metadata::apply(state, book_id, &edit, By::Auto).await?;
+    }
+    // Auch ein zurückgeholtes Cover gehört wieder in die Datei
+    if fields || cover.is_some() {
         metadata::write_in_background(state, vec![book_id]).await?;
     }
     sqlx::query("UPDATE auto_match SET status = 'undone', previous = NULL, updated_at = ? WHERE book_id = ?")
@@ -759,7 +772,7 @@ pub async fn accept(state: &AppState, book_id: i64, fields: Option<Vec<String>>)
         cfg.fields = fields;
         cfg.overwrite = true;
     }
-    let previous = apply_hit(state, book_id, &cfg, &hit).await?;
+    let previous = apply_hit(state, book_id, &cfg, &hit, By::Hand).await?;
     set_status(
         state,
         book_id,

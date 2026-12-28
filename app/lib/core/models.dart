@@ -178,6 +178,12 @@ class Book {
   final int? seriesCount;
 
   String get authorLine => authors.join(', ');
+
+  /// Nummer in der Reihe. Steht das Buch für eine zusammengefasste Reihe (mehrere
+  /// Bände), hat es keine.
+  String? get seriesNumber => seriesIndex == null || (seriesCount ?? 0) > 1
+      ? null
+      : formatNumber(seriesIndex!);
 }
 
 class Progress {

@@ -174,7 +174,6 @@
   "writeToFile": "In Datei schreiben",
   "writeToFileHint": "Schreibt zuerst in eine Kopie, prüft sie und ersetzt erst dann die Datei.",
   "writtenToFile": "In die Datei geschrieben.",
-  "lockedHint": "Von Hand bearbeitet · beim Scan geschützt",
   "markRead": "Als gelesen markieren",
   "markUnread": "Als ungelesen markieren",
   "pageCount": "{count} Seiten",
@@ -742,6 +741,7 @@
   "cardMedium": "Mittel",
   "cardLarge": "Groß",
   "collapseSeries": "Reihen zusammenfassen",
+  "seriesNumberOnCover": "Reihennummer auf dem Cover",
   "randomBook": "Zufälliges Buch",
   "seriesVolumes": "{count} Bände",
   "@seriesVolumes": {
@@ -778,10 +778,41 @@
   "onWishlist": "Gemerkt",
   "wishlistAdded": "Auf die Merkliste gesetzt",
   "wishlistRemoved": "Von der Merkliste genommen",
-  "fieldLocked": "Gesperrt – bleibt beim Abgleich aus der Datei",
+  "fieldLocked": "Gesperrt – Scan und Abgleich ändern das nicht",
+  "fieldLockedByEdit": "Von Hand geändert – wird beim Speichern gesperrt",
   "fieldUnlocked": "Sperren",
+  "lockAll": "Alle sperren",
+  "unlockAll": "Alle entsperren",
+  "locks": "Schlösser",
+  "lockAllConfirm": "{count, plural, =1{Alle Angaben dieses Buchs sperren?} other{Alle Angaben der {count} Bücher sperren?}} Scan und Abgleich ändern dann nichts mehr daran.",
+  "@lockAllConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "unlockAllConfirm": "{count, plural, =1{Alle Schlösser dieses Buchs öffnen?} other{Alle Schlösser der {count} Bücher öffnen?}} Scan und Abgleich dürfen die Angaben dann wieder ändern.",
+  "@unlockAllConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "locksAlreadySo": "Bei allen Büchern ist das schon so.",
+  "rereadLibrary": "Neu aus den Dateien einlesen",
+  "rereadLibraryConfirm": "Alle Metadaten der Bibliothek „{name}“ neu aus den Dateien einlesen?\n\nDabei werden alle Schlösser dieser Bibliothek entfernt. Was in den Dateien steht, ersetzt die Angaben in Cartarium, auch von Hand Eingetragenes. Was nur in Cartarium steht, bleibt.",
+  "@rereadLibraryConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rereadLibraryAction": "Neu einlesen",
   "coverLock": "Cover",
-  "lockHint": "Gesperrte Felder (Schloss) bleiben auch beim Abgleich aus der Datei, wie du sie eingetragen hast.",
+  "lockHint": "Was du von Hand änderst, wird beim Speichern gesperrt (Schloss). Gesperrtes ändern weder der Scan noch der Abgleich.",
   "applyMetadata": "Angaben übernehmen",
   "applyAll": "Alle",
   "applyMissing": "Nur fehlende",
@@ -1059,7 +1090,7 @@
   "tagsReplace": "Ersetzen",
   "tagsReplaceFrom": "Diese Genres …",
   "tagsReplaceTo": "… ersetzen durch",
-  "bulkLockHint": "Geänderte Bücher werden gesperrt, damit der nächste Scan nichts überschreibt.",
+  "bulkLockHint": "Was du hier änderst, wird gesperrt: Scan und Abgleich lassen es stehen.",
   "preview": "Vorschau",
   "previewTitle": "Änderungen prüfen",
   "previewNothing": "Nichts zu ändern: die Bücher haben diese Angaben schon.",
@@ -1209,7 +1240,7 @@
   },
   "coverEnlarge": "Vergrößern",
   "settingsWriteFiles": "In Dateien schreiben",
-  "settingsWriteFilesHint": "Beim Speichern die Angaben auch direkt in die Buchdatei schreiben: EPUB (auch ein eigenes Cover und die ISBN), CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbücher. Dann bleiben sie erhalten, auch wenn die Bibliothek neu angelegt wird. CBR und CB7 lassen sich nicht beschreiben. Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.",
+  "settingsWriteFilesHint": "Jede Änderung auch direkt in die Buchdatei schreiben: beim Speichern, bei Sammeländerungen, im Abgleich, bei der Übernahme aus dem Eingang und beim Umbenennen oder Entfernen von Autoren, Reihen und Genres. Geschrieben wird in EPUB (auch ein eigenes Cover und die ISBN), CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbücher. Dann bleiben die Angaben erhalten, auch wenn die Bibliothek neu eingelesen wird. CBR, CB7, MOBI, AZW3 und FB2 lassen sich nicht beschreiben; ihre Angaben kommen auf Wunsch in eine Datei daneben. Ausgeschaltet bleibt die Datei unverändert, bis du „In Datei schreiben“ wählst.",
   "settingWriteOnSave": "Beim Speichern auch in die Datei schreiben",
   "err_saved_not_written": "Gespeichert, aber nicht in die Datei geschrieben.",
   "publisher": "Verlag",
@@ -1544,6 +1575,24 @@
   "settingFastScan": "Schneller Bibliotheksscan",
   "settingFastScanHint": "Liest mehrere Bücher gleichzeitig statt eins nach dem anderen.",
   "settingFastScanWarning": "Braucht deutlich mehr Rechenleistung, Arbeitsspeicher und Festplattenzugriffe. Auf schwächeren NAS-Geräten reagiert der Server während des Scans langsamer. Es wird weiterhin nur eine Bibliothek zur Zeit eingelesen.",
+  "settingWriteSidecar": "Sonst eine Datei daneben anlegen",
+  "settingWriteSidecarHint": "Für Formate, die sich nicht beschreiben lassen: MOBI, AZW3, FB2, CBR und CB7. Beispiel: Buch.mobi.opf",
+  "settingsConvertComics": "Comics umwandeln",
+  "settingsConvertComicsHint": "Eine CBZ lässt sich beschreiben und öffnet im Leser sofort, CBR und CB7 nicht. Was sich nicht umwandeln lässt (mit Passwort, beschädigt, Name schon vergeben), bleibt, wie es ist, und steht im Protokoll.",
+  "settingConvertComics": "CBR und CB7 in CBZ umwandeln",
+  "settingConvertComicsHint": "Beim Einlesen und bei der Übernahme aus dem Eingang.",
+  "settingConvertComicsWarning": "Das Original wird gelöscht, sobald die neue CBZ geprüft ist. Das lässt sich nicht rückgängig machen.",
+  "convertComicsConfirm": "CBR und CB7 in CBZ umwandeln?\n\n{count, plural, =0{In den Bibliotheken liegt zurzeit kein CBR oder CB7.} =1{1 Comic wird beim nächsten Einlesen umgewandelt.} other{{count} Comics werden beim nächsten Einlesen umgewandelt.}} Neue kommen künftig gleich als CBZ an. Die Originale werden gelöscht, sobald die neue Datei geprüft ist. Das lässt sich nicht rückgängig machen.",
+  "@convertComicsConfirm": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "convertComicsAction": "Umwandeln",
+  "auditComicsConverted": "Comics in CBZ umgewandelt",
+  "auditComicsNotConverted": "Comics nicht umgewandelt",
   "taskAutoMatch": "Metadatenabgleich: {count, plural, =1{noch 1 Buch} other{noch {count} Bücher}}",
   "@taskAutoMatch": {
     "placeholders": {
@@ -1583,6 +1632,7 @@
   "auditWrittenToFile": "In Datei geschrieben",
   "auditMissingDeleted": "Fehlende Bücher gelöscht",
   "auditNameRemoved": "Name entfernt",
+  "auditLibraryReread": "Bibliothek neu aus den Dateien eingelesen",
   "auditBookSent": "An eReader gesendet",
   "auditEmailTest": "Test-Mail gesendet",
   "matchStepOf": "{n} von {total}",

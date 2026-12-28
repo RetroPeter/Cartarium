@@ -2,8 +2,9 @@
 
 use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
+use crate::locks::{self, By, LOCKABLE};
 use crate::media::write::{self, Fields};
-use crate::media::{AudioUnit, CREDIT_ROLES, Credits, SeriesEntry};
+use crate::media::{AudioUnit, CREDIT_ROLES, Credits, SeriesEntry, sidecar};
 use crate::names::{self, Names};
 use crate::providers::{self, Candidate, Provider};
 use crate::routes::admin::{audit, setting};
@@ -73,28 +74,10 @@ pub struct BookEdit {
     /// Dasselbe Cover bei den anderen Quellen des Treffers; übernommen wird das größte
     #[serde(default)]
     cover_urls: Vec<String>,
-    /// Felder, die der Abgleich aus der Datei nicht überschreibt; ersetzt die bisherige Liste
+    /// Angaben mit Schloss: Scan und Abgleich ändern sie nicht. Ersetzt die bisherige Liste;
+    /// was die Änderung von Hand setzt, kommt in jedem Fall dazu
     locked_fields: Option<Vec<String>>,
 }
-
-/// Felder, die man einzeln sperren kann
-pub const LOCKABLE: &[&str] = &[
-    "title",
-    "subtitle",
-    "edition",
-    "abridgement",
-    "authors",
-    "credits",
-    "series",
-    "arcs",
-    "tags",
-    "description",
-    "language",
-    "published",
-    "isbn",
-    "publisher",
-    "cover",
-];
 
 fn too_long(value: Option<&String>, max: usize) -> bool {
     value.is_some_and(|v| v.chars().count() > max || v.chars().any(|c| c.is_control() && c != '\n'))
@@ -250,9 +233,26 @@ fn opt(v: &Option<String>) -> Option<Option<&str>> {
         .map(|s| Some(s.trim()).filter(|s| !s.is_empty()))
 }
 
-/// Übernimmt die Änderungen und sperrt das Buch gegen Überschreiben durch den Scan.
-pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> ApiResult<()> {
+/// Übernimmt die Änderungen. Von Hand (`By::Hand`) bekommt jede Angabe, die dabei einen
+/// anderen Wert erhält, ein Schloss.
+pub(crate) async fn apply(
+    state: &AppState,
+    book_id: i64,
+    edit: &BookEdit,
+    by: By,
+) -> ApiResult<()> {
+    if by == By::Hand {
+        // Was ein älterer Stand aus der Datei noch nicht kannte, muss vorher im Buch stehen:
+        // Die neuen Schlösser hielten es sonst fern, und beim Schreiben fiele es aus der Datei.
+        if let Err(e) = crate::reread::book(state, book_id).await {
+            tracing::warn!("Buch {book_id} vor dem Bearbeiten nicht nachgelesen: {e}");
+        }
+    }
     let mut tx = state.db.begin().await?;
+    let before = match by {
+        By::Hand => Some(locks::state(&mut tx, book_id).await?),
+        By::Auto => None,
+    };
     if let Some(title) = edit.title.as_deref().map(str::trim) {
         sqlx::query("UPDATE books SET title = ?, sort_title = ? WHERE id = ?")
             .bind(title)
@@ -329,7 +329,16 @@ pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> Ap
             .execute(&mut *tx)
             .await?;
     }
-    sqlx::query("UPDATE books SET locked = 1, updated_at = ? WHERE id = ?")
+    if let Some(before) = before {
+        let after = locks::state(&mut tx, book_id).await?;
+        let changed: Vec<&str> = LOCKABLE
+            .iter()
+            .copied()
+            .filter(|field| before.get(*field) != after.get(*field))
+            .collect();
+        locks::add(&mut *tx, book_id, &changed).await?;
+    }
+    sqlx::query("UPDATE books SET updated_at = ? WHERE id = ?")
         .bind(now())
         .bind(book_id)
         .execute(&mut *tx)
@@ -338,20 +347,27 @@ pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> Ap
     Ok(())
 }
 
-pub(crate) async fn set_cover(state: &AppState, book_id: i64, bytes: Vec<u8>) -> ApiResult<()> {
+/// Ersetzt das Cover durch ein in Cartarium gewähltes; von Hand bekommt es ein Schloss.
+pub(crate) async fn set_cover(
+    state: &AppState,
+    book_id: i64,
+    bytes: Vec<u8>,
+    by: By,
+) -> ApiResult<()> {
     let cfg = state.cfg.clone();
     // Erst prüfen und schreiben; ein kaputtes Bild lässt das alte Cover stehen.
     tokio::task::spawn_blocking(move || covers::write(&bytes, &cfg, book_id))
         .await
         .map_err(|_| ApiError::INTERNAL)?
         .map_err(|_| ApiError::bad_request("invalid_image"))?;
-    sqlx::query(
-        "UPDATE books SET has_cover = 1, cover_custom = 1, locked = 1, updated_at = ? WHERE id = ?",
-    )
-    .bind(now())
-    .bind(book_id)
-    .execute(&state.db)
-    .await?;
+    sqlx::query("UPDATE books SET has_cover = 1, cover_custom = 1, updated_at = ? WHERE id = ?")
+        .bind(now())
+        .bind(book_id)
+        .execute(&state.db)
+        .await?;
+    if by == By::Hand {
+        locks::add(&state.db, book_id, &["cover"]).await?;
+    }
     Ok(())
 }
 
@@ -365,9 +381,15 @@ pub async fn edit(
     require_visible(&state.db, &user, id).await?;
     req.validate()?;
     if let Some(bytes) = req.fetch_cover(&state).await? {
-        set_cover(&state, id, bytes).await?;
+        set_cover(&state, id, bytes, By::Hand).await?;
+        // Die mitgeschickte Liste ersetzt gleich die bisherige; das neue Cover bleibt gesperrt
+        if let Some(locked) = &mut req.locked_fields
+            && !locked.iter().any(|f| f == "cover")
+        {
+            locked.push("cover".into());
+        }
     }
-    apply(&state, id, &req).await?;
+    apply(&state, id, &req, By::Hand).await?;
     audit(&state.db, user.id, "metadata_edit", format!("Buch {id}")).await;
     if write_on_save(&state).await? {
         // Die Angaben sind gespeichert; die App meldet nur, dass die Datei nicht mitkam.
@@ -405,7 +427,7 @@ pub async fn bulk_edit(
         require_visible(&state.db, &user, *id).await?;
     }
     for id in &req.ids {
-        apply(&state, *id, &req.changes).await?;
+        apply(&state, *id, &req.changes, By::Hand).await?;
     }
     write_in_background(&state, req.ids.clone()).await?;
     audit(
@@ -427,35 +449,10 @@ pub async fn upload_cover(
 ) -> ApiResult<StatusCode> {
     require_edit(&user)?;
     require_visible(&state.db, &user, id).await?;
-    set_cover(&state, id, body.to_vec()).await?;
+    set_cover(&state, id, body.to_vec(), By::Hand).await?;
     // Wie beim Speichern: falls eingeschaltet, auch ins EPUB
     write_in_background(&state, vec![id]).await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// Sperre aufheben und Angaben beim nächsten Scan wieder aus der Datei lesen.
-pub async fn refresh(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-) -> ApiResult<StatusCode> {
-    require_edit(&user)?;
-    require_visible(&state.db, &user, id).await?;
-    let library: i64 =
-        // Auch das Cover kommt wieder aus der Datei
-        sqlx::query_scalar(
-            "UPDATE books SET locked = 0, cover_custom = 0 WHERE id = ? RETURNING library_id",
-        )
-            .bind(id)
-            .fetch_one(&state.db)
-            .await?;
-    // Änderungsdatum zurücksetzen, damit der Scan die Datei neu liest.
-    sqlx::query("UPDATE book_files SET modified_at = 0 WHERE book_id = ?")
-        .bind(id)
-        .execute(&state.db)
-        .await?;
-    scan::start(state.clone(), library);
-    Ok(StatusCode::ACCEPTED)
 }
 
 #[derive(Deserialize)]
@@ -732,18 +729,29 @@ pub(crate) async fn write_in_background(state: &AppState, ids: Vec<i64>) -> ApiR
         return Ok(());
     }
     let state = state.clone();
-    tokio::spawn(async move {
-        for id in ids {
-            if let Err(e) = write_after_save(&state, id).await {
-                tracing::warn!("Buch {id} nicht in die Datei geschrieben: {}", e.code);
-            }
-        }
-    });
+    tokio::spawn(async move { write_each(&state, ids).await });
     Ok(())
 }
 
-/// Schreibt nach dem Speichern in die Datei, falls eingeschaltet. Formate ohne
-/// Schreibunterstützung (PDF, Comics) bleiben still unverändert.
+/// Wie [`write_in_background`], wartet aber, bis alle geschrieben sind: am Ende eines Scans,
+/// der sonst im nächsten Durchgang auf halb geschriebene Dateien träfe.
+pub(crate) async fn write_now(state: &AppState, ids: Vec<i64>) -> ApiResult<()> {
+    if !ids.is_empty() && write_on_save(state).await? {
+        write_each(state, ids).await;
+    }
+    Ok(())
+}
+
+async fn write_each(state: &AppState, ids: Vec<i64>) {
+    for id in ids {
+        if let Err(e) = write_after_save(state, id).await {
+            tracing::warn!("Buch {id} nicht in die Datei geschrieben: {}", e.code);
+        }
+    }
+}
+
+/// Schreibt nach dem Speichern in die Datei. Formate, die sich nicht beschreiben lassen
+/// und keine Datei daneben bekommen, bleiben still unverändert.
 async fn write_after_save(state: &AppState, id: i64) -> ApiResult<()> {
     match write_file(state, id).await {
         Err(e) if e.code == "unsupported_format" => Ok(()),
@@ -803,11 +811,16 @@ pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
     .bind(id)
     .fetch_one(&state.db)
     .await?;
-    // CBR und CB7 lassen sich nicht schreiben (RAR ist geschützt, 7z wäre ganz neu zu packen)
-    if !matches!(
+    // CBR, CB7, MOBI, AZW3 und FB2 lassen sich nicht beschreiben: Ihre Angaben kommen in eine
+    // Datei daneben, falls das eingeschaltet ist
+    let writable = matches!(
         format.as_str(),
         "epub" | "cbz" | "pdf" | "m4b" | "m4a" | "mp3" | "opus"
-    ) {
+    );
+    let beside = !writable
+        && paths.first().is_some_and(|p| sidecar::path(p).is_some())
+        && setting(&state.db, "write_sidecar").await?.as_deref() == Some("true");
+    if !writable && !beside {
         return Err(ApiError::new(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "unsupported_format",
@@ -815,6 +828,7 @@ pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
     }
     let paths = tokio::task::spawn_blocking(move || {
         match format.as_str() {
+            _ if beside => write::write_sidecar(&paths[0], &fields),
             "epub" => write::write_epub(&paths[0], &fields),
             "cbz" => write::write_cbz(&paths[0], &fields),
             "pdf" => write::write_pdf(&paths[0], &fields),

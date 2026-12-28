@@ -21,10 +21,7 @@ pub fn readable(dir: &Path, original: &Path) -> Result<PathBuf, BoxError> {
     if !comic::needs_repacking(original)? {
         return Ok(original.to_path_buf());
     }
-    // Eine geänderte Datei bekommt einen neuen Namen, die alte Fassung läuft aus.
-    let stat = original.metadata()?;
-    let key = format!("{original:?} {} {:?}", stat.len(), stat.modified()?);
-    let target = dir.join(format!("{:x}.cbz", Sha256::digest(key)));
+    let target = cached(dir, original)?;
     if touch(&target) {
         return Ok(target);
     }
@@ -41,6 +38,22 @@ pub fn readable(dir: &Path, original: &Path) -> Result<PathBuf, BoxError> {
     }
     prune(dir, &target, LIMIT_BYTES)?;
     Ok(target)
+}
+
+/// Wo die umgepackte Fassung liegt. Eine geänderte Datei bekommt einen neuen Namen, die alte
+/// Fassung läuft aus.
+fn cached(dir: &Path, original: &Path) -> std::io::Result<PathBuf> {
+    let stat = original.metadata()?;
+    let key = format!("{original:?} {} {:?}", stat.len(), stat.modified()?);
+    Ok(dir.join(format!("{:x}.cbz", Sha256::digest(key))))
+}
+
+/// Die umgepackte Fassung wird nicht mehr gebraucht: Das Original ist jetzt selbst eine CBZ.
+/// Aufzurufen, solange es das Original noch gibt.
+pub fn forget(dir: &Path, original: &Path) {
+    if let Ok(path) = cached(dir, original) {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 /// Merkt sich „gerade gelesen“ am Änderungsdatum. `false`, wenn es die Datei nicht gibt.

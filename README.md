@@ -51,7 +51,8 @@
 - **Stöbern:** Suche, Filter (Lesestatus, mehrere Genres mit „alle“ oder „eins reicht“,
   Sprache, Erscheinungsjahr, eigene Bewertung), Sortierung nach Titel, Autor, Datum,
   Reihe, Fortschritt, Bewertung oder Länge, Reihen zusammenfassen, Kartengröße,
-  zufälliges Buch; Autoren- und Reihenübersicht. Jede Liste merkt sich ihre Ansicht
+  Nummer der Reihe als Band auf dem Cover (abschaltbar), zufälliges Buch; Autoren-
+  und Reihenübersicht. Jede Liste merkt sich ihre Ansicht
 - **Startseite** nach Wunsch: Weiterlesen, Weiterhören, Neu im Archiv, Zuletzt
   beendet, Merkliste, Zufallsfunde, Regale sowie eigene Reihen je Bibliothek oder
   Regal; ein- und ausschalten und per Ziehen ordnen
@@ -78,9 +79,12 @@
 - **Metadaten bearbeiten:** einzeln oder für viele Bücher auf einmal, Cover hochladen,
   Angaben von **Open Library**, **Google Books**, der **Deutschen Nationalbibliothek**,
   **Audible** (Hörbücher: Sprecher, Reihe, Genres), **Hardcover** oder **Comic Vine**
-  übernehmen, mit Cover-Vorschau, je Feld oder „nur fehlende“. Bearbeitete Bücher
-  werden gesperrt, damit der nächste Scan nichts überschreibt; einzelne Felder lassen
-  sich zusätzlich dauerhaft sperren
+  übernehmen, mit Cover-Vorschau, je Feld oder „nur fehlende“
+- **Schlösser:** Was man von Hand setzt, bekommt ein Schloss; Scan und Abgleich ändern
+  es dann nicht mehr. Jedes Schloss lässt sich einzeln öffnen und schließen, alle auf
+  einmal für ein Buch oder eine Auswahl. Ändert sich eine Datei, übernimmt der Scan
+  nur, was sie selbst nennt, und löscht nichts. „Neu aus den Dateien einlesen“ öffnet
+  alle Schlösser einer Bibliothek und liest sie frisch ein
 - **Metadaten-Editor:** alle Bücher als Tabelle, filtern nach fehlenden Angaben
   (Cover, Reihe, Sprache, ISBN …), Bücher anhaken und gemeinsam ändern: Autoren,
   Reihe mit fortlaufender Nummer, Genres hinzufügen oder entfernen, Suchen und
@@ -116,9 +120,22 @@
   sie auch ein Neuanlegen der Bibliothek überstehen: EPUB (samt eigenem Cover, ISBN,
   Untertitel, Auflage und Übersetzer), CBZ (als ComicInfo.xml, mit allen Mitwirkenden und
   Handlungsbögen), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbuch-Tags.
-  CBR und CB7 lassen sich nicht beschreiben. Sicher: Erst entsteht eine Kopie, sie wird geprüft, erst dann wird das
-  Original ersetzt. Wahlweise geschieht das bei jedem Speichern automatisch
-  (Einstellungen → Metadaten, standardmäßig aus)
+  CBR, CB7, MOBI, AZW3 und FB2 lassen sich nicht beschreiben. Sicher: Erst entsteht eine
+  Kopie, sie wird geprüft, erst dann wird das Original ersetzt. Wahlweise geschieht das
+  bei jeder Änderung automatisch: beim Speichern, im Abgleich, bei der Übernahme aus dem
+  Eingang und beim Umbenennen oder Entfernen von Autoren, Reihen und Genres
+  (Einstellungen → Metadaten & Benennung, standardmäßig aus)
+- **Datei daneben:** Für die Formate, die sich nicht beschreiben lassen, legt Cartarium
+  auf Wunsch eine Datei neben das Buch: `Heft 01.cbr.xml` (aufgebaut wie ComicInfo.xml)
+  für CBR und CB7, `Buch.mobi.opf` für MOBI, AZW3 und FB2. Beim Einlesen gilt sie vor den
+  Angaben in der Datei selbst (Einstellungen → Metadaten & Benennung, standardmäßig aus)
+- **Comics umwandeln:** CBR und CB7 auf Wunsch in CBZ umwandeln, beim Einlesen und bei
+  der Übernahme aus dem Eingang. Eine CBZ lässt sich beschreiben und öffnet im Leser
+  sofort. Das Buch bleibt dasselbe, mit Lesestand, Lesezeichen und Regalen. Das Original
+  geht erst weg, wenn in der neuen Datei jede Seite Byte für Byte dieselbe ist; eine
+  vorhandene Datei wird nie ersetzt. Was sich nicht umwandeln lässt (mit Passwort,
+  beschädigt, Name schon vergeben), bleibt und steht im Protokoll
+  (Einstellungen → Metadaten & Benennung, standardmäßig aus)
 - **Eingangsordner und Hochladen:** neue Dateien prüfen und nach eigenem Namensmuster
   (z. B. `{author}/{series} {series_index} - {title}`) in eine Bibliothek übernehmen
 - **eReader:** OPDS-Katalog für eReader-Apps und Fortschrittsabgleich mit KOReader,

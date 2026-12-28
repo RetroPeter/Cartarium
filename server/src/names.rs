@@ -151,14 +151,14 @@ pub async fn set_tags(
 
 /// Namen umbenennen; gibt es den neuen schon, werden beide zusammengeführt.
 /// Bei Schlagwörtern merkt sich der Server das, damit künftige Bücher mit dem alten
-/// Namen gleich den neuen bekommen. Ergebnis: Kennung des verbleibenden Namens,
-/// `None` wenn es keinen gab.
+/// Namen gleich den neuen bekommen. Ergebnis: Kennung des verbleibenden Namens und die
+/// Bücher, bei denen jetzt ein anderer Name steht; `None` wenn es den Namen nicht gab.
 pub async fn rename(
     tx: &mut SqliteConnection,
     names: Names,
     id: i64,
     new: &str,
-) -> sqlx::Result<Option<i64>> {
+) -> sqlx::Result<Option<(i64, Vec<i64>)>> {
     let table = names.table();
     let Some(old): Option<String> =
         sqlx::query_scalar(&format!("SELECT name FROM {table} WHERE id = ?"))
@@ -168,6 +168,16 @@ pub async fn rename(
     else {
         return Ok(None);
     };
+    if old == new {
+        return Ok(Some((id, Vec::new())));
+    }
+    let (link, column) = names.link();
+    let books: Vec<i64> = sqlx::query_scalar(&format!(
+        "SELECT DISTINCT book_id FROM {link} WHERE {column} = ?"
+    ))
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
     if let Names::Tags = names {
         remember_tag_rename(tx, &old, new).await?;
     }
@@ -184,10 +194,9 @@ pub async fn rename(
             .bind(id)
             .execute(&mut *tx)
             .await?;
-        return Ok(Some(id));
+        return Ok(Some((id, books)));
     };
     // Bücher, die beide Namen haben, behalten den Eintrag des Ziels; der Rest geht mit dem alten Namen
-    let (link, column) = names.link();
     sqlx::query(&format!(
         "UPDATE OR IGNORE {link} SET {column} = ? WHERE {column} = ?"
     ))
@@ -199,7 +208,7 @@ pub async fn rename(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    Ok(Some(target))
+    Ok(Some((target, books)))
 }
 
 async fn remember_tag_rename(tx: &mut SqliteConnection, old: &str, new: &str) -> sqlx::Result<()> {

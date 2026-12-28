@@ -3,10 +3,12 @@ pub mod automatch;
 pub mod backup;
 pub mod comic_cache;
 pub mod config;
+pub mod convert;
 pub mod covers;
 pub mod devices;
 pub mod error;
 pub mod inbox;
+pub mod locks;
 pub mod media;
 pub mod merge;
 pub mod names;
@@ -74,6 +76,7 @@ pub fn app(state: state::AppState) -> Router {
         )
         .route("/libraries/browse", get(libraries::browse))
         .route("/libraries/{id}/scan", post(libraries::scan))
+        .route("/libraries/{id}/reread", post(libraries::reread))
         .route(
             "/libraries/{id}/auto-match",
             get(routes::automatch::get_setting).put(routes::automatch::put_setting),
@@ -105,7 +108,6 @@ pub fn app(state: state::AppState) -> Router {
                 .put(metadata::upload_cover)
                 .layer(DefaultBodyLimit::max(metadata::MAX_COVER_UPLOAD)),
         )
-        .route("/books/{id}/refresh", post(metadata::refresh))
         .route("/books/{id}/send", post(email::send))
         .route("/books/{id}/write-file", post(metadata::write_to_file))
         .route("/metadata/books", get(metadata::books))
@@ -116,6 +118,10 @@ pub fn app(state: state::AppState) -> Router {
         .route(
             "/settings",
             get(admin::get_settings).patch(admin::update_settings),
+        )
+        .route(
+            "/settings/convertible-comics",
+            get(admin::convertible_comics),
         )
         .route("/email/test", post(email::test))
         .route("/audit-log", get(admin::audit_log))

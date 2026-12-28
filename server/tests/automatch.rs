@@ -454,6 +454,10 @@ async fn the_source_only_fills_what_is_empty() {
     let uri = format!("/api/v1/books/{id}");
     let (s, v) = call(&ctx, "PATCH", &uri, Some(&token), Some(edit)).await;
     assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+    // Von Hand Gesetztes ist gesperrt. Hier geht es ums Füllen: Die Schlösser gehen wieder auf
+    let open = json!({"locked_fields": ["edition"]});
+    let (s, v) = call(&ctx, "PATCH", &uri, Some(&token), Some(open)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
 
     let cfg = json!({"enabled": true, "providers": [],
         "fields": ["subtitle", "edition", "publisher", "credits", "page_count", "arcs"]});
@@ -488,6 +492,12 @@ async fn the_source_only_fills_what_is_empty() {
         json!({"inker": ["Tom Tusche"], "penciller": ["Eigene Zeichnerin"]})
     );
     assert_eq!(after["arcs"][0]["name"], "Großer Bogen");
+    // In der Prüfliste übernommen heißt von Hand: Was dabei gesetzt wurde, ist gesperrt
+    assert_eq!(
+        after["locked_fields"],
+        json!(["arcs", "credits", "edition", "publisher"]),
+        "{after}"
+    );
 }
 
 /// Das Update hakt die Felder, die 1.6.6 dazubringt, in schon gespeicherten Einstellungen

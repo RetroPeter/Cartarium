@@ -55,8 +55,13 @@ async fn edit_locks_and_survives_rescan_then_writes_file() {
     assert_eq!(d["authors"], json!(["Theodor Fontane", "Hrsg. Anna"]));
     assert_eq!(d["series"], json!([]));
     assert_eq!(d["tags"], json!(["Lieblingsbuch", "Roman"]));
+    // Die Sprache stand schon so im Buch: kein Schloss
+    assert_eq!(
+        d["locked_fields"],
+        json!(["authors", "series", "tags", "title"])
+    );
 
-    // In die Datei schreiben, Sperre lösen, neu einlesen: der Titel kommt jetzt aus der Datei
+    // In die Datei schreiben, Schlösser öffnen, neu einlesen: der Titel kommt jetzt aus der Datei
     let (s, _) = call(
         &ctx,
         "POST",
@@ -69,7 +74,7 @@ async fn edit_locks_and_survives_rescan_then_writes_file() {
     let (s, _) = call(
         &ctx,
         "POST",
-        &format!("/api/v1/books/{id}/refresh"),
+        &format!("/api/v1/libraries/{lib}/reread"),
         Some(&token),
         None,
     )
@@ -85,6 +90,7 @@ async fn edit_locks_and_survives_rescan_then_writes_file() {
         None,
     )
     .await;
+    assert_eq!(d["locked_fields"], json!([]));
     assert_eq!(d["title"], "Effi Briest (Neuausgabe)");
     assert_eq!(d["authors"], json!(["Theodor Fontane", "Hrsg. Anna"]));
     assert_eq!(

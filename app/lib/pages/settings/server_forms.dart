@@ -28,7 +28,12 @@ enum ServerForm {
   ]),
   metadata([
     (title: _inbox, hint: _inboxHint, keys: ['inbox_path', 'naming_pattern']),
-    (title: _writing, hint: _writingHint, keys: ['write_on_save']),
+    (
+      title: _writing,
+      hint: _writingHint,
+      keys: ['write_on_save', 'write_sidecar'],
+    ),
+    (title: _convert, hint: _convertHint, keys: ['convert_comics']),
     (
       title: _sources,
       hint: _sourcesHint,
@@ -88,6 +93,8 @@ String _login(L l) => l.settingsLogin;
 String _sources(L l) => l.settingsSources;
 String _writing(L l) => l.settingsWriteFiles;
 String _writingHint(L l) => l.settingsWriteFilesHint;
+String _convert(L l) => l.settingsConvertComics;
+String _convertHint(L l) => l.settingsConvertComicsHint;
 String _sourcesHint(L l) => l.settingsSourcesHint;
 String _loginHint(L l) => l.settingsLoginHint;
 
@@ -111,6 +118,92 @@ String _label(L l, String key) => switch (key) {
   'google_api_key' => l.settingGoogleKey,
   _ => key,
 };
+
+/// Ein Schalter im Formular: Beschriftung, Erklärung darunter, Warnung im Kasten und der
+/// Schalter, ohne den dieser nichts bewirkt
+typedef _Switch = ({
+  String Function(L) title,
+  String Function(L)? hint,
+  String Function(L)? warning,
+  String? needs,
+});
+
+final _switches = <String, _Switch>{
+  'fast_scan': (
+    title: (l) => l.settingFastScan,
+    hint: (l) => l.settingFastScanHint,
+    warning: (l) => l.settingFastScanWarning,
+    needs: null,
+  ),
+  'write_on_save': (
+    title: (l) => l.settingWriteOnSave,
+    hint: null,
+    warning: null,
+    needs: null,
+  ),
+  'write_sidecar': (
+    title: (l) => l.settingWriteSidecar,
+    hint: (l) => l.settingWriteSidecarHint,
+    warning: null,
+    needs: 'write_on_save',
+  ),
+  'convert_comics': (
+    title: (l) => l.settingConvertComics,
+    hint: (l) => l.settingConvertComicsHint,
+    warning: (l) => l.settingConvertComicsWarning,
+    needs: null,
+  ),
+};
+
+class _SwitchField extends StatelessWidget {
+  const _SwitchField(this.field, this.controller, {required this.enabled});
+
+  final _Switch field;
+  final TextEditingController controller;
+
+  /// `false`: Der Schalter, den dieser braucht, ist aus
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    final skin = context.skin;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchBox(
+          title: Text(field.title(l)),
+          subtitle: field.hint == null ? null : Text(field.hint!(l)),
+          value: controller.text == 'true',
+          onChanged: enabled
+              ? (on) => controller.text = on ? 'true' : ''
+              : null,
+        ),
+        if (field.warning case final warning?) ...[
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: skin.warnBackground,
+              border: Border.all(color: skin.warnLine),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.warning_amber_rounded, color: skin.accent, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(warning(l), style: TextStyle(color: skin.body)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 bool _isSecret(String key) =>
     key.contains('password') ||
@@ -229,6 +322,10 @@ class _ServerFormPageState extends State<ServerFormPage> {
     };
     if (changes.isEmpty) return true;
     final api = context.app.session.api;
+    if (changes['convert_comics'] == 'true' && !await _confirmConversion()) {
+      return false;
+    }
+    if (!mounted) return false;
     final ok = await run(
       context,
       () => api.patch<void>('/settings', changes),
@@ -236,6 +333,26 @@ class _ServerFormPageState extends State<ServerFormPage> {
     );
     if (ok) await _load();
     return ok;
+  }
+
+  /// Nennt, wie viele Comics das Einschalten trifft, und fragt nach: Die Originale gehen weg.
+  Future<bool> _confirmConversion() async {
+    final api = context.app.session.api;
+    var count = 0;
+    final asked = await run(context, () async {
+      final data = await api.get<Map<String, dynamic>>(
+        '/settings/convertible-comics',
+      );
+      count = data['count'] as int;
+    });
+    if (!asked || !mounted) return false;
+    final l = context.l;
+    return confirm(
+      context,
+      l.convertComicsConfirm(count),
+      action: l.convertComicsAction,
+      danger: true,
+    );
   }
 
   Future<void> _sendTestMail() async {
@@ -330,11 +447,9 @@ class _ServerFormPageState extends State<ServerFormPage> {
                                   ),
                                   // Schalter zeigen ihren Zustand selbst
                                   if (!box.keys.any(
-                                    {
-                                      'providers_disabled',
-                                      'write_on_save',
-                                      'fast_scan',
-                                    }.contains,
+                                    (k) =>
+                                        k == 'providers_disabled' ||
+                                        _switches.containsKey(k),
                                   ))
                                     _Status(
                                       on: (saved[box.keys.first] ?? '')
@@ -351,51 +466,16 @@ class _ServerFormPageState extends State<ServerFormPage> {
                               for (final k in box.keys) ...[
                                 if (k == 'providers_disabled')
                                   _ProviderSwitches(_controllers[k]!)
-                                else if (k == 'write_on_save')
-                                  SwitchListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(l.settingWriteOnSave),
-                                    value: _controllers[k]!.text == 'true',
-                                    onChanged: (on) => _controllers[k]!.text =
-                                        on ? 'true' : '',
+                                else if (_switches[k] case final field?)
+                                  _SwitchField(
+                                    field,
+                                    _controllers[k]!,
+                                    enabled:
+                                        field.needs == null ||
+                                        _controllers[field.needs]!.text ==
+                                            'true',
                                   )
-                                else if (k == 'fast_scan') ...[
-                                  SwitchListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(l.settingFastScan),
-                                    subtitle: Text(l.settingFastScanHint),
-                                    value: _controllers[k]!.text == 'true',
-                                    onChanged: (on) => _controllers[k]!.text =
-                                        on ? 'true' : '',
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Container(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: skin.warnBackground,
-                                      border: Border.all(color: skin.warnLine),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Icon(
-                                          Icons.warning_amber_rounded,
-                                          color: skin.accent,
-                                          size: 20,
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Text(
-                                            l.settingFastScanWarning,
-                                            style: TextStyle(color: skin.body),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ] else
+                                else
                                   TextField(
                                     controller: _controllers[k],
                                     obscureText: _isSecret(k),

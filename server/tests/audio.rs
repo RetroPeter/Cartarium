@@ -3,7 +3,6 @@
 mod common;
 
 use axum::http::StatusCode;
-use cartarium_server::scan;
 use common::*;
 use serde_json::{Value, json};
 
@@ -12,13 +11,6 @@ fn write_mp3(path: &std::path::Path) {
     let mut frame = vec![0xFF, 0xFB, 0x90, 0x00];
     frame.resize(417, 0);
     std::fs::write(path, frame.repeat(20)).unwrap();
-}
-
-async fn rescan(ctx: &Ctx, library: i64) {
-    while scan::busy(&ctx.state, library) {
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    scan::scan_library(ctx.state.clone(), library).await;
 }
 
 /// Titel und Art aller Bücher, nach Titel sortiert

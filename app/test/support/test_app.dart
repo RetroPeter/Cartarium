@@ -63,21 +63,30 @@ class TestServer {
     await session.connect('http://127.0.0.1:${_http.port}');
     final settings = await AppSettings.load();
     await settings.connect(Repository(session.api));
-    return AppScope(
-      session: session,
-      settings: settings,
-      child: MaterialApp(
-        locale: const Locale('de'),
-        theme: Skin.light.toTheme(),
-        localizationsDelegates: L.localizationsDelegates,
-        supportedLocales: L.supportedLocales,
-        home: home,
-      ),
-    );
+    return appAround(home, session: session, settings: settings);
   }
 
   Future<void> close() => _http.close(force: true);
 }
+
+/// Die App um [home]. Ohne [session] und [settings] ganz ohne Server: für Bausteine,
+/// die nichts laden.
+Future<Widget> appAround(
+  Widget home, {
+  Session? session,
+  AppSettings? settings,
+  Skin skin = Skin.light,
+}) async => AppScope(
+  session: session ?? await Session.load(),
+  settings: settings ?? await AppSettings.load(),
+  child: MaterialApp(
+    locale: const Locale('de'),
+    theme: skin.toTheme(),
+    localizationsDelegates: L.localizationsDelegates,
+    supportedLocales: L.supportedLocales,
+    home: home,
+  ),
+);
 
 /// Echte Netzzugriffe auf den [TestServer], leere Geräte-Einstellungen, festes Fenster
 void useTestServer(WidgetTester t, {Size size = const Size(980, 1400)}) {

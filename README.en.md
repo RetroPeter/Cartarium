@@ -48,8 +48,9 @@
   Keycloak)
 - **Browsing:** search, filters (reading status, several genres with "all" or "any",
   language, publication year, own rating), sorting by title, author, date, series,
-  progress, rating or length, collapsed series, card size, random book; author and
-  series overviews. Every list remembers its view
+  progress, rating or length, collapsed series, card size, series number as a ribbon on
+  the cover (can be switched off), random book; author and series overviews. Every
+  list remembers its view
 - **Home page** your way: continue reading, continue listening, new in the archive,
   recently finished, wishlist, random picks, shelves and rows per library or shelf;
   switch them on or off and drag to reorder
@@ -76,8 +77,12 @@
 - **Metadata editing:** single books or many at once, cover upload, data from
   **Open Library**, **Google Books**, the **German National Library**, **Audible**
   (audiobooks: narrators, series, genres), **Hardcover** or **Comic Vine** with cover
-  preview, field by field or "missing only". Edited books are locked so the next scan
-  does not overwrite them; single fields can also be locked permanently
+  preview, field by field or "missing only"
+- **Locks:** whatever you set by hand gets a lock; scans and matching leave it alone
+  from then on. Every lock can be opened and closed on its own, or all at once for a
+  book or a selection. When a file changes, the scan takes only what the file itself
+  contains and deletes nothing. "Re-read from the files" opens every lock of a library
+  and reads it afresh
 - **Metadata editor:** all books as a table, filter by missing details (cover, series,
   language, ISBN …), tick books and change them together: authors, series with
   sequential numbers, add or remove genres, find and replace. Every bulk change shows
@@ -108,9 +113,21 @@
 - **Writing to files:** optionally write metadata into the book files so it survives
   re-adding a library: EPUB (including your own cover, the ISBN, subtitle, edition and
   translators), CBZ (as ComicInfo.xml, with all contributors and story arcs), PDF
-  (title, authors, description, genres) and audiobook tags. CBR and
-  CB7 cannot be written. Safely: a copy is created and verified first, only then is the original replaced.
-  Optionally on every save (Settings → Metadata, off by default)
+  (title, authors, description, genres) and audiobook tags. CBR, CB7, MOBI, AZW3 and
+  FB2 cannot be written. Safely: a copy is created and verified first, only then is the
+  original replaced. Optionally on every change: when saving, in matching, when importing
+  from the inbox and when renaming or removing authors, series and genres
+  (Settings → Metadata & naming, off by default)
+- **File beside the book:** for the formats that cannot be written, Cartarium can put a
+  file next to the book: `Issue 01.cbr.xml` (laid out like ComicInfo.xml) for CBR and
+  CB7, `Book.mobi.opf` for MOBI, AZW3 and FB2. When scanning it takes precedence over
+  the details inside the file (Settings → Metadata & naming, off by default)
+- **Converting comics:** optionally convert CBR and CB7 to CBZ, when scanning and when
+  importing from the inbox. A CBZ can be written and opens in the reader at once. The
+  book stays the same, with progress, bookmarks and shelves. The original is only removed
+  once every page in the new file is identical byte for byte; an existing file is never
+  replaced. What cannot be converted (password, damaged, name already taken) stays and
+  is listed in the log (Settings → Metadata & naming, off by default)
 - **Inbox and uploads:** review new files and move them into a library using your
   own naming pattern (e.g. `{author}/{series} {series_index} - {title}`)
 - **E-readers:** OPDS catalog for e-reader apps and progress sync with KOReader,

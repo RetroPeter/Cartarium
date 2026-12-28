@@ -66,7 +66,7 @@ class _Server extends Repository {
   }
 }
 
-BookDetail _book(int id) => BookDetail.fromJson({
+BookDetail _book(int id, {String format = 'epub'}) => BookDetail.fromJson({
   'id': id,
   'library_id': 1,
   'kind': 'ebook',
@@ -79,7 +79,7 @@ BookDetail _book(int id) => BookDetail.fromJson({
   'authors': ['Autorin'],
   'narrators': [],
   'files': [
-    {'position': 0, 'format': 'epub', 'size': 10, 'duration_ms': null},
+    {'position': 0, 'format': format, 'size': 10, 'duration_ms': null},
   ],
   'progress': {
     'status': 'reading',
@@ -107,6 +107,20 @@ void main() {
     PathProviderPlatform.instance = _Paths(tmp.path);
   });
   tearDown(() => tmp.deleteSync(recursive: true));
+
+  test(
+    'ein inzwischen umgewandelter Comic öffnet weiter aus der geladenen Datei',
+    () async {
+      final store = (await OfflineStore.open('http://nas', 7))!;
+      await store.save(_Server(), _book(1, format: 'cbr'));
+      // Der Server hat aus dem CBR inzwischen eine CBZ gemacht
+      final now = _book(1, format: 'cbz').files.first;
+      final file = store.file(1, now)!;
+      expect(file.path, endsWith('0.cbr'));
+      expect(file.readAsStringSync(), 'Inhalt 1/0');
+      expect(store.file(2, now), isNull);
+    },
+  );
 
   test('speichert, liest offline weiter und gleicht beim Kontakt ab', () async {
     final server = _Server();

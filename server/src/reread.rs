@@ -101,8 +101,8 @@ pub async fn book(state: &AppState, book_id: i64) -> Result<bool, BoxError> {
             .await?;
 
     // Erst nach dem Lesen: Das Buch kann inzwischen bearbeitet worden sein
-    let (cover_from_file, edited, locked): (bool, bool, String) = sqlx::query_as(
-        "SELECT has_cover = 1 AND cover_custom = 0, locked, locked_fields FROM books WHERE id = ?",
+    let (cover_from_file, locked): (bool, String) = sqlx::query_as(
+        "SELECT has_cover = 1 AND cover_custom = 0, locked_fields FROM books WHERE id = ?",
     )
     .bind(book_id)
     .fetch_one(&state.db)
@@ -117,8 +117,7 @@ pub async fn book(state: &AppState, book_id: i64) -> Result<bool, BoxError> {
     {
         let cfg = state.cfg.clone();
         // Lässt sich das Bild nicht lesen, bleibt das bisherige Cover
-        let _ = tokio::task::spawn_blocking(move || covers::refresh(&bytes, &cfg, book_id, edited))
-            .await?;
+        let _ = tokio::task::spawn_blocking(move || covers::refresh(&bytes, &cfg, book_id)).await?;
     }
     let mut tx = state.db.begin().await?;
     fill(&mut tx, book_id, &meta, open).await?;

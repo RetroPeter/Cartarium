@@ -129,17 +129,24 @@ async fn old_books_get_the_big_cover_and_the_new_details() {
 async fn rereading_fills_gaps_and_overwrites_nothing() {
     let ctx = setup_ctx().await;
     let (token, id) = comic(&ctx).await;
-    like_before_the_update(&ctx, id).await;
-    // Vor dem Nachlesen bearbeitet: eigener Übersetzer, Handlungsbögen gesperrt, eigenes Cover
-    let edit = json!({
-        "credits": {"translator": ["Eigene Übersetzerin"]},
-        "locked_fields": ["arcs"],
-    });
+    // Vor dem Update bearbeitet: eigener Übersetzer, Handlungsbögen gesperrt, eigenes Cover
+    let edit = json!({"credits": {"translator": ["Eigene Übersetzerin"]}});
     let uri = format!("/api/v1/books/{id}");
     let (s, v) = call(&ctx, "PATCH", &uri, Some(&token), Some(edit)).await;
     assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+    // Die Mitwirkenden bleiben dabei offen, sonst käme auch die Zeichnerin nicht dazu
+    let locks = json!({"locked_fields": ["arcs"]});
+    let (s, v) = call(&ctx, "PATCH", &uri, Some(&token), Some(locks)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
     let (s, _) = put_raw(&ctx, &format!("{uri}/cover"), &token, page(300, 450)).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
+    for sql in [
+        "DELETE FROM book_authors WHERE role = 'penciller'",
+        "DELETE FROM book_arcs",
+        "UPDATE books SET read_gen = 0",
+    ] {
+        sqlx::query(sql).execute(&ctx.state.db).await.unwrap();
+    }
 
     assert_eq!(reread::pass(&ctx.state).await.unwrap(), 0);
     let after = book(&ctx, &token, id).await;
@@ -152,14 +159,14 @@ async fn rereading_fills_gaps_and_overwrites_nothing() {
     assert_eq!(cover_size(&ctx, &token, id, "?size=full").await, (300, 450));
 }
 
-/// Vor 1.6.4 wurde nicht vermerkt, ob ein Cover in Cartarium gewählt war. Bei einem
-/// bearbeiteten Buch bleibt deshalb jedes Cover, das nicht das Bild aus der Datei zeigt.
+/// Vor 1.6.4 wurde nicht vermerkt, ob ein Cover in Cartarium gewählt war, und ein Schloss
+/// bekam es auch nicht. Deshalb bleibt jedes Cover, das nicht das Bild aus der Datei zeigt.
 #[tokio::test]
-async fn an_edited_book_keeps_a_cover_that_is_not_the_one_in_the_file() {
+async fn a_cover_that_is_not_the_one_in_the_file_stays() {
     let ctx = setup_ctx().await;
     let (token, id) = comic(&ctx).await;
     let uri = format!("/api/v1/books/{id}");
-    // Gewählt wie früher: Cover gesetzt und Buch bearbeitet, aber ohne den späteren Vermerk
+    // Gewählt wie früher: Cover gesetzt, aber ohne den späteren Vermerk und ohne Schloss
     let stripes = {
         let img = image::RgbImage::from_fn(1000, 1500, |_, y| {
             image::Rgb([if y % 300 < 150 { 240 } else { 10 }, 30, 60])
@@ -171,7 +178,7 @@ async fn an_edited_book_keeps_a_cover_that_is_not_the_one_in_the_file() {
     let (s, _) = put_raw(&ctx, &format!("{uri}/cover"), &token, stripes).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     like_before_the_update(&ctx, id).await;
-    sqlx::query("UPDATE books SET cover_custom = 0")
+    sqlx::query("UPDATE books SET cover_custom = 0, locked_fields = '[]'")
         .execute(&ctx.state.db)
         .await
         .unwrap();
@@ -189,7 +196,7 @@ async fn an_edited_book_keeps_a_cover_that_is_not_the_one_in_the_file() {
     let (s, _) = put_raw(&ctx, &format!("{uri}/cover"), &token, page(1000, 1500)).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     like_before_the_update(&ctx, id).await;
-    sqlx::query("UPDATE books SET cover_custom = 0")
+    sqlx::query("UPDATE books SET cover_custom = 0, locked_fields = '[]'")
         .execute(&ctx.state.db)
         .await
         .unwrap();

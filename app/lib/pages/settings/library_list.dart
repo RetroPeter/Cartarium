@@ -6,7 +6,7 @@ import '../../theme/skin.dart';
 import '../library_picker.dart';
 import 'library_overlap.dart';
 
-enum LibraryAction { mode, autoMatch, scan, delete }
+enum LibraryAction { mode, autoMatch, scan, reread, delete }
 
 /// Wohin die Bibliothek gehört: zu ihrer Art. Ist die noch nicht festgelegt (vor 1.6.3), zu dem,
 /// wovon sie am meisten enthält; eine leere richtet sich nach ihrem Ordnernamen.
@@ -229,6 +229,12 @@ class _Row extends StatelessWidget {
       (LibraryAction.mode, Icons.tune, l.libraryKindSettings, !lib.busy),
       (LibraryAction.autoMatch, Icons.auto_fix_high, l.autoMatch, true),
       (LibraryAction.scan, Icons.refresh, l.scanNow, !lib.busy),
+      (
+        LibraryAction.reread,
+        Icons.restore_page_outlined,
+        l.rereadLibrary,
+        !lib.busy,
+      ),
       (LibraryAction.delete, Icons.delete_outline, l.delete, true),
     ];
     return LayoutBuilder(

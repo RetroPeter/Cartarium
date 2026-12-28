@@ -188,4 +188,218 @@ void main() {
     });
     expect(sent.containsKey('arcs'), isFalse);
   });
+
+  /// Ein Tipp setzt alle Schlösser des Buchs, auch das am Cover; Sprecher haben keines.
+  testWidgets('„Alle sperren“ und „Alle entsperren“', (t) async {
+    final open = find.byIcon(Icons.lock_open);
+    final closed = find.byIcon(Icons.lock);
+    final sent = await saved(t, book('comic'), (guard) async {
+      // Zehn Felder mit eigenem Schloss, sieben Rollen mit einem gemeinsamen, dazu
+      // Reihe, Cover und Handlungsbogen: zwanzig Symbole für vierzehn Schlösser
+      expect(open, findsNWidgets(20));
+      expect(closed, findsOneWidget, reason: 'nur das Symbol im Knopf');
+      await t.tap(find.text('Alle sperren'));
+      await t.pump();
+      expect(find.text('Alle sperren'), findsNothing);
+      expect(closed, findsNWidgets(20));
+      expect(open, findsOneWidget, reason: 'nur das Symbol im Knopf');
+      expect(guard.changed, 1, reason: 'gilt erst nach dem Speichern');
+
+      // Ein Schloss von Hand geöffnet: Es ist nicht mehr alles gesperrt
+      await t.tap(find.descendant(of: field('Verlag'), matching: closed));
+      await t.pump();
+      expect(find.text('Alle entsperren'), findsNothing);
+      await t.tap(find.text('Alle sperren'));
+      await t.pump();
+
+      await t.tap(find.text('Alle entsperren'));
+      await t.pump();
+      expect(closed, findsOneWidget);
+      expect(guard.changed, 0, reason: 'wieder wie gespeichert');
+      await t.tap(find.text('Alle sperren'));
+    });
+    expect((sent['locked_fields']! as List).toSet(), {
+      'title',
+      'subtitle',
+      'authors',
+      'credits',
+      'tags',
+      'language',
+      'published',
+      'isbn',
+      'publisher',
+      'edition',
+      'description',
+      'series',
+      'cover',
+      'arcs',
+    });
+  });
+
+  testWidgets(
+    'Hörbuch: „Alle sperren“ nimmt die Fassung mit, nicht den Bogen',
+    (t) async {
+      final audio = book('audiobook', {
+        'narrators': ['Eva Mattes'],
+        'locked_fields': ['title', 'cover'],
+      });
+      final sent = await saved(t, audio, (guard) async {
+        expect(find.text('Alle sperren'), findsOneWidget, reason: 'erst zwei');
+        await t.tap(find.text('Alle sperren'));
+        await t.pump();
+        expect(find.text('Alle entsperren'), findsOneWidget);
+      });
+      final locked = (sent['locked_fields']! as List).toSet();
+      expect(
+        locked,
+        containsAll(['abridgement', 'authors', 'series', 'cover']),
+      );
+      expect(locked, isNot(contains('arcs')));
+      expect(locked, isNot(contains('narrators')));
+    },
+  );
+
+  testWidgets('schon alles gesperrt: „Alle entsperren“ löst jedes Schloss', (
+    t,
+  ) async {
+    final ebook = book('ebook', {
+      'locked_fields': [
+        'title',
+        'subtitle',
+        'authors',
+        'credits',
+        'tags',
+        'language',
+        'published',
+        'isbn',
+        'publisher',
+        'edition',
+        'description',
+        'series',
+        'cover',
+      ],
+    });
+    final sent = await saved(t, ebook, (guard) async {
+      expect(find.text('Alle entsperren'), findsOneWidget);
+      await t.tap(find.text('Alle entsperren'));
+      await t.pump();
+      expect(find.text('Alle sperren'), findsOneWidget);
+      expect(guard.changed, 1);
+    });
+    expect(sent['locked_fields'], isEmpty);
+  });
+
+  /// Was von Hand einen anderen Wert bekommt, sperrt der Server beim Speichern. Das
+  /// Formular zeigt das Schloss gleich geschlossen, und öffnen lässt es sich dort nicht.
+  testWidgets('geändertes Feld: Schloss zu, bis der alte Wert wieder dasteht', (
+    t,
+  ) async {
+    final open = find.byIcon(Icons.lock_open);
+    final closed = find.byIcon(Icons.lock);
+    Finder lockAt(String label) =>
+        find.descendant(of: field(label), matching: find.byType(IconButton));
+    final sent = await saved(t, book('comic'), (guard) async {
+      expect(closed, findsOneWidget, reason: 'nur das Symbol im Knopf');
+      await t.enterText(field('Verlag'), 'Carlsen');
+      await t.pump();
+      await t.pump();
+      expect(
+        find.descendant(of: field('Verlag'), matching: closed),
+        findsOneWidget,
+      );
+      expect(
+        find.byTooltip('Von Hand geändert – wird beim Speichern gesperrt'),
+        findsOneWidget,
+      );
+      expect(t.widget<IconButton>(lockAt('Verlag')).onPressed, isNull);
+
+      // „Alle entsperren“ kommt nicht, solange etwas offen ist; „Alle sperren“ und
+      // zurück lässt das geänderte Feld gesperrt
+      await t.tap(find.text('Alle sperren'));
+      await t.pump();
+      await t.tap(find.text('Alle entsperren'));
+      await t.pump();
+      expect(
+        find.descendant(of: field('Verlag'), matching: closed),
+        findsOneWidget,
+      );
+      expect(find.text('Alle sperren'), findsOneWidget);
+
+      // Eine Rolle geändert: Alle sieben teilen sich das Schloss
+      await t.enterText(field('Zeichner'), 'Zoe Zeichnerin');
+      await t.pump();
+      await t.pump();
+      expect(closed, findsNWidgets(1 + 1 + 7));
+
+      // Wieder der gespeicherte Wert: Das Schloss ist offen wie zuvor
+      await t.enterText(field('Verlag'), '');
+      await t.pump();
+      await t.pump();
+      expect(
+        find.descendant(of: field('Verlag'), matching: open),
+        findsOneWidget,
+      );
+      expect(t.widget<IconButton>(lockAt('Verlag')).onPressed, isNotNull);
+    });
+    expect(sent['locked_fields'], ['credits']);
+  });
+
+  testWidgets(
+    '„Alle entsperren“ erscheint, wenn der Rest von Hand geändert ist',
+    (t) async {
+      final closed = find.byIcon(Icons.lock);
+      final sent = await saved(t, book('comic'), (guard) async {
+        await t.tap(find.text('Alle sperren'));
+        await t.pump();
+        await t.tap(find.descendant(of: field('Verlag'), matching: closed));
+        await t.pump();
+        expect(
+          find.text('Alle sperren'),
+          findsOneWidget,
+          reason: 'eins ist offen',
+        );
+        await t.enterText(field('Verlag'), 'Carlsen');
+        await t.pump();
+        await t.pump();
+        expect(find.text('Alle entsperren'), findsOneWidget);
+      });
+      expect((sent['locked_fields']! as List).length, 14);
+    },
+  );
+
+  testWidgets('Sprecher geändert: Das Schloss der Autoren schützt sie mit', (
+    t,
+  ) async {
+    final closed = find.byIcon(Icons.lock);
+    final audio = book('audiobook', {
+      'narrators': ['Eva Mattes'],
+    });
+    final sent = await saved(t, audio, (guard) async {
+      await t.enterText(field('Sprecher'), 'Ulrich Noethen');
+      await t.pump();
+      await t.pump();
+      expect(
+        find.descendant(of: field('Autoren'), matching: closed),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: field('Sprecher'), matching: closed),
+        findsNothing,
+        reason: 'kein eigenes Schloss',
+      );
+    });
+    expect(sent['locked_fields'], ['authors']);
+  });
+
+  testWidgets('Reihe und Fassung geändert: beide gesperrt', (t) async {
+    final audio = book('audiobook', {'abridgement': 'abridged'});
+    final sent = await saved(t, audio, (guard) async {
+      await t.enterText(field('Band'), '3');
+      await t.tap(find.text('Gekürzt'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ungekürzt').last);
+      await t.pumpAndSettle();
+    });
+    expect((sent['locked_fields']! as List).toSet(), {'series', 'abridgement'});
+  });
 }

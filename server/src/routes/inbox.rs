@@ -3,6 +3,7 @@
 use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
 use crate::inbox;
+use crate::locks::By;
 use crate::media::{self, AudioUnit, Meta};
 use crate::routes::admin::{DEFAULT_NAMING_PATTERN, audit, setting};
 use crate::routes::metadata::{self, BookEdit};
@@ -146,6 +147,7 @@ pub async fn import(
     // Benannt wird nach denselben Regeln, nach denen die Bibliothek ihre Titel liest
     let mode = scan::mode(&state, req.library_id).await?;
     let unit = mode.audio_unit;
+    let convert = crate::convert::enabled(&state.db).await?;
     let metadata = req.metadata;
     let (metadata, moved) = tokio::task::spawn_blocking(move || {
         let moved = (|| {
@@ -159,6 +161,10 @@ pub async fn import(
                 edit.name_meta(&mut meta);
             }
             let base = PathBuf::from(&library_root).join(inbox::render(&pattern, &meta));
+            // Comics kommen gleich als CBZ in die Bibliothek, wenn das eingeschaltet ist
+            if convert && let Some(target) = crate::convert::from_inbox(&source, &base) {
+                return Ok((target, entry.kind, "cbz"));
+            }
             let ext = source.is_file().then_some(entry.format);
             let target = inbox::free_target(&base, ext);
             inbox::move_entry(&source, &target).map_err(|_| "import_failed")?;
@@ -185,9 +191,11 @@ pub async fn import(
     };
     if let (Some(id), Some(edit)) = (book_id, &metadata) {
         if let Some(bytes) = cover {
-            metadata::set_cover(&state, id, bytes).await?;
+            metadata::set_cover(&state, id, bytes, By::Hand).await?;
         }
-        metadata::apply(&state, id, edit).await?;
+        metadata::apply(&state, id, edit, By::Hand).await?;
+        // Wie beim Speichern: falls eingeschaltet, stehen die gewählten Angaben auch in der Datei
+        metadata::write_in_background(&state, vec![id]).await?;
     }
     if split {
         scan::start(state.clone(), req.library_id);

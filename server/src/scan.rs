@@ -10,21 +10,21 @@ use std::time::UNIX_EPOCH;
 
 pub use crate::media::BoxError;
 
-/// Eine Datei auf der Platte.
+/// Eine Datei auf der Platte, mit Größe und Stand, wie die Datenbank sie sich merkt
 #[derive(Debug, Clone)]
-struct FileInfo {
-    path: PathBuf,
-    size: i64,
-    modified: i64,
+pub(crate) struct FileInfo {
+    pub(crate) path: PathBuf,
+    pub(crate) size: i64,
+    pub(crate) modified: i64,
 }
 
 impl FileInfo {
-    fn read(path: &Path) -> std::io::Result<Self> {
+    pub(crate) fn read(path: &Path) -> std::io::Result<Self> {
         let md = std::fs::metadata(path)?;
         Ok(Self::new(path, &md))
     }
 
-    fn new(path: &Path, md: &std::fs::Metadata) -> Self {
+    pub(crate) fn new(path: &Path, md: &std::fs::Metadata) -> Self {
         let modified = md
             .modified()
             .ok()
@@ -182,7 +182,18 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
             .await?;
     let mode = mode(state, library_id).await?;
     let audio_unit = mode.audio_unit;
-    let (units, unreadable) = tokio::task::spawn_blocking(move || collect(&roots, mode)).await?;
+    let walk = |roots: Vec<String>| tokio::task::spawn_blocking(move || collect(&roots, mode));
+    let (mut units, mut unreadable) = walk(roots.clone()).await?;
+    // Erst umwandeln, dann einlesen: Der Scan sieht den Ordner, wie er danach ist
+    let comics = units
+        .iter()
+        .filter(|unit| matches!(unit.format, "cbr" | "cb7"))
+        .map(|unit| unit.files[0].path.clone())
+        .collect();
+    let converted = crate::convert::run(state, comics).await?;
+    if converted.files > 0 {
+        (units, unreadable) = walk(roots).await?;
+    }
 
     let mut seen = HashSet::new();
     let mut changed = 0;
@@ -229,7 +240,11 @@ async fn run(state: &AppState, library_id: i64) -> Result<usize, BoxError> {
     if unreadable == 0 {
         delete_unfitting(state, library_id, mode).await?;
     }
-    Ok(changed)
+    // Was Cartarium über die umgewandelten Comics weiß, kann jetzt in ihre Dateien
+    if let Err(e) = crate::routes::metadata::write_now(state, converted.books).await {
+        tracing::warn!("Umgewandelte Comics nicht beschrieben: {}", e.code);
+    }
+    Ok(changed + converted.files)
 }
 
 /// Wie viele Bücher gleichzeitig gelesen werden: eins, mit „Schneller Bibliotheksscan“ so viele,
@@ -440,14 +455,14 @@ async fn save(
     library_id: i64,
     existing: Option<i64>,
     unit: &Unit,
-    meta: Meta,
+    mut meta: Meta,
 ) -> Result<i64, BoxError> {
     let t = now();
     let title = meta.title.clone().unwrap_or_default();
     let mut tx = state.db.begin().await?;
 
-    // Metadaten nur bei neuen Büchern und bei nicht gesperrten (= nicht von Hand bearbeiteten) Büchern übernehmen.
-    let (book_id, locked): (i64, bool) = sqlx::query_as(
+    // Ein vorhandenes Buch behält hier seine Angaben; was die Datei nennt, kommt danach dazu.
+    let book_id: i64 = sqlx::query_scalar(
         "INSERT INTO books (id, library_id, kind, title, sort_title, subtitle, edition, description, language,
                             published, isbn, publisher, duration_ms, page_count, added_at, updated_at, read_gen)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -455,7 +470,7 @@ async fn save(
             -- Liefert die Datei nichts, bleibt eine Angabe aus dem Abgleich stehen
             duration_ms = CASE WHEN COALESCE(excluded.duration_ms, 0) > 0 THEN excluded.duration_ms ELSE duration_ms END,
             page_count = COALESCE(excluded.page_count, page_count)
-         RETURNING id, locked",
+         RETURNING id",
     )
     .bind(existing)
     .bind(library_id)
@@ -483,6 +498,10 @@ async fn save(
     } else {
         Vec::new()
     };
+    // Ein Titel aus dem Namen ersetzt nur einen, der selbst aus dem Namen stammt
+    if meta.title_from_name && !named_after_files(&mut tx, book_id).await? {
+        meta.title = None;
+    }
     sqlx::query("DELETE FROM book_files WHERE book_id = ?")
         .bind(book_id)
         .execute(&mut *tx)
@@ -517,36 +536,53 @@ async fn save(
 
     merge::follow_files(&mut tx, book_id, &old_places, &meta).await?;
 
-    let keep: Vec<String> = if locked {
-        Vec::new()
-    } else {
-        let raw: String = sqlx::query_scalar("SELECT locked_fields FROM books WHERE id = ?")
-            .bind(book_id)
-            .fetch_one(&mut *tx)
-            .await?;
-        serde_json::from_str(&raw).unwrap_or_default()
-    };
-    if !locked {
-        apply_metadata(&mut tx, book_id, &title, &meta, &keep).await?;
-    }
+    let locked: String = sqlx::query_scalar("SELECT locked_fields FROM books WHERE id = ?")
+        .bind(book_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let locked: Vec<String> = serde_json::from_str(&locked).unwrap_or_default();
+    apply_metadata(&mut tx, book_id, &meta, &locked).await?;
     tx.commit().await?;
-    if !locked && !keep.iter().any(|f| f == "cover") {
-        covers::store(state, book_id, meta.cover).await?;
+    if let Some(cover) = meta.cover
+        && !locked.iter().any(|f| f == "cover")
+    {
+        covers::store(state, book_id, cover).await?;
     }
     Ok(book_id)
 }
 
-/// Übernimmt die Angaben aus der Datei in ein nicht gesperrtes Buch; Felder in `keep`
-/// (einzeln gesperrt) bleiben, wie sie sind.
+/// Heißt das Buch so, wie es das Einlesen aus dem Namen seiner bisherigen Dateien bildet
+/// (als Datei oder als Ordner)? Ein neues Buch hat noch keine Dateien und zählt dazu.
+async fn named_after_files(tx: &mut sqlx::SqliteConnection, book_id: i64) -> sqlx::Result<bool> {
+    let (kind, title): (Kind, String) =
+        sqlx::query_as("SELECT kind, title FROM books WHERE id = ?")
+            .bind(book_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    let files: Vec<String> =
+        sqlx::query_scalar("SELECT path FROM book_files WHERE book_id = ? ORDER BY position")
+            .bind(book_id)
+            .fetch_all(&mut *tx)
+            .await?;
+    let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
+    Ok(files.is_empty()
+        || [AudioUnit::File, AudioUnit::Folder]
+            .into_iter()
+            .any(|unit| media::name_title(kind, &files, unit) == title))
+}
+
+/// Übernimmt aus der Datei, was sie wirklich nennt. Angaben mit Schloss (`locked`) bleiben,
+/// und was der Datei fehlt, löscht nichts: Es kann aus dem Abgleich stammen.
 async fn apply_metadata(
     tx: &mut sqlx::SqliteConnection,
     book_id: i64,
-    title: &str,
     meta: &Meta,
-    keep: &[String],
+    locked: &[String],
 ) -> Result<(), BoxError> {
-    let take = |field: &str| !keep.iter().any(|k| k == field);
-    if take("title") {
+    let take = |field: &str| !locked.iter().any(|l| l == field);
+    if let Some(title) = meta.title.as_deref()
+        && take("title")
+    {
         sqlx::query("UPDATE books SET title = ?, sort_title = ? WHERE id = ?")
             .bind(title)
             .bind(sort_title(title))
@@ -563,7 +599,9 @@ async fn apply_metadata(
         ("publisher", &meta.publisher),
         ("isbn", &meta.isbn),
     ] {
-        if take(column) {
+        if let Some(value) = value.as_deref().filter(|v| !v.trim().is_empty())
+            && take(column)
+        {
             // Spaltenname stammt aus der festen Liste oben
             sqlx::query(&format!("UPDATE books SET {column} = ? WHERE id = ?"))
                 .bind(value)
@@ -583,7 +621,7 @@ async fn apply_metadata(
                 .map(|role| ("credits", *role, meta.credits.get(*role).unwrap_or(&none))),
         );
     for (field, role, people) in roles {
-        if take(field) {
+        if !people.is_empty() && take(field) {
             names::set_role_from_file(&mut *tx, book_id, role, people).await?;
         }
     }
@@ -591,11 +629,11 @@ async fn apply_metadata(
         ("series", Names::Series, &meta.series),
         ("arcs", Names::Arcs, &meta.arcs),
     ] {
-        if take(field) {
+        if !entries.is_empty() && take(field) {
             names::set_entries_from_file(&mut *tx, names, book_id, entries).await?;
         }
     }
-    if take("tags") {
+    if !meta.tags.is_empty() && take("tags") {
         let tags = names::kept(&mut *tx, Names::Tags, &meta.tags).await?;
         names::set_tags(&mut *tx, book_id, &tags).await?;
     }
@@ -614,7 +652,7 @@ async fn pdf_cover_if_missing(state: &AppState, book_id: i64, path: &Path) -> Re
     }
     let path = path.to_path_buf();
     if let Some(cover) = tokio::task::spawn_blocking(move || media::pdf::cover(&path)).await? {
-        covers::store(state, book_id, Some(cover)).await?;
+        covers::store(state, book_id, cover).await?;
     }
     Ok(())
 }
@@ -653,8 +691,10 @@ async fn comic_pages_if_missing(
         .bind(book_id)
         .execute(&state.db)
         .await?;
-    if meta.cover.is_some() && wants_cover(state, book_id).await? {
-        covers::store(state, book_id, meta.cover).await?;
+    if let Some(cover) = meta.cover
+        && wants_cover(state, book_id).await?
+    {
+        covers::store(state, book_id, cover).await?;
     }
     Ok(())
 }

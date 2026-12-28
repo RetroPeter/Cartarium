@@ -163,6 +163,18 @@ Planned? _bulkOne(BookDetail b, BulkFields f, int position) {
   );
 }
 
+/// Schlösser für alle Bücher auf [locks] setzen; Bücher, bei denen das schon so ist, fallen weg.
+List<Planned> planLocks(
+  List<BookDetail> books,
+  Set<String> Function(BookDetail) locks,
+) => [
+  for (final b in books)
+    if (locks(b) case final wanted
+        when wanted.length != b.lockedFields.length ||
+            !wanted.containsAll(b.lockedFields))
+      Planned(b, BookEdit(lockedFields: wanted), const []),
+];
+
 /// Felder für „Suchen und ersetzen“
 enum ReplaceField { title, authors, series, tags, narrators }
 

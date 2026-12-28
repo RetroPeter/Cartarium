@@ -156,6 +156,13 @@ class _MetadataFormState extends State<MetadataForm>
   bool _busy = false;
   late final Set<String> _locked = {..._book.lockedFields};
 
+  /// Schlösser der Angaben, die gerade vom gespeicherten Stand abweichen. Was von Hand
+  /// gesetzt wird, sperrt der Server beim Speichern; das Formular zeigt es schon vorher.
+  Set<String> _edited = const {};
+
+  /// Alle Schlösser, die das Formular bei diesem Buch zeigt
+  late final Set<String> _locks = lockableOf(_book);
+
   @override
   void initState() {
     super.initState();
@@ -200,8 +207,20 @@ class _MetadataFormState extends State<MetadataForm>
   static bool _sameSet(Set<String> a, Set<String> b) =>
       a.length == b.length && a.containsAll(b);
 
+  Set<String> _editedLocks() => {
+    for (final f in _text.keys)
+      if (_isChanged(f)) lockOf(f),
+    if (_series.changed) 'series',
+    if (_arcs.changed) 'arcs',
+    if (_abridgement != (_book.abridgement ?? '')) 'abridgement',
+    if (_covers.isNotEmpty) 'cover',
+  };
+
   void _report() {
-    if (mounted) widget.guard.report(_changedCount());
+    if (!mounted) return;
+    widget.guard.report(_changedCount());
+    final edited = _editedLocks();
+    if (!_sameSet(edited, _edited)) setState(() => _edited = edited);
   }
 
   /// Zurück auf den gespeicherten Stand
@@ -259,7 +278,7 @@ class _MetadataFormState extends State<MetadataForm>
     durationMs: _durationMs,
     coverUrl: _covers.firstOrNull,
     coverUrls: _covers.skip(1).toList(),
-    lockedFields: _locked,
+    lockedFields: {..._locked, ..._edited},
   );
 
   Future<bool> _save() async {
@@ -308,7 +327,7 @@ class _MetadataFormState extends State<MetadataForm>
       current: MatchCurrent(
         bookId: _book.id,
         hasCover: _book.hasCover || _covers.isNotEmpty,
-        locked: _locked,
+        locked: {..._locked, ..._edited},
         values: {
           // Seitenzahl und Dauer: nur angeboten, wo die Datei keine liefert
           ..._saved,
@@ -351,19 +370,28 @@ class _MetadataFormState extends State<MetadataForm>
     });
   }
 
-  /// Schloss am Feld: gesperrte Felder überschreibt der Abgleich aus der Datei nicht
+  /// Schloss am Feld: Gesperrtes ändern weder Scan noch Abgleich. Ein von Hand geändertes
+  /// Feld ist zu und lässt sich hier nicht öffnen, denn der Server sperrt es beim Speichern.
   Widget _lock(String field) {
     final l = context.l;
-    final locked = _locked.contains(field);
+    final edited = _edited.contains(field);
+    final locked = edited || _locked.contains(field);
     return IconButton(
-      tooltip: locked ? l.fieldLocked : l.fieldUnlocked,
+      tooltip: edited
+          ? l.fieldLockedByEdit
+          : locked
+          ? l.fieldLocked
+          : l.fieldUnlocked,
       icon: Icon(
         locked ? Icons.lock : Icons.lock_open,
         size: 18,
         color: locked ? context.skin.accent : context.skin.muted,
       ),
-      onPressed: () =>
-          setState(() => locked ? _locked.remove(field) : _locked.add(field)),
+      onPressed: edited
+          ? null
+          : () => setState(
+              () => locked ? _locked.remove(field) : _locked.add(field),
+            ),
     );
   }
 
@@ -380,12 +408,8 @@ class _MetadataFormState extends State<MetadataForm>
     final repo = context.repo;
     final c = _text[field]!;
     final list = _listFields.contains(field);
-    // Sprecher haben kein Schloss; die weiteren Mitwirkenden teilen sich eines
-    final lock = switch (field) {
-      'narrators' => null,
-      _ when creditRoles.contains(field) => 'credits',
-      _ => field,
-    };
+    // Sprecher haben kein eigenes Schloss: Das der Autoren schützt sie mit
+    final lock = field == 'narrators' ? null : lockOf(field);
     final NameSource? suggest = switch (field) {
       'tags' => (q) => repo.catalogNames(Catalog.tags, q),
       'publisher' => repo.publishers,
@@ -528,7 +552,8 @@ class _MetadataFormState extends State<MetadataForm>
     final l = context.l;
     final skin = context.skin;
     final repo = context.repo;
-    // CBR und CB7 lassen sich nicht beschreiben
+    // CBR, CB7, MOBI, AZW3 und FB2 lassen sich nicht beschreiben; ihre Datei daneben
+    // schreibt der Server beim Speichern von selbst, falls eingeschaltet
     final writable = [
       'epub',
       'cbz',
@@ -561,6 +586,22 @@ class _MetadataFormState extends State<MetadataForm>
                 icon: const Icon(Icons.travel_explore),
                 label: Text(l.searchMetadata),
               ),
+              // Ein Tipp für alle Schlösser des Buchs. Gefüllt, sobald alles geschützt
+              // ist; wie jedes Schloss gilt es nach dem Speichern.
+              if ({..._locked, ..._edited}.containsAll(_locks))
+                FilledButton.icon(
+                  onPressed: _busy ? null : () => setState(_locked.clear),
+                  icon: const Icon(Icons.lock_open),
+                  label: Text(l.unlockAll),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _locked.addAll(_locks)),
+                  icon: const Icon(Icons.lock),
+                  label: Text(l.lockAll),
+                ),
               if (_covers.isNotEmpty)
                 Chip(
                   avatar: Icon(Icons.image_outlined, color: skin.accent),

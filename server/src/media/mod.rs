@@ -6,6 +6,7 @@ pub mod epub;
 pub mod fb2;
 pub mod mobi;
 pub mod pdf;
+pub mod sidecar;
 pub mod text;
 pub mod write;
 
@@ -106,6 +107,8 @@ pub fn add_credits(credits: &mut Credits, role: &str, names: impl IntoIterator<I
 #[derive(Debug, Default)]
 pub struct Meta {
     pub title: Option<String>,
+    /// Die Datei nennt keinen Titel; er ist aus dem Datei- oder Ordnernamen gebildet
+    pub title_from_name: bool,
     pub subtitle: Option<String>,
     pub edition: Option<String>,
     pub authors: Vec<String>,
@@ -132,6 +135,22 @@ pub struct Meta {
     pub file_chapters: Vec<Vec<chapters::Chapter>>,
     /// KOReader-Prüfsumme je Datei (nur E-Books und Comics)
     pub file_hashes: Vec<Option<String>>,
+}
+
+impl Meta {
+    /// Die Angaben zum Werk kommen aus `beside` (der Datei neben dem Buch). Was nur die
+    /// Buchdatei selbst weiß – Cover, Seitenzahl, Dauer, Kapitel, Prüfsummen –, bleibt.
+    pub fn described_by(self, beside: Meta) -> Meta {
+        Meta {
+            cover: self.cover,
+            page_count: self.page_count,
+            duration_ms: self.duration_ms,
+            file_durations: self.file_durations,
+            file_chapters: self.file_chapters,
+            file_hashes: self.file_hashes,
+            ..beside
+        }
+    }
 }
 
 /// Ordnet eine Datei anhand der Endung ein. `None` = kein unterstütztes Format.
@@ -209,6 +228,10 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf], unit: AudioUnit) -> Met
         tracing::warn!("Konnte {} nicht lesen: {e}", first.display());
         Meta::default()
     });
+    // Eine Datei daneben gilt vor den Angaben in der Datei selbst
+    if let Some((_, beside)) = sidecar::read(first) {
+        meta = meta.described_by(beside);
+    }
     meta.description = meta
         .description
         .map(|d| text::plain(&d))
@@ -222,15 +245,23 @@ pub fn read(kind: Kind, format: &str, files: &[PathBuf], unit: AudioUnit) -> Met
         meta.file_hashes = files.iter().map(|f| koreader_hash(f)).collect();
     }
     if meta.title.as_deref().is_none_or(|t| t.trim().is_empty()) {
-        let whole_folder = kind.is_audio() && unit == AudioUnit::Folder;
-        let source = if whole_folder && (files.len() > 1 || disc::folder(first).is_some()) {
-            disc::book_dir(first).unwrap_or(first)
-        } else {
-            first.as_path()
-        };
-        meta.title = Some(fallback_title(source));
+        meta.title = Some(name_title(kind, files, unit));
+        meta.title_from_name = true;
     }
     meta
+}
+
+/// Titel aus dem Namen, wenn die Dateien selbst keinen nennen: der Ordner, wo ein ganzer
+/// Ordner ein Titel ist, sonst die erste Datei
+pub(crate) fn name_title(kind: Kind, files: &[PathBuf], unit: AudioUnit) -> String {
+    let first = &files[0];
+    let whole_folder = kind.is_audio() && unit == AudioUnit::Folder;
+    let source = if whole_folder && (files.len() > 1 || disc::folder(first).is_some()) {
+        disc::book_dir(first).unwrap_or(first)
+    } else {
+        first.as_path()
+    };
+    fallback_title(source)
 }
 
 pub(crate) fn fallback_title(path: &Path) -> String {
@@ -313,6 +344,34 @@ pub fn koreader_hash(path: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_file_beside_describes_the_work_not_the_file() {
+        let file = super::Meta {
+            title: Some("Aus der Datei".into()),
+            tags: vec!["Nur in der Datei".into()],
+            cover: Some(vec![1, 2]),
+            page_count: Some(3),
+            duration_ms: Some(5),
+            file_durations: vec![Some(5)],
+            file_chapters: vec![Vec::new()],
+            file_hashes: vec![Some("abc".into())],
+            ..Default::default()
+        };
+        let beside = super::Meta {
+            title: Some("Daneben".into()),
+            page_count: Some(99),
+            ..Default::default()
+        };
+        let meta = file.described_by(beside);
+        assert_eq!(meta.title.as_deref(), Some("Daneben"));
+        assert!(meta.tags.is_empty(), "die Datei daneben gilt ganz");
+        assert_eq!(meta.cover, Some(vec![1, 2]));
+        assert_eq!((meta.page_count, meta.duration_ms), (Some(3), Some(5)));
+        assert_eq!(meta.file_durations, [Some(5)]);
+        assert_eq!(meta.file_chapters.len(), 1);
+        assert_eq!(meta.file_hashes, [Some("abc".to_owned())]);
+    }
+
     #[test]
     fn natural_order() {
         let mut v = vec!["Kapitel 10.mp3", "Kapitel 2.mp3", "kapitel 1.mp3"];

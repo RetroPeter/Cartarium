@@ -478,9 +478,6 @@ class LEn extends L {
   String get writtenToFile => 'Written to the file.';
 
   @override
-  String get lockedHint => 'Edited by hand · protected during scans';
-
-  @override
   String get markRead => 'Mark as read';
 
   @override
@@ -1643,6 +1640,9 @@ class LEn extends L {
   String get collapseSeries => 'Collapse series';
 
   @override
+  String get seriesNumberOnCover => 'Series number on cover';
+
+  @override
   String get randomBook => 'Random book';
 
   @override
@@ -1695,17 +1695,65 @@ class LEn extends L {
   String get wishlistRemoved => 'Removed from your wishlist';
 
   @override
-  String get fieldLocked => 'Locked – kept when re-reading from the file';
+  String get fieldLocked => 'Locked – scans and matching leave this alone';
+
+  @override
+  String get fieldLockedByEdit => 'Changed by hand – locked when you save';
 
   @override
   String get fieldUnlocked => 'Lock';
+
+  @override
+  String get lockAll => 'Lock all';
+
+  @override
+  String get unlockAll => 'Unlock all';
+
+  @override
+  String get locks => 'Locks';
+
+  @override
+  String lockAllConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Lock every detail of the $count books?',
+      one: 'Lock every detail of this book?',
+    );
+    return '$_temp0 Scans and matching will no longer change them.';
+  }
+
+  @override
+  String unlockAllConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Open every lock of the $count books?',
+      one: 'Open every lock of this book?',
+    );
+    return '$_temp0 Scans and matching may change the details again.';
+  }
+
+  @override
+  String get locksAlreadySo => 'That is already the case for all books.';
+
+  @override
+  String get rereadLibrary => 'Re-read from the files';
+
+  @override
+  String rereadLibraryConfirm(String name) {
+    return 'Re-read all metadata of the library “$name” from its files?\n\nThis removes every lock in this library. What the files contain replaces the details in Cartarium, including what you entered by hand. Details that exist only in Cartarium stay.';
+  }
+
+  @override
+  String get rereadLibraryAction => 'Re-read';
 
   @override
   String get coverLock => 'Cover';
 
   @override
   String get lockHint =>
-      'Locked fields (padlock) stay as you entered them, even when re-reading from the file.';
+      'What you change by hand is locked when you save (padlock). Neither scans nor matching change locked details.';
 
   @override
   String get applyMetadata => 'Apply details';
@@ -2073,7 +2121,7 @@ class LEn extends L {
 
   @override
   String get bulkLockHint =>
-      'Changed books are locked so the next scan does not overwrite them.';
+      'What you change here is locked: scans and matching leave it alone.';
 
   @override
   String get preview => 'Preview';
@@ -2232,7 +2280,7 @@ class LEn extends L {
 
   @override
   String get settingsWriteFilesHint =>
-      'Also write the details straight into the book file when saving: EPUB (including your own cover and the ISBN), CBZ (as ComicInfo.xml), PDF (title, authors, description, genres) and audiobooks. They then survive re-adding the library. CBR and CB7 cannot be written. When off, the file stays unchanged until you choose “Write to file”.';
+      'Also write every change straight into the book file: when saving, in bulk changes, in matching, when importing from the inbox and when renaming or removing authors, series and genres. Written are EPUB (including your own cover and the ISBN), CBZ (as ComicInfo.xml), PDF (title, authors, description, genres) and audiobooks. The details then survive re-reading the library. CBR, CB7, MOBI, AZW3 and FB2 cannot be written; if you wish, their details go into a file beside them. When off, the file stays unchanged until you choose “Write to file”.';
 
   @override
   String get settingWriteOnSave => 'Also write to the file when saving';
@@ -2811,6 +2859,52 @@ class LEn extends L {
       'Needs considerably more processing power, memory and disk access. On weaker NAS devices the server responds more slowly during the scan. Still only one library is scanned at a time.';
 
   @override
+  String get settingWriteSidecar => 'Otherwise put a file beside it';
+
+  @override
+  String get settingWriteSidecarHint =>
+      'For formats that cannot be written: MOBI, AZW3, FB2, CBR and CB7. Example: Book.mobi.opf';
+
+  @override
+  String get settingsConvertComics => 'Convert comics';
+
+  @override
+  String get settingsConvertComicsHint =>
+      'A CBZ can be written and opens in the reader at once, CBR and CB7 cannot. What cannot be converted (password, damaged, name already taken) stays as it is and is listed in the log.';
+
+  @override
+  String get settingConvertComics => 'Convert CBR and CB7 to CBZ';
+
+  @override
+  String get settingConvertComicsHint =>
+      'When scanning and when importing from the inbox.';
+
+  @override
+  String get settingConvertComicsWarning =>
+      'The original is deleted as soon as the new CBZ has been checked. This cannot be undone.';
+
+  @override
+  String convertComicsConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count comics will be converted at the next scan.',
+      one: '1 comic will be converted at the next scan.',
+      zero: 'There is no CBR or CB7 in the libraries at the moment.',
+    );
+    return 'Convert CBR and CB7 to CBZ?\n\n$_temp0 New ones arrive as CBZ from now on. The originals are deleted as soon as the new file has been checked. This cannot be undone.';
+  }
+
+  @override
+  String get convertComicsAction => 'Convert';
+
+  @override
+  String get auditComicsConverted => 'Comics converted to CBZ';
+
+  @override
+  String get auditComicsNotConverted => 'Comics not converted';
+
+  @override
   String taskAutoMatch(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2863,6 +2957,9 @@ class LEn extends L {
 
   @override
   String get auditNameRemoved => 'Name removed';
+
+  @override
+  String get auditLibraryReread => 'Library re-read from the files';
 
   @override
   String get auditBookSent => 'Sent to eReader';

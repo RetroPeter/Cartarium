@@ -223,7 +223,7 @@ fn write_fields<W: Write>(w: &mut Writer<W>, f: &Fields) -> std::io::Result<()> 
 }
 
 /// Neue OPF-Datei: alles bleibt, nur die von uns verwalteten Angaben werden ersetzt.
-fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
+pub(super) fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
     let gone = replaced_ids(opf)?;
     let mut reader = Reader::from_str(opf);
     let mut writer = Writer::new(Vec::new());

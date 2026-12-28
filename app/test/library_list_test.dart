@@ -139,6 +139,26 @@ void main() {
     expect(done, [(1, LibraryAction.mode), (2, LibraryAction.delete)]);
   });
 
+  testWidgets('„Neu aus den Dateien einlesen“ je Bibliothek', (t) async {
+    final done = await show(t, const Size(1000, 1400), libraries);
+    final reread = find.byTooltip('Neu aus den Dateien einlesen');
+    expect(reread, findsNWidgets(libraries.length));
+    // In der Reihenfolge der Liste: Romane, Kinderbücher, Mangas, Ratgeber, Krimis
+    await t.tap(reread.first);
+    // Während des Einlesens gesperrt
+    await t.tap(reread.at(3));
+    expect(done, [(2, LibraryAction.reread)]);
+  });
+
+  testWidgets('Handy: „Neu aus den Dateien einlesen“ steht im Menü', (t) async {
+    final done = await show(t, const Size(340, 1400), libraries);
+    await t.tap(find.byTooltip('Aktionen').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Neu aus den Dateien einlesen'));
+    await t.pumpAndSettle();
+    expect(done, [(2, LibraryAction.reread)]);
+  });
+
   testWidgets('ohne festgelegte Art: eigene Gruppe mit Hinweis ganz oben', (
     t,
   ) async {

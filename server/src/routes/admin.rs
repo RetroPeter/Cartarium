@@ -39,6 +39,11 @@ const SETTINGS: &[(&str, bool)] = &[
     ("max_upload_mb", false),
     // „true“: Schneller Bibliotheksscan, mehrere Bücher gleichzeitig lesen
     ("fast_scan", false),
+    // „true“: Was sich nicht beschreiben lässt (CBR, CB7, MOBI, AZW3, FB2), bekommt die Angaben
+    // in eine Datei daneben; wirkt zusammen mit `write_on_save`
+    ("write_sidecar", false),
+    // „true“: CBR und CB7 beim Einlesen und bei der Übernahme aus dem Eingang in CBZ umwandeln
+    ("convert_comics", false),
 ];
 const MAX_SETTING_LEN: usize = 2048;
 pub const DEFAULT_NAMING_PATTERN: &str = "{author}/{title}";
@@ -52,12 +57,18 @@ pub async fn setting(db: &SqlitePool, key: &str) -> ApiResult<Option<String>> {
     )
 }
 
-/// Schreibt einen Protokolleintrag. Ein Fehler hier darf die eigentliche Aktion nicht scheitern lassen.
-pub async fn audit(db: &SqlitePool, user_id: i64, action: &str, detail: impl AsRef<str>) {
+/// Schreibt einen Protokolleintrag; ohne Benutzer (`None`) für das, was der Server von sich
+/// aus tut. Ein Fehler hier darf die eigentliche Aktion nicht scheitern lassen.
+pub async fn audit(
+    db: &SqlitePool,
+    user_id: impl Into<Option<i64>>,
+    action: &str,
+    detail: impl AsRef<str>,
+) {
     let result = sqlx::query(
         "INSERT INTO audit_log (user_id, action, detail, created_at) VALUES (?, ?, ?, ?)",
     )
-    .bind(user_id)
+    .bind(user_id.into())
     .bind(action)
     .bind(detail.as_ref())
     .bind(now())
@@ -141,6 +152,18 @@ pub async fn update_settings(
     let keys: Vec<&str> = changes.keys().map(String::as_str).collect();
     audit(&state.db, admin.id, "settings_changed", keys.join(", ")).await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Wie viele Comics „CBR und CB7 in CBZ umwandeln“ beim nächsten Einlesen beträfe
+pub async fn convertible_comics(
+    State(state): State<AppState>,
+    _: Admin,
+) -> ApiResult<Json<serde_json::Value>> {
+    let count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM book_files WHERE format IN ('cbr', 'cb7')")
+            .fetch_one(&state.db)
+            .await?;
+    Ok(Json(serde_json::json!({ "count": count })))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
