@@ -1,45 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
-import '../core/repository.dart';
 import '../core/scope.dart';
 import '../core/texts.dart';
-import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import 'match.dart';
+import 'match_fields.dart';
 import 'match_widgets.dart';
 
-/// Felder, die ein Treffer liefern kann, in der Reihenfolge der Anzeige
-const matchFields = [
-  'title',
-  'authors',
-  'narrators',
-  'series',
-  'publisher',
-  'tags',
-  'published',
-  'isbn',
-  'language',
-  'description',
-  'cover',
-];
-
-String matchFieldLabel(L l, String field) => switch (field) {
-  'title' => l.title,
-  'authors' => l.authors,
-  'narrators' => l.narrators,
-  'series' => l.mainSeries,
-  'publisher' => l.publisher,
-  'tags' => l.tags,
-  'published' => l.published,
-  'isbn' => l.isbn,
-  'language' => l.language,
-  'description' => l.description,
-  'cover' => l.cover,
-  // Unbekanntes Feld lieber roh zeigen als falsch benennen
-  _ => field,
-};
+export 'match_fields.dart';
 
 String providerName(String id) => switch (id) {
   'open_library' => 'Open Library',
@@ -50,74 +20,6 @@ String providerName(String id) => switch (id) {
   'comic_vine' => 'Comic Vine',
   _ => id,
 };
-
-/// Wert eines Treffers für ein Feld, als Text wie im Formular
-String? hitValue(MetadataResult r, String field) => switch (field) {
-  'title' => r.title,
-  'authors' => r.authors.isEmpty ? null : r.authors.join(', '),
-  'narrators' => r.narrators.isEmpty ? null : r.narrators.join(', '),
-  'series' => r.series?.label,
-  'publisher' => r.publisher,
-  'tags' => r.tags.isEmpty ? null : r.tags.join(', '),
-  'published' => r.published,
-  'isbn' => r.isbn,
-  'language' => r.language,
-  'description' => r.description,
-  _ => r.coverUrl,
-};
-
-/// Was gerade im Buch steht; Cover nur als „vorhanden“
-class MatchCurrent {
-  const MatchCurrent({
-    required this.bookId,
-    required this.values,
-    required this.hasCover,
-    this.locked = const {},
-  });
-
-  /// Feld → Text, wie im Formular
-  final Map<String, String> values;
-  final int bookId;
-  final bool hasCover;
-  final Set<String> locked;
-
-  /// Sprecher nur bei Hörbüchern (dann steht der Schlüssel in [values])
-  bool offers(String field) =>
-      field != 'narrators' || values.containsKey('narrators');
-
-  bool isEmpty(String field) =>
-      field == 'cover' ? !hasCover : (values[field] ?? '').trim().isEmpty;
-
-  bool same(String field, String? offered) {
-    if (field == 'cover' || offered == null) return false;
-    // Genres: gleich, wenn nichts Neues dazukäme
-    if (field == 'tags') {
-      final now = _tags(values['tags'] ?? '');
-      return _tags(
-        offered,
-      ).every((t) => now.any((n) => n.toLowerCase() == t.toLowerCase()));
-    }
-    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s\-]'), '');
-    return norm(values[field] ?? '') == norm(offered);
-  }
-
-  static List<String> _tags(String text) => [
-    for (final t in text.split(','))
-      if (t.trim().isNotEmpty) t.trim(),
-  ];
-
-  /// Vorauswahl: angebotene Felder, die nicht gesperrt und nicht gleich sind;
-  /// mit `onlyEmpty` nur die bisher leeren
-  Set<String> preset(MetadataResult r, {required bool onlyEmpty}) => {
-    for (final f in matchFields)
-      if (hitValue(r, f) case final v? when v.isNotEmpty && offers(f))
-        if (!locked.contains(f) &&
-            !same(f, v) &&
-            // Genres kommen nur dazu, nichts wird überschrieben
-            (!onlyEmpty || isEmpty(f) || f == 'tags'))
-          f,
-  };
-}
 
 /// Online-Abgleich mit allen eingerichteten Quellen. Ohne [current] wählt ein Tipp den
 /// Treffer direkt (z. B. im Eingang); mit [current] folgt der Vergleich Feld für Feld.
@@ -160,23 +62,11 @@ class _MatchPanelState extends State<MatchPanel> {
   /// Treffer ohne die herausgenommenen Genres
   MetadataResult _kept(MetadataResult r) => _dropTags.isEmpty
       ? r
-      : MetadataResult(
-          provider: r.provider,
-          title: r.title,
-          authors: r.authors,
-          narrators: r.narrators,
-          series: r.series,
+      : r.copyWith(
           tags: [
             for (final t in r.tags)
               if (!_dropTags.contains(t)) t,
           ],
-          publisher: r.publisher,
-          description: r.description,
-          published: r.published,
-          isbn: r.isbn,
-          language: r.language,
-          coverUrl: r.coverUrl,
-          issueCount: r.issueCount,
         );
   bool _onlyEmpty = true;
 
@@ -224,15 +114,44 @@ class _MatchPanelState extends State<MatchPanel> {
     }, onError: (_) {});
   }
 
-  void _openHit(int i) {
+  /// Lädt nach, was die Quelle erst auf Nachfrage liefert (Comic Vine: Mitwirkende und
+  /// Handlungsbögen eines Hefts). Klappt das nicht, bleibt der Treffer, wie er ist.
+  Future<MetadataResult> _detailed(int i) async {
+    final hit = _loaded[i];
+    final full = await detailedHit(context.repo, hit);
+    // Nichts Neues? Oder inzwischen neu gesucht? Dann gehört die Antwort zu keinem
+    // Treffer mehr
+    if (identical(full, hit) ||
+        !mounted ||
+        i >= _loaded.length ||
+        !identical(_loaded[i], hit)) {
+      return hit.result;
+    }
+    setState(() => _loaded = [..._loaded]..[i] = full);
+    return full.result;
+  }
+
+  Future<void> _openHit(int i) async {
     final current = widget.current;
-    final hit = _loaded[i].result;
-    if (current == null) return widget.onApply(hit, matchFields.toSet());
+    if (current == null) {
+      final hit = await _detailed(i);
+      if (mounted) widget.onApply(hit, matchFields.toSet());
+      return;
+    }
+    final known = _loaded[i].result;
+    Set<String> preset(MetadataResult r) =>
+        current.preset(r, onlyEmpty: _onlyEmpty);
     setState(() {
       _open = i;
       _dropTags.clear();
-      _take = current.preset(hit, onlyEmpty: _onlyEmpty);
+      _take = preset(known);
     });
+    final full = await _detailed(i);
+    if (!mounted || _open != i || identical(full, known)) return;
+    // Was erst jetzt bekannt ist, kommt zur Vorauswahl dazu; schon Gewähltes bleibt
+    setState(
+      () => _take = {..._take, ...preset(full).difference(preset(known))},
+    );
   }
 
   @override
@@ -378,11 +297,6 @@ class _MatchPanelState extends State<MatchPanel> {
       _onlyEmpty = onlyEmpty;
       _take = current.preset(r, onlyEmpty: onlyEmpty);
     });
-    void go(int i) => setState(() {
-      _open = i;
-      _dropTags.clear();
-      _take = current.preset(_loaded[i].result, onlyEmpty: _onlyEmpty);
-    });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -406,7 +320,7 @@ class _MatchPanelState extends State<MatchPanel> {
             ),
             IconButton(
               tooltip: l.previous,
-              onPressed: index > 0 ? () => go(index - 1) : null,
+              onPressed: index > 0 ? () => _openHit(index - 1) : null,
               icon: const Icon(Icons.chevron_left),
             ),
             Text(
@@ -416,7 +330,7 @@ class _MatchPanelState extends State<MatchPanel> {
             IconButton(
               tooltip: l.next,
               onPressed: index < _loaded.length - 1
-                  ? () => go(index + 1)
+                  ? () => _openHit(index + 1)
                   : null,
               icon: const Icon(Icons.chevron_right),
             ),
@@ -429,10 +343,10 @@ class _MatchPanelState extends State<MatchPanel> {
                 CoverCompare(
                   current: current,
                   title: widget.target.title,
-                  url: r.coverUrl!,
+                  covers: r.covers,
                   square: widget.target.audiobook,
                   take: _take.contains('cover'),
-                  locked: current.locked.contains('cover'),
+                  locked: current.isLocked('cover'),
                   onTake: (on) => setState(
                     () => on ? _take.add('cover') : _take.remove('cover'),
                   ),
@@ -441,14 +355,10 @@ class _MatchPanelState extends State<MatchPanel> {
                 if (f != 'cover' && hitValue(r, f) != null && current.offers(f))
                   MatchFieldRow(
                     label: matchFieldLabel(l, f),
-                    now: f == 'published'
-                        ? displayDate(l, current.values[f] ?? '')
-                        : current.values[f] ?? '',
-                    offered: f == 'published'
-                        ? displayDate(l, hitValue(r, f)!)
-                        : hitValue(r, f)!,
+                    now: matchDisplay(l, f, current.values[f] ?? ''),
+                    offered: matchDisplay(l, f, hitValue(r, f)!),
                     same: current.same(f, hitValue(r, f)),
-                    locked: current.locked.contains(f),
+                    locked: current.isLocked(f),
                     take: _take.contains(f),
                     onTake: (on) =>
                         setState(() => on ? _take.add(f) : _take.remove(f)),
@@ -809,8 +719,9 @@ class MatchFieldRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               leadBox,
+              // Breit genug für „Handlungsbogen“ und „Cover-Zeichner“
               SizedBox(
-                width: 110,
+                width: 126,
                 child: Padding(padding: lineTop, child: labelText),
               ),
               Expanded(
@@ -893,52 +804,3 @@ Future<T?> showMatchDialog<T>(
     },
   );
 }
-
-/// Werte aus dem Formular in der Form, die der Abgleich vergleicht
-MatchCurrent matchCurrentOf(BookDetail b, {Set<String>? locked}) =>
-    MatchCurrent(
-      bookId: b.id,
-      hasCover: b.hasCover,
-      locked: locked ?? b.lockedFields,
-      values: {
-        'title': b.title,
-        'authors': b.authors.join(', '),
-        if (b.kind.isAudio) 'narrators': b.narrators.join(', '),
-        'series': b.series.firstOrNull?.label ?? '',
-        'publisher': b.publisher ?? '',
-        'tags': b.tags.join(', '),
-        'published': b.published ?? '',
-        'isbn': b.isbn ?? '',
-        'language': b.language ?? '',
-        'description': b.description ?? '',
-      },
-    );
-
-/// Übernommene Felder als Änderung für den Server. Eine übernommene Reihe ersetzt
-/// die Hauptreihe; weitere Reihen aus [series] bleiben.
-BookEdit editFromHit(
-  MetadataResult r,
-  Set<String> fields, {
-  required List<SeriesRef> series,
-  required List<String> tags,
-}) => BookEdit(
-  publisher: fields.contains('publisher') ? r.publisher : null,
-  tags: fields.contains('tags') && r.tags.isNotEmpty
-      ? mergeTags(tags, r.tags)
-      : null,
-  title: fields.contains('title') ? r.title : null,
-  authors: fields.contains('authors') && r.authors.isNotEmpty
-      ? r.authors
-      : null,
-  narrators: fields.contains('narrators') && r.narrators.isNotEmpty
-      ? r.narrators
-      : null,
-  series: fields.contains('series') && r.series != null
-      ? [r.series!, ...series.skip(1)]
-      : null,
-  published: fields.contains('published') ? r.published : null,
-  isbn: fields.contains('isbn') ? r.isbn : null,
-  language: fields.contains('language') ? r.language : null,
-  description: fields.contains('description') ? r.description : null,
-  coverUrl: fields.contains('cover') ? r.coverUrl : null,
-);

@@ -459,7 +459,6 @@ class _StepState extends State<_Step> {
   MatchCurrent? _current;
   Object? _error;
   Set<String> _take = {};
-  var _showAll = false;
 
   @override
   void initState() {
@@ -484,7 +483,7 @@ class _StepState extends State<_Step> {
                   hit,
                   onlyEmpty: !widget.item.overwrite,
                 ))
-                  if (widget.item.fields.contains(f)) f,
+                  if (widget.item.uses(f)) f,
               };
       });
     } catch (e) {
@@ -494,6 +493,12 @@ class _StepState extends State<_Step> {
 
   void _toggle(String field, bool on) =>
       setState(() => on ? _take.add(field) : _take.remove(field));
+
+  /// Gilt, bis man es wieder umstellt: auch beim nächsten Buch und nach einem Neustart
+  Future<void> _setShowAll(bool on) async {
+    await context.app.settings.setMatchShowAll(on);
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -531,6 +536,7 @@ class _StepState extends State<_Step> {
     final item = widget.item;
     final hit = item.hit;
     final square = item.kind.isAudio;
+    final showAll = context.app.settings.matchShowAll;
     final source = [
       ...item.sources.map(providerName),
       if (item.score case final s?) '$s %',
@@ -541,7 +547,7 @@ class _StepState extends State<_Step> {
         for (final f in matchFields)
           if (f != 'cover' && current.offers(f))
             if (hitValue(hit, f) case final v? when v.isNotEmpty)
-              if (_showAll || !current.same(f, v)) (f, v),
+              if (showAll || !current.same(f, v)) (f, v),
     ];
     return Card(
       margin: EdgeInsets.zero,
@@ -584,34 +590,32 @@ class _StepState extends State<_Step> {
               ],
             ),
             const SizedBox(height: 12),
-            if (hit?.coverUrl case final url?)
+            if (hit != null && hit.coverUrl != null)
               CoverCompare(
                 current: current,
                 title: item.title,
-                url: url,
+                covers: hit.covers,
                 square: square,
                 width: square ? 170 : 130,
                 take: _take.contains('cover'),
-                locked: current.locked.contains('cover'),
+                locked: current.isLocked('cover'),
                 onTake: (on) => _toggle('cover', on),
               ),
             for (final (f, v) in rows)
               MatchFieldRow(
                 label: matchFieldLabel(l, f),
-                now: f == 'published'
-                    ? displayDate(l, current.values[f] ?? '')
-                    : current.values[f] ?? '',
-                offered: f == 'published' ? displayDate(l, v) : v,
+                now: matchDisplay(l, f, current.values[f] ?? ''),
+                offered: matchDisplay(l, f, v),
                 same: current.same(f, v),
-                locked: current.locked.contains(f),
+                locked: current.isLocked(f),
                 take: _take.contains(f),
                 onTake: (on) => _toggle(f, on),
               ),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
-                onPressed: () => setState(() => _showAll = !_showAll),
-                child: Text(_showAll ? l.matchShowDiff : l.matchShowAll),
+                onPressed: () => _setShowAll(!showAll),
+                child: Text(showAll ? l.matchShowDiff : l.matchShowAll),
               ),
             ),
           ],

@@ -18,17 +18,24 @@ const _allProviders = [
   'audible',
 ];
 
-/// Felder, die der Abgleich füllen darf (Autoren nie)
-const _fields = [
+/// Felder, die der Abgleich füllen darf (Autoren nie), passend zur Art der Bibliothek.
+/// Ohne festgelegte Art (Bibliothek von vor 1.6.3) stehen alle zur Wahl.
+List<String> _fieldsFor(BookKind? kind) => [
   'title',
+  'subtitle',
   'cover',
   'description',
   'tags',
   'publisher',
+  'edition',
   'series',
+  if (kind == null || kind == BookKind.comic) 'arcs',
+  'credits',
   'published',
   'isbn',
   'language',
+  if (kind == null || kind.isAudio) ...['abridgement', 'duration'],
+  if (kind == null || !kind.isAudio) 'page_count',
 ];
 
 /// Einstellung des automatischen Abgleichs für eine Bibliothek (nur Admins)
@@ -197,7 +204,7 @@ class _AutoMatchSettingsPageState extends State<AutoMatchSettingsPage> {
           const SizedBox(height: 6),
           Wrap(
             children: [
-              for (final f in _fields)
+              for (final f in _fieldsFor(widget.library.kind))
                 SizedBox(
                   width: 220,
                   child: CheckboxListTile(

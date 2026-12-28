@@ -226,12 +226,28 @@ pub fn merge(target: &Target, found: Vec<Candidate>, number_bonus: bool) -> Vec<
             let mut it = group.into_iter();
             let mut merged = it.next().expect("Gruppe ist nie leer");
             for c in it {
+                fill(&mut merged.subtitle, c.subtitle);
+                fill(&mut merged.edition, c.edition);
+                fill(&mut merged.abridgement, c.abridgement);
                 fill(&mut merged.publisher, c.publisher);
                 fill(&mut merged.description, c.description);
                 fill(&mut merged.published, c.published);
                 fill(&mut merged.isbn, c.isbn);
                 fill(&mut merged.language, c.language);
-                fill(&mut merged.cover_url, c.cover_url);
+                // Das erste Cover bleibt die Vorschau; die übrigen stehen zur Wahl,
+                // übernommen wird das größte (`providers::cover::best`)
+                match c.cover_url.filter(|url| !url.is_empty()) {
+                    Some(url) if merged.cover_url.as_deref().is_none_or(str::is_empty) => {
+                        merged.cover_url = Some(url)
+                    }
+                    Some(url)
+                        if merged.cover_url.as_ref() != Some(&url)
+                            && !merged.cover_urls.contains(&url) =>
+                    {
+                        merged.cover_urls.push(url)
+                    }
+                    _ => {}
+                }
                 if merged.series.is_none() {
                     merged.series = c.series;
                 }
@@ -239,12 +255,19 @@ pub fn merge(target: &Target, found: Vec<Candidate>, number_bonus: bool) -> Vec<
                     (&mut merged.authors, c.authors),
                     (&mut merged.narrators, c.narrators),
                     (&mut merged.tags, c.tags),
+                    (&mut merged.arcs, c.arcs),
                 ] {
                     if own.is_empty() {
                         *own = other;
                     }
                 }
+                for (role, people) in c.credits {
+                    merged.credits.entry(role).or_insert(people);
+                }
+                merged.page_count = merged.page_count.or(c.page_count);
+                merged.duration_ms = merged.duration_ms.or(c.duration_ms);
                 merged.issue_count = merged.issue_count.or(c.issue_count);
+                merged.detail = merged.detail.take().or(c.detail);
             }
             let score = score(target, &merged, number_bonus);
             Hit {
@@ -278,16 +301,25 @@ pub fn lead(hits: &[Hit]) -> u8 {
         .map_or(best.score, |h| best.score.saturating_sub(h.score))
 }
 
-/// Comics: Reihe (sonst Titel) und Heftnummer müssen zum Buch passen
-/// Eine Reihe aus dem Treffer passt nur, wenn ihre Nummer die des Buchs ist
-/// (aus dem Titel-Präfix oder der eigenen Reihe).
-pub fn series_fits(target: &Target, series: Option<&SeriesHit>) -> bool {
-    match (target.wanted_number(), series.and_then(|s| s.number)) {
+/// Quellen, deren Reihen echte Erzählreihen sind und keine Verlagsreihen („Klassiker 21“)
+const STORY_SERIES: &[&str] = &["audible", "hardcover"];
+
+/// Passt die Reihe des Treffers zum Buch? Kennt das Buch seinen Band (aus der eigenen Reihe
+/// oder der Nummer vor dem Titel), muss die Nummer stimmen. Ohne bekannten Band bleibt nur
+/// die Reihe von Audible und Hardcover: Die Kataloge (DNB, Google, Open Library) nennen
+/// dort oft die Verlagsreihe.
+pub fn series_fits(target: &Target, c: &Candidate) -> bool {
+    let Some(series) = &c.series else {
+        return false;
+    };
+    match (target.wanted_number(), series.number) {
         (Some(want), Some(got)) => (want - got).abs() < f64::EPSILON,
-        _ => false,
+        (Some(_), None) => false,
+        (None, _) => STORY_SERIES.contains(&c.provider),
     }
 }
 
+/// Comics: Reihe (sonst Titel) und Heftnummer müssen zum Buch passen
 pub fn issue_matches(target: &Target, series: Option<&SeriesHit>) -> bool {
     let Some(hit) = series else { return false };
     let own = letters(target.series.as_deref().unwrap_or(target.search_title()));
@@ -307,16 +339,8 @@ mod tests {
             provider,
             title: title.into(),
             authors: vec![author.into()],
-            narrators: Vec::new(),
-            series: None,
-            tags: Vec::new(),
-            publisher: None,
-            description: None,
             published: Some(year.into()),
-            language: None,
-            isbn: None,
-            cover_url: None,
-            issue_count: None,
+            ..Candidate::default()
         }
     }
 
@@ -333,19 +357,39 @@ mod tests {
     }
 
     #[test]
-    fn series_only_with_matching_number() {
-        let hit = |n: Option<f64>| SeriesHit {
-            name: "Klassiker".into(),
-            number: n,
+    fn series_needs_the_matching_number_or_a_story_source() {
+        let hit = |provider, n: Option<f64>| Candidate {
+            series: Some(SeriesHit {
+                name: "Klassiker".into(),
+                number: n,
+            }),
+            ..cand(provider, "Titel", "Autor", "2020")
         };
-        assert!(series_fits(&borkum(), Some(&hit(Some(5.0)))));
-        assert!(!series_fits(&borkum(), Some(&hit(Some(21.0)))));
-        assert!(!series_fits(&borkum(), Some(&hit(None))));
+        // Das Buch kennt seinen Band (005): Die Nummer muss stimmen, bei jeder Quelle
+        for provider in ["dnb", "audible"] {
+            assert!(series_fits(&borkum(), &hit(provider, Some(5.0))));
+            assert!(!series_fits(&borkum(), &hit(provider, Some(21.0))));
+            assert!(!series_fits(&borkum(), &hit(provider, None)));
+        }
+        // Ohne bekannten Band: Verlagsreihen der Kataloge fallen weg, Erzählreihen bleiben
         let plain = Target {
-            title: "Effi Briest".into(),
+            title: "Der Tote im Eisfach".into(),
             ..borkum()
         };
-        assert!(!series_fits(&plain, Some(&hit(Some(21.0)))));
+        for provider in ["dnb", "google", "open_library", "comic_vine"] {
+            assert!(
+                !series_fits(&plain, &hit(provider, Some(21.0))),
+                "{provider}"
+            );
+        }
+        for provider in ["audible", "hardcover"] {
+            assert!(series_fits(&plain, &hit(provider, Some(6.0))), "{provider}");
+            assert!(series_fits(&plain, &hit(provider, None)), "{provider}");
+        }
+        assert!(!series_fits(
+            &plain,
+            &cand("audible", "Titel", "Autor", "2020")
+        ));
     }
 
     #[test]
@@ -407,6 +451,85 @@ mod tests {
         assert_eq!((hits[0].score, hits[1].score), (90, 90));
         // Gauner: Titel teilt nur „borkumer“ (1 von 3 Wörtern) → 17 + 30 = 47
         assert_eq!(lead(&hits), 90 - 47);
+    }
+
+    #[test]
+    fn merging_fills_gaps_and_collects_every_cover() {
+        let isbn = Some("9783150069616".to_owned());
+        let dnb = Candidate {
+            isbn: isbn.clone(),
+            publisher: Some("Reclam".into()),
+            description: Some("Text".into()),
+            edition: Some("2. Auflage".into()),
+            page_count: Some(348),
+            cover_url: Some("https://portal.dnb.de/opac/mvb/cover?isbn=9783150069616".into()),
+            ..cand("dnb", "Effi Briest", "Theodor Fontane", "1896")
+        };
+        let google = Candidate {
+            isbn: isbn.clone(),
+            subtitle: Some("Roman".into()),
+            page_count: Some(350),
+            cover_url: Some("https://books.google.com/books/content?id=1".into()),
+            ..cand("google", "Effi Briest", "Theodor Fontane", "1896")
+        };
+        let comic = Candidate {
+            isbn,
+            detail: Some("comic_vine:1".into()),
+            cover_url: Some("https://books.google.com/books/content?id=1".into()),
+            ..cand("comic_vine", "Effi Briest", "Theodor Fontane", "1896")
+        };
+        let target = Target {
+            title: "Effi Briest".into(),
+            ..borkum()
+        };
+        let hits = merge(&target, vec![google, dnb, comic], true);
+        assert_eq!(hits.len(), 1);
+        let hit = &hits[0].result;
+        assert_eq!(
+            hit.provider, "dnb",
+            "der Eintrag mit den meisten Angaben trägt"
+        );
+        assert_eq!(hit.subtitle.as_deref(), Some("Roman"));
+        assert_eq!(hit.edition.as_deref(), Some("2. Auflage"));
+        assert_eq!(hit.page_count, Some(348));
+        assert_eq!(hit.detail.as_deref(), Some("comic_vine:1"));
+        assert_eq!(
+            hit.cover_urls,
+            ["https://books.google.com/books/content?id=1"],
+            "jedes andere Cover einmal"
+        );
+    }
+
+    /// Hardcover nennt den Verlag erst auf Nachfrage. Kennt ihn zur selben ISBN schon eine
+    /// andere Quelle, bleibt die Abfrage aus; allein braucht der Treffer sie.
+    #[test]
+    fn a_known_publisher_saves_the_question_to_hardcover() {
+        let isbn = Some("9783150069616".to_owned());
+        let hardcover = Candidate {
+            isbn: isbn.clone(),
+            detail: Some("hardcover:9783150069616".into()),
+            ..cand("hardcover", "Effi Briest", "Theodor Fontane", "1896")
+        };
+        let dnb = Candidate {
+            isbn,
+            publisher: Some("Reclam".into()),
+            ..cand("dnb", "Effi Briest", "Theodor Fontane", "1896")
+        };
+        let target = Target {
+            title: "Effi Briest".into(),
+            ..borkum()
+        };
+        let alone = merge(&target, vec![hardcover.clone()], true);
+        assert_eq!(
+            alone[0].result.open_detail(true),
+            Some("hardcover:9783150069616")
+        );
+        for order in [vec![hardcover.clone(), dnb.clone()], vec![dnb, hardcover]] {
+            let hits = merge(&target, order, true);
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].result.publisher.as_deref(), Some("Reclam"));
+            assert_eq!(hits[0].result.open_detail(true), None);
+        }
     }
 
     #[test]

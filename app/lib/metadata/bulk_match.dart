@@ -17,6 +17,10 @@ const sureScore = 80;
 /// Höchstens so viele Bücher auf einmal online abgleichen (die Quellen begrenzen Anfragen)
 const maxBulkMatch = 50;
 
+/// Abstand zwischen Suche und Nachfrage: Comic Vine bittet um höchstens eine Abfrage je
+/// Sekunde und sperrt sonst für eine Stunde
+const _detailPause = Duration(seconds: 1);
+
 class _Row {
   _Row(this.book);
   final BookDetail book;
@@ -87,16 +91,20 @@ class _BulkMatchState extends State<BulkMatch> {
             for (final p in _providers)
               if (!target.offByDefault.contains(p)) p,
           ];
-          r.hits = (await searchAll(repo, target, query, sources)).hits;
-          if (r.hits!.isEmpty && query != target.query) {
-            r.hits = (await searchAll(
-              repo,
-              target,
-              target.query,
-              sources,
-            )).hits;
+          var hits = (await searchAll(repo, target, query, sources)).hits;
+          if (hits.isEmpty && query != target.query) {
+            hits = (await searchAll(repo, target, target.query, sources)).hits;
           }
-          _choose(r, r.hits!.firstOrNull);
+          // Zeichner, Handlungsbögen und Verlag kosten eine eigene Abfrage: nur für den
+          // Vorschlag, also höchstens eine je Buch
+          if (hits.firstOrNull case final best?
+              when best.result.openDetail != null) {
+            await Future<void>.delayed(_detailPause);
+            if (!mounted) return;
+            hits = [await detailedHit(repo, best), ...hits.skip(1)];
+          }
+          r.hits = hits;
+          _choose(r, hits.firstOrNull);
         } catch (e) {
           r.error = e;
         }
@@ -140,6 +148,7 @@ class _BulkMatchState extends State<BulkMatch> {
               r.chosen!.result,
               r.fields,
               series: r.book.series,
+              arcs: r.book.arcs,
               tags: r.book.tags,
             ),
             [
@@ -148,12 +157,20 @@ class _BulkMatchState extends State<BulkMatch> {
                   field: f,
                   before: f == 'cover'
                       ? (r.book.hasCover ? context.l.coverPresent : '')
-                      : matchCurrentOf(r.book).values[f] ?? '',
+                      : matchDisplay(
+                          context.l,
+                          f,
+                          matchCurrentOf(r.book).values[f] ?? '',
+                        ),
                   after: f == 'cover'
                       ? context.l.matchNewCover
                       : f == 'tags'
                       ? mergeTags(r.book.tags, r.chosen!.result.tags).join(', ')
-                      : hitValue(r.chosen!.result, f) ?? '',
+                      : matchDisplay(
+                          context.l,
+                          f,
+                          hitValue(r.chosen!.result, f) ?? '',
+                        ),
                 ),
             ],
           ),

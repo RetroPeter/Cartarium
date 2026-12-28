@@ -30,22 +30,99 @@ class MetadataForm extends StatefulWidget {
   State<MetadataForm> createState() => _MetadataFormState();
 }
 
-class _SeriesRow {
-  _SeriesRow(String name, double? number, VoidCallback onChange)
-    : name = TextEditingController(text: name),
+/// Textfelder in der Reihenfolge des Formulars, mit den Schlüsseln des Abgleichs.
+/// Die Beschreibung steht für sich am Ende.
+const _textFields = [
+  'title',
+  'subtitle',
+  'authors',
+  'narrators',
+  ...creditRoles,
+  'tags',
+  'language',
+  'published',
+  'isbn',
+  'publisher',
+  'edition',
+  'description',
+];
+
+/// Felder mit mehreren Namen, durch Komma getrennt
+const _listFields = {'authors', 'narrators', 'tags', ...creditRoles};
+
+List<String> _split(String text) =>
+    text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+
+double? _number(String text) =>
+    double.tryParse(text.trim().replaceAll(',', '.'));
+
+/// Eine Zeile aus Name und Nummer: eine Reihe mit Band oder ein Handlungsbogen mit Teil
+class _EntryRow {
+  _EntryRow(SeriesRef? entry, VoidCallback onChange)
+    : name = TextEditingController(text: entry?.name ?? ''),
       number = TextEditingController(
-        text: number == null ? '' : formatNumber(number),
+        text: switch (entry?.number) {
+          final n? => formatNumber(n),
+          null => '',
+        },
       ) {
-    this.name.addListener(onChange);
-    this.number.addListener(onChange);
+    name.addListener(onChange);
+    number.addListener(onChange);
   }
 
   final TextEditingController name;
   final TextEditingController number;
 
+  /// `null`: leere Zeile; sie zählt weder als Änderung noch wird sie gespeichert
+  SeriesRef? get entry => switch (name.text.trim()) {
+    '' => null,
+    final name => SeriesRef(name, _number(number.text)),
+  };
+
   void dispose() {
     name.dispose();
     number.dispose();
+  }
+}
+
+/// Die Zeilen eines Buchs für Reihen oder Handlungsbögen. Eine leere Zeile steht immer da,
+/// damit das Feld gleich zu sehen ist.
+class _Entries {
+  _Entries(this.saved, this._onChange) {
+    reset();
+  }
+
+  final List<SeriesRef> saved;
+  final VoidCallback _onChange;
+  final rows = <_EntryRow>[];
+
+  List<SeriesRef> get entries => [for (final r in rows) ?r.entry];
+
+  bool get changed => _text(entries) != _text(saved);
+
+  static String _text(List<SeriesRef> list) =>
+      list.map((e) => '${e.name}#${e.number ?? ''}').join('|');
+
+  void add([SeriesRef? entry]) => rows.add(_EntryRow(entry, _onChange));
+
+  void removeAt(int i) {
+    rows.removeAt(i).dispose();
+    if (rows.isEmpty) add();
+  }
+
+  void set(List<SeriesRef> list) {
+    dispose();
+    rows.clear();
+    list.forEach(add);
+    if (rows.isEmpty) add();
+  }
+
+  void reset() => set(saved);
+
+  void dispose() {
+    for (final r in rows) {
+      r.dispose();
+    }
   }
 }
 
@@ -55,55 +132,34 @@ class _MetadataFormState extends State<MetadataForm>
   @override
   bool get wantKeepAlive => true;
 
-  late final _title = TextEditingController(text: widget.book.title);
-  late final _authors = TextEditingController(
-    text: widget.book.authors.join(', '),
-  );
-  late final _narrators = TextEditingController(
-    text: widget.book.narrators.join(', '),
-  );
-  late final _tags = TextEditingController(text: widget.book.tags.join(', '));
-  late final _description = TextEditingController(
-    text: widget.book.description ?? '',
-  );
-  late final _language = TextEditingController(
-    text: widget.book.language ?? '',
-  );
-  late final _published = TextEditingController(
-    text: widget.book.published ?? '',
-  );
-  late final _isbn = TextEditingController(text: widget.book.isbn ?? '');
-  late final _publisher = TextEditingController(
-    text: widget.book.publisher ?? '',
-  );
-  late final _series = _seriesRows(widget.book);
+  BookDetail get _book => widget.book;
+  bool get _audio => _book.kind.isAudio;
+  bool get _comic => _book.kind == BookKind.comic;
 
-  /// Reihen des Buchs; ohne Reihe eine leere Zeile, damit das Feld gleich da ist.
-  /// Leere Zeilen zählen weder als Änderung noch werden sie gespeichert.
-  List<_SeriesRow> _seriesRows(BookDetail b) => [
-    for (final s in b.series) _SeriesRow(s.name, s.number, _report),
-    if (b.series.isEmpty) _SeriesRow('', null, _report),
-  ];
-  String? _coverUrl;
+  /// Gespeicherter Stand als Text je Feld. Welche Felder es bei diesem Buch gibt
+  /// (Sprecher beim Hören, Zeichner bei Comics), entscheidet der Abgleich – so zeigen
+  /// Formular und Vergleich dieselben.
+  late final Map<String, String> _saved = matchCurrentOf(_book).values;
+  late final Map<String, TextEditingController> _text = {
+    for (final f in _textFields)
+      if (_saved[f] case final text?) f: TextEditingController(text: text),
+  };
+  late final _series = _Entries(_book.series, _report);
+  late final _arcs = _Entries(_book.arcs, _report);
+  late String _abridgement = _book.abridgement ?? '';
+
+  /// Aus dem Abgleich übernommen und noch nicht gespeichert; für sie gibt es kein
+  /// Eingabefeld: das Cover (mit seinen Fassungen bei den anderen Quellen) sowie
+  /// Seitenzahl und Dauer, wo die Datei keine liefert
+  List<String> _covers = const [];
+  int? _pageCount, _durationMs;
   bool _busy = false;
-  late final Set<String> _locked = {...widget.book.lockedFields};
-
-  List<TextEditingController> get _fields => [
-    _title,
-    _authors,
-    _narrators,
-    _tags,
-    _description,
-    _language,
-    _published,
-    _isbn,
-    _publisher,
-  ];
+  late final Set<String> _locked = {..._book.lockedFields};
 
   @override
   void initState() {
     super.initState();
-    for (final c in _fields) {
+    for (final c in _text.values) {
       c.addListener(_report);
     }
     _attach();
@@ -116,53 +172,30 @@ class _MetadataFormState extends State<MetadataForm>
     _attach();
   }
 
-  void _attach() => widget.guard.attach(
-    title: widget.book.title,
-    save: _save,
-    discard: _discard,
-  );
+  void _attach() =>
+      widget.guard.attach(title: _book.title, save: _save, discard: _discard);
 
-  /// Wie viele Felder vom gespeicherten Stand abweichen
-  int _changedCount() {
-    final b = widget.book;
-    final series = [
-      for (final s in _series)
-        if (s.name.text.trim().isNotEmpty)
-          '${s.name.text.trim()}#${s.number.text.trim().replaceAll(',', '.')}',
-    ].join('|');
-    final saved = [
-      for (final s in b.series)
-        '${s.name}#${s.number == null ? '' : formatNumber(s.number!).replaceAll(',', '.')}',
-    ].join('|');
-    return [
-      for (final c in _fields)
-        // Sprecher gibt es nur bei Hörbüchern
-        if (c != _narrators || b.kind.isAudio) _isChanged(c),
-      series != saved,
-      _coverUrl != null,
-      !_sameSet(_locked, b.lockedFields),
-    ].where((c) => c).length;
+  /// Weicht das Feld vom gespeicherten Stand ab? Listen (Autoren, Genres) ohne
+  /// Leerzeichen-Unterschiede
+  bool _isChanged(String field) {
+    final text = _text[field]!.text;
+    final now = _listFields.contains(field)
+        ? _split(text).join(', ')
+        : text.trim();
+    return now != _saved[field]!.trim();
   }
 
-  /// Weicht das Feld vom gespeicherten Stand ab? Listen (Autoren, Genres) ohne Leerzeichen-Unterschiede
-  bool _isChanged(TextEditingController c) {
-    final b = widget.book;
-    String list(List<String> v) => v.join(', ');
-    final (saved, isList) = switch (c) {
-      _ when c == _title => (b.title, false),
-      _ when c == _authors => (list(b.authors), true),
-      _ when c == _narrators => (list(b.narrators), true),
-      _ when c == _tags => (list(b.tags), true),
-      _ when c == _description => (b.description ?? '', false),
-      _ when c == _language => (b.language ?? '', false),
-      _ when c == _published => (b.published ?? '', false),
-      _ when c == _isbn => (b.isbn ?? '', false),
-      _ when c == _publisher => (b.publisher ?? '', false),
-      _ => (c.text, false),
-    };
-    final now = isList ? _split(c.text).join(', ') : c.text.trim();
-    return now != saved.trim();
-  }
+  /// Wie viele Angaben vom gespeicherten Stand abweichen
+  int _changedCount() => [
+    for (final f in _text.keys) _isChanged(f),
+    _series.changed,
+    _arcs.changed,
+    _abridgement != (_book.abridgement ?? ''),
+    _covers.isNotEmpty,
+    _pageCount != null,
+    _durationMs != null,
+    !_sameSet(_locked, _book.lockedFields),
+  ].where((c) => c).length;
 
   static bool _sameSet(Set<String> a, Set<String> b) =>
       a.length == b.length && a.containsAll(b);
@@ -173,27 +206,18 @@ class _MetadataFormState extends State<MetadataForm>
 
   /// Zurück auf den gespeicherten Stand
   void _discard() {
-    final b = widget.book;
     setState(() {
-      _title.text = b.title;
-      _authors.text = b.authors.join(', ');
-      _narrators.text = b.narrators.join(', ');
-      _tags.text = b.tags.join(', ');
-      _description.text = b.description ?? '';
-      _language.text = b.language ?? '';
-      _published.text = b.published ?? '';
-      _isbn.text = b.isbn ?? '';
-      _publisher.text = b.publisher ?? '';
-      for (final s in _series) {
-        s.dispose();
+      for (final MapEntry(key: field, value: c) in _text.entries) {
+        c.text = _saved[field]!;
       }
-      _series
-        ..clear()
-        ..addAll(_seriesRows(b));
-      _coverUrl = null;
+      _series.reset();
+      _arcs.reset();
+      _abridgement = _book.abridgement ?? '';
+      _covers = const [];
+      _pageCount = _durationMs = null;
       _locked
         ..clear()
-        ..addAll(b.lockedFields);
+        ..addAll(_book.lockedFields);
     });
     _report();
   }
@@ -201,50 +225,53 @@ class _MetadataFormState extends State<MetadataForm>
   @override
   void dispose() {
     widget.guard.detach(_save);
-    for (final c in _fields) {
+    for (final c in _text.values) {
       c.dispose();
     }
-    for (final s in _series) {
-      s.dispose();
-    }
+    _series.dispose();
+    _arcs.dispose();
     super.dispose();
   }
 
-  static List<String> _split(String text) =>
-      text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+  String? _trimmed(String field) => _text[field]?.text.trim();
+  List<String>? _names(String field) => switch (_text[field]) {
+    final c? => _split(c.text),
+    null => null,
+  };
 
   BookEdit _edit() => BookEdit(
-    title: _title.text.trim(),
-    authors: _split(_authors.text),
-    narrators: widget.book.kind.isAudio ? _split(_narrators.text) : null,
-    tags: _split(_tags.text),
-    series: [
-      for (final s in _series)
-        if (s.name.text.trim().isNotEmpty)
-          SeriesRef(
-            s.name.text.trim(),
-            double.tryParse(s.number.text.trim().replaceAll(',', '.')),
-          ),
-    ],
-    description: _description.text.trim(),
-    language: _language.text.trim(),
-    published: _published.text.trim(),
-    isbn: _isbn.text.trim(),
-    publisher: _publisher.text.trim(),
-    coverUrl: _coverUrl,
+    title: _trimmed('title'),
+    subtitle: _trimmed('subtitle'),
+    authors: _names('authors'),
+    narrators: _names('narrators'),
+    credits: {for (final role in creditRoles) role: ?_names(role)},
+    tags: _names('tags'),
+    series: _series.entries,
+    arcs: _comic ? _arcs.entries : null,
+    description: _trimmed('description'),
+    language: _trimmed('language'),
+    published: _trimmed('published'),
+    isbn: _trimmed('isbn'),
+    publisher: _trimmed('publisher'),
+    edition: _trimmed('edition'),
+    abridgement: _audio ? _abridgement : null,
+    pageCount: _pageCount,
+    durationMs: _durationMs,
+    coverUrl: _covers.firstOrNull,
+    coverUrls: _covers.skip(1).toList(),
     lockedFields: _locked,
   );
 
   Future<bool> _save() async {
-    if (_title.text.trim().isEmpty) {
+    if (_trimmed('title')!.isEmpty) {
       showMessage(context, context.l.fieldRequired);
       return false;
     }
     setState(() => _busy = true);
-    final cover = _coverUrl != null;
+    final cover = _covers.isNotEmpty;
     final ok = await run(
       context,
-      () => context.repo.editBook(widget.book.id, _edit()),
+      () => context.repo.editBook(_book.id, _edit()),
       success: context.l.saved,
     );
     if (!mounted) return ok;
@@ -261,7 +288,7 @@ class _MetadataFormState extends State<MetadataForm>
     setState(() => _busy = true);
     await run(
       context,
-      () => context.repo.writeToFile(widget.book.id),
+      () => context.repo.writeToFile(_book.id),
       success: context.l.writtenToFile,
     );
     if (mounted) setState(() => _busy = false);
@@ -272,34 +299,24 @@ class _MetadataFormState extends State<MetadataForm>
     final picked = await showMatchDialog<(MetadataResult, Set<String>)>(
       context,
       target: MatchTarget(
-        title: _title.text,
-        authors: _split(_authors.text),
-        isbn: _isbn.text,
-        published: _published.text,
-        audiobook: widget.book.kind.isAudio,
+        title: _text['title']!.text,
+        authors: _names('authors')!,
+        isbn: _text['isbn']!.text,
+        published: _text['published']!.text,
+        audiobook: _audio,
       ),
       current: MatchCurrent(
-        bookId: widget.book.id,
-        hasCover: widget.book.hasCover || _coverUrl != null,
+        bookId: _book.id,
+        hasCover: _book.hasCover || _covers.isNotEmpty,
         locked: _locked,
         values: {
-          'title': _title.text,
-          'authors': _authors.text,
-          if (widget.book.kind.isAudio) 'narrators': _narrators.text,
-          'series': _series.firstOrNull == null
-              ? ''
-              : SeriesRef(
-                  _series.first.name.text.trim(),
-                  double.tryParse(
-                    _series.first.number.text.trim().replaceAll(',', '.'),
-                  ),
-                ).label,
-          'published': _published.text,
-          'isbn': _isbn.text,
-          'publisher': _publisher.text,
-          'tags': _tags.text,
-          'language': _language.text,
-          'description': _description.text,
+          // Seitenzahl und Dauer: nur angeboten, wo die Datei keine liefert
+          ..._saved,
+          for (final MapEntry(key: field, value: c) in _text.entries)
+            field: c.text,
+          'series': _series.entries.firstOrNull?.label ?? '',
+          if (_comic) 'arcs': _arcs.entries.map((a) => a.name).join(', '),
+          if (_audio) 'abridgement': _abridgement,
         },
       ),
       result: (hit, fields) => (hit, fields),
@@ -308,35 +325,27 @@ class _MetadataFormState extends State<MetadataForm>
     final (r, take) = picked;
     setState(() {
       for (final f in take) {
-        final v = hitValue(r, f) ?? '';
         switch (f) {
-          case 'title':
-            _title.text = v;
-          case 'authors':
-            _authors.text = v;
-          case 'narrators':
-            _narrators.text = v;
           case 'series' when r.series != null:
-            final number = r.series!.number;
-            if (_series.isEmpty) _series.add(_SeriesRow('', null, _report));
-            _series.first.name.text = r.series!.name;
-            _series.first.number.text = number == null
-                ? ''
-                : formatNumber(number);
-          case 'description':
-            _description.text = v;
-          case 'published':
-            _published.text = v;
-          case 'isbn':
-            _isbn.text = v;
-          case 'publisher':
-            _publisher.text = v;
+            _series.rows.first.name.text = r.series!.name;
+            _series.rows.first.number.text = switch (r.series!.number) {
+              final n? => formatNumber(n),
+              null => '',
+            };
+          case 'arcs':
+            _arcs.set(arcsFromHit(r, _arcs.entries));
           case 'tags':
-            _tags.text = mergeTags(_split(_tags.text), r.tags).join(', ');
-          case 'language':
-            _language.text = v;
+            _text[f]!.text = mergeTags(_names(f)!, r.tags).join(', ');
           case 'cover':
-            _coverUrl = r.coverUrl;
+            _covers = r.covers;
+          case 'abridgement':
+            _abridgement = r.abridgement ?? '';
+          case 'page_count':
+            _pageCount = r.pageCount;
+          case 'duration':
+            _durationMs = r.durationMs;
+          default:
+            _text[f]?.text = hitValue(r, f) ?? '';
         }
       }
     });
@@ -358,6 +367,161 @@ class _MetadataFormState extends State<MetadataForm>
     );
   }
 
+  /// Geändert und noch nicht gespeichert: goldener Rahmen
+  InputBorder? _changedBorder(bool changed) => changed
+      ? OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: context.skin.accent, width: 1.5),
+        )
+      : null;
+
+  Widget _field(String field, {int lines = 1}) {
+    final l = context.l;
+    final repo = context.repo;
+    final c = _text[field]!;
+    final list = _listFields.contains(field);
+    // Sprecher haben kein Schloss; die weiteren Mitwirkenden teilen sich eines
+    final lock = switch (field) {
+      'narrators' => null,
+      _ when creditRoles.contains(field) => 'credits',
+      _ => field,
+    };
+    final NameSource? suggest = switch (field) {
+      'tags' => (q) => repo.catalogNames(Catalog.tags, q),
+      'publisher' => repo.publishers,
+      _ when list => (q) => repo.catalogNames(Catalog.authors, q),
+      _ => null,
+    };
+    Widget input(FocusNode? focus) => ValueListenableBuilder(
+      valueListenable: c,
+      builder: (context, _, _) => TextField(
+        controller: c,
+        focusNode: focus,
+        maxLines: lines,
+        decoration: InputDecoration(
+          labelText: matchFieldLabel(l, field),
+          helperText: list ? l.authorsHint : null,
+          suffixIcon: lock == null ? null : _lock(lock),
+          enabledBorder: _changedBorder(_isChanged(field)),
+        ),
+      ),
+    );
+    // Listenfelder (Autoren, Genres) schlagen für den gerade getippten Eintrag vor,
+    // der Verlag fürs ganze Feld
+    return suggest == null
+        ? input(null)
+        : NameSuggest(controller: c, source: suggest, list: list, field: input);
+  }
+
+  /// Gekürzt oder ungekürzt (nur bei Titeln zum Hören)
+  Widget _abridgementField() {
+    final l = context.l;
+    return DropdownButtonFormField<String>(
+      initialValue: _abridgement,
+      // Nach „Verwerfen“ oder dem Abgleich steht ein anderer Wert da
+      key: ValueKey(_abridgement),
+      decoration: InputDecoration(
+        labelText: l.abridgement,
+        // Das eigene Symbol ersetzt den Pfeil des Auswahlfelds; deshalb beide
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.arrow_drop_down, color: context.skin.muted),
+            _lock('abridgement'),
+          ],
+        ),
+        enabledBorder: _changedBorder(
+          _abridgement != (_book.abridgement ?? ''),
+        ),
+      ),
+      items: [
+        DropdownMenuItem(value: '', child: Text(l.unknown)),
+        for (final value in const ['unabridged', 'abridged'])
+          DropdownMenuItem(
+            value: value,
+            child: Text(abridgementLabel(l, value)),
+          ),
+      ],
+      onChanged: (v) => setState(() => _abridgement = v ?? ''),
+    );
+  }
+
+  /// Überschrift mit Schloss und die Zeilen einer Reihen- oder Bogenliste
+  List<Widget> _entryRows(
+    _Entries entries, {
+    required String heading,
+    required String lock,
+    required String Function(int index) label,
+    required String numberLabel,
+    required String addLabel,
+    NameSource? suggest,
+    Widget? trailing,
+  }) {
+    final l = context.l;
+    final skin = context.skin;
+    Widget name(_EntryRow row, int i, FocusNode? focus) => TextField(
+      controller: row.name,
+      focusNode: focus,
+      decoration: InputDecoration(labelText: label(i)),
+    );
+    return [
+      Row(
+        children: [
+          Text(heading, style: TextStyle(color: skin.muted, fontSize: 13)),
+          _lock(lock),
+          const Spacer(),
+          ?trailing,
+        ],
+      ),
+      const SizedBox(height: 8),
+      for (final (i, row) in entries.rows.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: suggest == null
+                    ? name(row, i, null)
+                    : NameSuggest(
+                        controller: row.name,
+                        source: suggest,
+                        field: (focus) => name(row, i, focus),
+                      ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: row.number,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(labelText: numberLabel),
+                ),
+              ),
+              IconButton(
+                tooltip: l.delete,
+                icon: Icon(Icons.close, color: skin.muted),
+                onPressed: () {
+                  setState(() => entries.removeAt(i));
+                  // Eine entfernte Zeile zählt als Änderung
+                  _report();
+                },
+              ),
+            ],
+          ),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => setState(entries.add),
+          icon: const Icon(Icons.add),
+          label: Text(addLabel),
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -373,46 +537,7 @@ class _MetadataFormState extends State<MetadataForm>
       'm4a',
       'mp3',
       'opus',
-    ].contains(widget.book.files.firstOrNull?.format);
-    Widget field(
-      TextEditingController c,
-      String label, {
-      String? hint,
-      int lines = 1,
-      String? lock,
-      NameSource? suggest,
-      bool list = true,
-    }) {
-      Widget input(FocusNode? focus) => ValueListenableBuilder(
-        valueListenable: c,
-        builder: (context, _, _) => TextField(
-          controller: c,
-          focusNode: focus,
-          maxLines: lines,
-          decoration: InputDecoration(
-            labelText: label,
-            helperText: hint,
-            suffixIcon: lock == null ? null : _lock(lock),
-            // Geändert und noch nicht gespeichert: goldener Rahmen
-            enabledBorder: _isChanged(c)
-                ? OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: skin.accent, width: 1.5),
-                  )
-                : null,
-          ),
-        ),
-      );
-      // Listenfelder (Autoren, Genres) schlagen für den gerade getippten Eintrag vor, der Verlag fürs ganze Feld
-      return suggest == null
-          ? input(null)
-          : NameSuggest(
-              controller: c,
-              source: suggest,
-              list: list,
-              field: input,
-            );
-    }
+    ].contains(_book.files.firstOrNull?.format);
 
     // Schlösser, Reihen und Cover ändern sich per setState; danach Stand melden
     WidgetsBinding.instance.addPostFrameCallback((_) => _report());
@@ -436,10 +561,18 @@ class _MetadataFormState extends State<MetadataForm>
                 icon: const Icon(Icons.travel_explore),
                 label: Text(l.searchMetadata),
               ),
-              if (_coverUrl != null)
+              if (_covers.isNotEmpty)
                 Chip(
                   avatar: Icon(Icons.image_outlined, color: skin.accent),
                   label: Text(l.newCoverSelected),
+                ),
+              if (_pageCount case final pages?)
+                Chip(label: Text(l.pageCount(pages))),
+              if (_durationMs case final ms?)
+                Chip(
+                  label: Text(
+                    '${l.duration}: ${formatDuration(Duration(milliseconds: ms))}',
+                  ),
                 ),
             ],
           ),
@@ -452,138 +585,47 @@ class _MetadataFormState extends State<MetadataForm>
                 spacing: 16,
                 runSpacing: 16,
                 children: [
-                  SizedBox(
-                    width: w,
-                    child: field(_title, l.title, lock: 'title'),
-                  ),
-                  SizedBox(
-                    width: w,
-                    child: field(
-                      _authors,
-                      l.authors,
-                      hint: l.authorsHint,
-                      lock: 'authors',
-                      suggest: (q) => repo.catalogNames(Catalog.authors, q),
-                    ),
-                  ),
-                  if (widget.book.kind.isAudio)
-                    SizedBox(
-                      width: w,
-                      child: field(
-                        _narrators,
-                        l.narrators,
-                        hint: l.authorsHint,
-                        suggest: (q) => repo.catalogNames(Catalog.authors, q),
-                      ),
-                    ),
-                  SizedBox(
-                    width: w,
-                    child: field(
-                      _tags,
-                      l.tags,
-                      hint: l.authorsHint,
-                      lock: 'tags',
-                      suggest: (q) => repo.catalogNames(Catalog.tags, q),
-                    ),
-                  ),
-                  SizedBox(
-                    width: w,
-                    child: field(_language, l.language, lock: 'language'),
-                  ),
-                  SizedBox(
-                    width: w,
-                    child: field(_published, l.published, lock: 'published'),
-                  ),
-                  SizedBox(
-                    width: w,
-                    child: field(_isbn, l.isbn, lock: 'isbn'),
-                  ),
-                  SizedBox(
-                    width: w,
-                    child: field(
-                      _publisher,
-                      l.publisher,
-                      lock: 'publisher',
-                      suggest: repo.publishers,
-                      list: false,
-                    ),
-                  ),
+                  for (final f in _text.keys)
+                    if (f != 'description')
+                      SizedBox(width: w, child: _field(f)),
+                  if (_audio) SizedBox(width: w, child: _abridgementField()),
                 ],
               );
             },
           ),
           const SizedBox(height: 20),
-          Row(
-            children: [
-              Text(l.series, style: TextStyle(color: skin.muted, fontSize: 13)),
-              _lock('series'),
-              const Spacer(),
-              Text(
-                l.coverLock,
-                style: TextStyle(color: skin.muted, fontSize: 13),
-              ),
-              _lock('cover'),
-            ],
-          ),
-          const SizedBox(height: 8),
-          for (final (i, row) in _series.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 4,
-                    child: NameSuggest(
-                      controller: row.name,
-                      source: (q) => repo.catalogNames(Catalog.series, q),
-                      field: (focus) => TextField(
-                        controller: row.name,
-                        focusNode: focus,
-                        decoration: InputDecoration(
-                          labelText: i == 0 ? l.mainSeries : l.series,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: row.number,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(labelText: l.seriesIndex),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l.delete,
-                    icon: Icon(Icons.close, color: skin.muted),
-                    onPressed: () {
-                      setState(() {
-                        _series.removeAt(i).dispose();
-                        // Ein Feld für die Reihe bleibt immer stehen
-                        if (_series.isEmpty) {
-                          _series.add(_SeriesRow('', null, _report));
-                        }
-                      });
-                      // Entfernte Reihe zählt als Änderung
-                      _report();
-                    },
-                  ),
-                ],
-              ),
-            ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () =>
-                  setState(() => _series.add(_SeriesRow('', null, _report))),
-              icon: const Icon(Icons.add),
-              label: Text(l.addSeries),
+          ..._entryRows(
+            _series,
+            heading: l.series,
+            lock: 'series',
+            label: (i) => i == 0 ? l.mainSeries : l.series,
+            numberLabel: l.seriesIndex,
+            addLabel: l.addSeries,
+            suggest: (q) => repo.catalogNames(Catalog.series, q),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  l.coverLock,
+                  style: TextStyle(color: skin.muted, fontSize: 13),
+                ),
+                _lock('cover'),
+              ],
             ),
           ),
+          if (_comic) ...[
+            const SizedBox(height: 12),
+            ..._entryRows(
+              _arcs,
+              heading: l.storyArcs,
+              lock: 'arcs',
+              label: (_) => l.storyArc,
+              numberLabel: l.storyArcPart,
+              addLabel: l.addStoryArc,
+            ),
+          ],
           const SizedBox(height: 12),
-          field(_description, l.description, lines: 5, lock: 'description'),
+          _field('description', lines: 5),
           const SizedBox(height: 20),
           Wrap(
             spacing: 10,

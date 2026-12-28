@@ -96,7 +96,8 @@ pub async fn library(
     .fetch_one(&state.db)
     .await?;
     let (authors, series, total_bytes): (i64, i64, i64) = sqlx::query_as(&format!(
-        "SELECT (SELECT COUNT(DISTINCT author_id) FROM book_authors WHERE book_id IN {VISIBLE}),
+        "SELECT (SELECT COUNT(DISTINCT author_id) FROM book_authors
+                 WHERE role IN ('author', 'narrator') AND book_id IN {VISIBLE}),
                 (SELECT COUNT(DISTINCT series_id) FROM book_series WHERE book_id IN {VISIBLE}),
                 (SELECT COALESCE(SUM(size), 0) FROM book_files WHERE book_id IN {VISIBLE})"
     ))

@@ -3,13 +3,15 @@
 use crate::auth::{Admin, CurrentUser};
 use crate::error::{ApiError, ApiResult};
 use crate::media::write::{self, Fields};
-use crate::media::{AudioUnit, SeriesEntry};
+use crate::media::{AudioUnit, CREDIT_ROLES, Credits, SeriesEntry};
 use crate::names::{self, Names};
 use crate::providers::{self, Candidate, Provider};
 use crate::routes::admin::{audit, setting};
-use crate::routes::books::{BookDetail, ListQuery, Page, detail, find, people, require_visible};
+use crate::routes::books::{
+    BookDetail, ListQuery, Page, credits, detail, find, people, require_visible,
+};
 use crate::state::AppState;
-use crate::{now, scan};
+use crate::{covers, now, scan};
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -26,6 +28,11 @@ const MAX_DESCRIPTION_LEN: usize = 20_000;
 const MAX_PEOPLE: usize = 50;
 const MAX_SERIES: usize = 20;
 const MAX_TAGS: usize = 100;
+const MAX_PAGES: i64 = 100_000;
+/// 2000 Stunden
+const MAX_DURATION_MS: i64 = 2000 * 3_600_000;
+/// Höchstens so viele weitere Quellen je Treffer
+const MAX_COVER_URLS: usize = 6;
 
 pub(crate) fn require_edit(user: &CurrentUser) -> ApiResult<()> {
     if user.is_admin || user.can_edit {
@@ -39,6 +46,11 @@ pub(crate) fn require_edit(user: &CurrentUser) -> ApiResult<()> {
 #[derive(Deserialize, Default)]
 pub struct BookEdit {
     title: Option<String>,
+    subtitle: Option<String>,
+    /// Auflage, z. B. „2. Auflage“
+    edition: Option<String>,
+    /// `abridged`, `unabridged` oder leer für unbekannt
+    abridgement: Option<String>,
     description: Option<String>,
     language: Option<String>,
     published: Option<String>,
@@ -49,8 +61,18 @@ pub struct BookEdit {
     tags: Option<Vec<String>>,
     authors: Option<Vec<String>>,
     narrators: Option<Vec<String>>,
+    /// Weitere Mitwirkende je Rolle (Übersetzer, Zeichner …); nur genannte Rollen werden ersetzt
+    credits: Option<Credits>,
+    /// Handlungsbögen (Comics); ersetzt alle
+    arcs: Option<Vec<SeriesEntry>>,
+    /// Seitenzahl und Dauer aus dem Abgleich; sie füllen nur, was die Datei offen lässt
+    page_count: Option<i64>,
+    duration_ms: Option<i64>,
     /// Cover von einer Metadatenquelle übernehmen
     cover_url: Option<String>,
+    /// Dasselbe Cover bei den anderen Quellen des Treffers; übernommen wird das größte
+    #[serde(default)]
+    cover_urls: Vec<String>,
     /// Felder, die der Abgleich aus der Datei nicht überschreibt; ersetzt die bisherige Liste
     locked_fields: Option<Vec<String>>,
 }
@@ -58,8 +80,13 @@ pub struct BookEdit {
 /// Felder, die man einzeln sperren kann
 pub const LOCKABLE: &[&str] = &[
     "title",
+    "subtitle",
+    "edition",
+    "abridgement",
     "authors",
+    "credits",
     "series",
+    "arcs",
     "tags",
     "description",
     "language",
@@ -92,15 +119,23 @@ impl BookEdit {
         }
     }
 
-    /// Lädt das gewählte Cover; vor allen anderen Änderungen, damit ein Fehler nichts halb übernimmt.
-    pub(crate) async fn fetch_cover(&self) -> ApiResult<Option<Vec<u8>>> {
-        match &self.cover_url {
-            Some(url) => providers::download_cover(url)
-                .await
-                .map(Some)
-                .map_err(ApiError::bad_request),
-            None => Ok(None),
+    /// Lädt das gewählte Cover, bei mehreren Quellen das größte; vor allen anderen
+    /// Änderungen, damit ein Fehler nichts halb übernimmt.
+    pub(crate) async fn fetch_cover(&self, state: &AppState) -> ApiResult<Option<Vec<u8>>> {
+        let urls: Vec<&str> = self
+            .cover_url
+            .iter()
+            .chain(&self.cover_urls)
+            .map(String::as_str)
+            .collect();
+        if urls.is_empty() {
+            return Ok(None);
         }
+        let google_key = setting(&state.db, "google_api_key").await?;
+        providers::cover::best(&urls, google_key.as_deref())
+            .await
+            .map(Some)
+            .map_err(ApiError::bad_request)
     }
 
     /// Steuerzeichen aus kopiertem Text entfernen, Zeitstempel zu Datum; danach prüfen.
@@ -115,6 +150,8 @@ impl BookEdit {
         };
         for s in [
             &mut self.title,
+            &mut self.subtitle,
+            &mut self.edition,
             &mut self.description,
             &mut self.language,
             &mut self.isbn,
@@ -131,30 +168,67 @@ impl BookEdit {
         clean_list(&mut self.tags);
         clean_list(&mut self.authors);
         clean_list(&mut self.narrators);
-        if let Some(series) = &mut self.series {
-            for s in series.iter_mut() {
-                s.name = clean(&s.name);
+        for people in self.credits.iter_mut().flat_map(|c| c.values_mut()) {
+            for name in people.iter_mut() {
+                *name = clean(name);
             }
+        }
+        for entry in [&mut self.series, &mut self.arcs]
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            entry.name = clean(&entry.name);
         }
         let names_ok = |p: &Option<Vec<String>>, max: usize| {
             p.as_ref().is_none_or(|v| {
                 v.len() <= max && v.iter().all(|n| !too_long(Some(n), MAX_FIELD_LEN))
             })
         };
-        let series_ok = self.series.as_ref().is_none_or(|list| {
-            list.len() <= MAX_SERIES
-                && list.iter().all(|s| {
-                    !too_long(Some(&s.name), MAX_FIELD_LEN)
-                        && s.number.is_none_or(|n| n.is_finite() && n >= 0.0)
-                })
+        let entries_ok = |entries: &Option<Vec<SeriesEntry>>| {
+            entries.as_ref().is_none_or(|list| {
+                list.len() <= MAX_SERIES
+                    && list.iter().all(|s| {
+                        !too_long(Some(&s.name), MAX_FIELD_LEN)
+                            && s.number.is_none_or(|n| n.is_finite() && n >= 0.0)
+                    })
+            })
+        };
+        let credits_ok = self.credits.as_ref().is_none_or(|credits| {
+            credits.iter().all(|(role, people)| {
+                CREDIT_ROLES.contains(&role.as_str())
+                    && people.len() <= MAX_PEOPLE
+                    && people.iter().all(|n| !too_long(Some(n), MAX_FIELD_LEN))
+            })
         });
+        let abridgement_ok = matches!(
+            self.abridgement.as_deref(),
+            None | Some("" | "abridged" | "unabridged")
+        );
         let invalid = self.title.as_ref().is_some_and(|t| t.trim().is_empty())
             || too_long(self.title.as_ref(), MAX_TITLE_LEN)
             || too_long(self.description.as_ref(), MAX_DESCRIPTION_LEN)
-            || [&self.language, &self.published, &self.isbn, &self.publisher]
-                .iter()
-                .any(|f| too_long(f.as_ref(), MAX_FIELD_LEN))
-            || !series_ok
+            || too_long(self.subtitle.as_ref(), MAX_TITLE_LEN)
+            || [
+                &self.edition,
+                &self.language,
+                &self.published,
+                &self.isbn,
+                &self.publisher,
+            ]
+            .iter()
+            .any(|f| too_long(f.as_ref(), MAX_FIELD_LEN))
+            || !abridgement_ok
+            || !entries_ok(&self.series)
+            || !entries_ok(&self.arcs)
+            || !credits_ok
+            || self
+                .page_count
+                .is_some_and(|p| !(1..=MAX_PAGES).contains(&p))
+            || self
+                .duration_ms
+                .is_some_and(|d| !(1..=MAX_DURATION_MS).contains(&d))
+            || self.cover_urls.len() > MAX_COVER_URLS
             || !names_ok(&self.tags, MAX_TAGS)
             || !names_ok(&self.authors, MAX_PEOPLE)
             || !names_ok(&self.narrators, MAX_PEOPLE)
@@ -188,6 +262,9 @@ pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> Ap
             .await?;
     }
     for (column, value) in [
+        ("subtitle", &edit.subtitle),
+        ("edition", &edit.edition),
+        ("abridgement", &edit.abridgement),
         ("description", &edit.description),
         ("language", &edit.language),
         ("published", &edit.published),
@@ -203,28 +280,47 @@ pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> Ap
                 .await?;
         }
     }
+    // Nur, was die Datei offen gelassen hat: Ihre Seitenzahl und Dauer gelten sonst
+    if let Some(pages) = edit.page_count {
+        sqlx::query("UPDATE books SET page_count = ? WHERE id = ? AND page_count IS NULL")
+            .bind(pages)
+            .bind(book_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(duration) = edit.duration_ms {
+        sqlx::query(
+            "UPDATE books SET duration_ms = ? WHERE id = ? AND COALESCE(duration_ms, 0) = 0",
+        )
+        .bind(duration)
+        .bind(book_id)
+        .execute(&mut *tx)
+        .await?;
+    }
     // Was hier von Hand eingetragen wird, gilt nicht mehr als gelöscht
-    if let Some(series) = &edit.series {
-        let named: Vec<String> = series.iter().map(|s| s.name.clone()).collect();
-        names::restore(&mut tx, Names::Series, &named).await?;
-        names::set_series(&mut tx, book_id, series).await?;
+    for (names, entries) in [(Names::Series, &edit.series), (Names::Arcs, &edit.arcs)] {
+        if let Some(entries) = entries {
+            let named: Vec<String> = entries.iter().map(|s| s.name.clone()).collect();
+            names::restore(&mut tx, names, &named).await?;
+            names::set_entries(&mut tx, names, book_id, entries).await?;
+        }
     }
     if let Some(tags) = &edit.tags {
         names::restore(&mut tx, Names::Tags, tags).await?;
         names::set_tags(&mut tx, book_id, tags).await?;
     }
-    if edit.authors.is_some() || edit.narrators.is_some() {
-        let authors = match &edit.authors {
-            Some(a) => a.clone(),
-            None => people(&state.db, book_id, "author").await?,
-        };
-        let narrators = match &edit.narrators {
-            Some(n) => n.clone(),
-            None => people(&state.db, book_id, "narrator").await?,
-        };
-        names::restore(&mut tx, Names::Authors, &authors).await?;
-        names::restore(&mut tx, Names::Authors, &narrators).await?;
-        names::set_people(&mut tx, book_id, &authors, &narrators).await?;
+    let roles = [("author", &edit.authors), ("narrator", &edit.narrators)]
+        .into_iter()
+        .filter_map(|(role, people)| Some((role, people.as_ref()?)))
+        .chain(
+            edit.credits
+                .iter()
+                .flatten()
+                .map(|(role, people)| (role.as_str(), people)),
+        );
+    for (role, people) in roles {
+        names::restore(&mut tx, Names::Authors, people).await?;
+        names::set_role(&mut tx, book_id, role, people).await?;
     }
     if let Some(fields) = &edit.locked_fields {
         sqlx::query("UPDATE books SET locked_fields = ? WHERE id = ?")
@@ -243,9 +339,9 @@ pub(crate) async fn apply(state: &AppState, book_id: i64, edit: &BookEdit) -> Ap
 }
 
 pub(crate) async fn set_cover(state: &AppState, book_id: i64, bytes: Vec<u8>) -> ApiResult<()> {
-    let target = state.cfg.covers_dir().join(format!("{book_id}.jpg"));
+    let cfg = state.cfg.clone();
     // Erst prüfen und schreiben; ein kaputtes Bild lässt das alte Cover stehen.
-    tokio::task::spawn_blocking(move || scan::write_cover(&bytes, &target))
+    tokio::task::spawn_blocking(move || covers::write(&bytes, &cfg, book_id))
         .await
         .map_err(|_| ApiError::INTERNAL)?
         .map_err(|_| ApiError::bad_request("invalid_image"))?;
@@ -268,7 +364,7 @@ pub async fn edit(
     require_edit(&user)?;
     require_visible(&state.db, &user, id).await?;
     req.validate()?;
-    if let Some(bytes) = req.fetch_cover().await? {
+    if let Some(bytes) = req.fetch_cover(&state).await? {
         set_cover(&state, id, bytes).await?;
     }
     apply(&state, id, &req).await?;
@@ -300,6 +396,7 @@ pub async fn bulk_edit(
         || req.ids.len() > MAX_BULK
         || req.changes.title.is_some()
         || req.changes.cover_url.is_some()
+        || !req.changes.cover_urls.is_empty()
     {
         return Err(ApiError::bad_request("invalid_bulk_edit"));
     }
@@ -456,12 +553,9 @@ pub async fn search(
     Ok(Json(search_provider(&state, q.provider, &query).await?))
 }
 
-/// Eine Quelle fragen; englische Genres werden über die Genre-Zuordnung eingedeutscht.
-pub(crate) async fn search_provider(
-    state: &AppState,
-    provider: Provider,
-    query: &providers::Query<'_>,
-) -> ApiResult<Vec<Candidate>> {
+/// Schlüssel der Quelle, falls sie einen hat. Fehler, wenn sie ausgeschaltet, nicht
+/// eingerichtet oder gerade pausiert ist.
+async fn usable_key(state: &AppState, provider: Provider) -> ApiResult<Option<String>> {
     if !provider_enabled(state, provider).await? {
         return Err(ApiError::bad_request("provider_disabled"));
     }
@@ -472,18 +566,61 @@ pub(crate) async fn search_provider(
     if provider.needs_key() && key.is_none() {
         return Err(ApiError::bad_request("provider_not_configured"));
     }
-    if let Some(until) = providers::paused_until(provider) {
-        return Err(paused_error(until));
+    match providers::paused_until(provider) {
+        Some(until) => Err(paused_error(until)),
+        None => Ok(key),
     }
+}
+
+/// Die Quelle hat nicht geantwortet: bei Limit oder Störung pausiert sie
+fn provider_error(provider: Provider, e: &providers::SearchError) -> ApiError {
+    tracing::warn!("Metadatenquelle {} nicht erreichbar: {e}", provider.id());
+    match providers::pause_after(provider, e) {
+        Some(until) => paused_error(until),
+        None => ApiError::new(StatusCode::BAD_GATEWAY, "provider_unavailable"),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct DetailsQuery {
+    /// `detail` aus dem Treffer, z. B. „comic_vine:4711“
+    detail: String,
+}
+
+/// Was eine Quelle zu einem Treffer erst auf Nachfrage liefert (Comic Vine: Mitwirkende
+/// und Handlungsbögen eines Hefts). Die App fragt, sobald ein Treffer verglichen wird.
+pub async fn details(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(q): Query<DetailsQuery>,
+) -> ApiResult<Json<providers::Details>> {
+    require_edit(&user)?;
+    provider_details(&state, &q.detail).await.map(Json)
+}
+
+pub(crate) async fn provider_details(
+    state: &AppState,
+    detail: &str,
+) -> ApiResult<providers::Details> {
+    let (provider, reference) = providers::detail_source(detail)
+        .filter(|_| detail.len() <= MAX_FIELD_LEN)
+        .ok_or(ApiError::bad_request("invalid_query"))?;
+    let key = usable_key(state, provider).await?;
+    providers::details(provider, reference, key.as_deref())
+        .await
+        .map_err(|e| provider_error(provider, &e))
+}
+
+/// Eine Quelle fragen; englische Genres werden über die Genre-Zuordnung eingedeutscht.
+pub(crate) async fn search_provider(
+    state: &AppState,
+    provider: Provider,
+    query: &providers::Query<'_>,
+) -> ApiResult<Vec<Candidate>> {
+    let key = usable_key(state, provider).await?;
     let mut found = providers::search(provider, query, key.as_deref())
         .await
-        .map_err(|e| {
-            tracing::warn!("Metadatenquelle {} nicht erreichbar: {e}", provider.id());
-            match providers::pause_after(provider, &e) {
-                Some(until) => paused_error(until),
-                None => ApiError::new(StatusCode::BAD_GATEWAY, "provider_unavailable"),
-            }
-        })?;
+        .map_err(|e| provider_error(provider, &e))?;
     // Englische Genres („Mystery“) wie beim Einlesen über die Genre-Zuordnung eindeutschen
     for c in &mut found {
         for tag in &mut c.tags {
@@ -509,19 +646,35 @@ fn paused_error(until: i64) -> ApiError {
     }
 }
 
-#[derive(Deserialize)]
-pub struct CoverQuery {
-    url: String,
-}
-
 /// Vorschau eines Treffer-Covers über den Server. Browser laden fremde Cover oft nicht
 /// (z. B. die DNB wegen Chromes ORB-Sperre), und so spricht nur der Server die Quellen an.
 /// Dieselben Grenzen wie beim Übernehmen: nur erlaubte Rechner, begrenzte Größe.
-pub async fn cover_preview(user: CurrentUser, Query(q): Query<CoverQuery>) -> ApiResult<Response> {
+///
+/// `url=…` allein liefert genau dieses Bild (Trefferliste). Mit `best=true` oder mehreren
+/// `url` kommt das größte Cover aller genannten Quellen – das, was beim Übernehmen
+/// gespeichert würde.
+pub async fn cover_preview(
+    State(state): State<AppState>,
+    user: CurrentUser,
+    Query(params): Query<Vec<(String, String)>>,
+) -> ApiResult<Response> {
     require_edit(&user)?;
-    let bytes = providers::download_cover(&q.url)
-        .await
-        .map_err(ApiError::bad_request)?;
+    let urls: Vec<&str> = params
+        .iter()
+        .filter(|(key, _)| key == "url")
+        .map(|(_, url)| url.as_str())
+        .collect();
+    let best = urls.len() > 1 || params.iter().any(|(k, v)| k == "best" && v == "true");
+    let bytes = match urls.as_slice() {
+        [] => Err("invalid_cover_url"),
+        [url] if !best => providers::cover::download(url).await,
+        urls if urls.len() <= MAX_COVER_URLS + 1 => {
+            let google_key = setting(&state.db, "google_api_key").await?;
+            providers::cover::best(urls, google_key.as_deref()).await
+        }
+        _ => Err("invalid_cover_url"),
+    }
+    .map_err(ApiError::bad_request)?;
     let mime = image::guess_format(&bytes)
         .map_err(|_| ApiError::bad_request("invalid_image"))?
         .to_mime_type();
@@ -538,6 +691,8 @@ pub async fn cover_preview(user: CurrentUser, Query(q): Query<CoverQuery>) -> Ap
 #[derive(sqlx::FromRow)]
 struct StoredMeta {
     title: String,
+    subtitle: Option<String>,
+    edition: Option<String>,
     description: Option<String>,
     language: Option<String>,
     published: Option<String>,
@@ -598,8 +753,15 @@ async fn write_after_save(state: &AppState, id: i64) -> ApiResult<()> {
 
 /// Angaben aus der Datenbank in die Buchdatei(en) schreiben.
 pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
+    // Was die Datei schon an Mitwirkenden, Untertitel … trägt, muss vorher im Buch stehen:
+    // Geschrieben wird, was im Buch steht, der Rest fiele aus der Datei.
+    crate::reread::book(state, id).await.map_err(|e| {
+        tracing::warn!("Buch {id} vor dem Schreiben nicht nachgelesen: {e}");
+        ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "write_failed")
+    })?;
     let row: StoredMeta = sqlx::query_as(
-        "SELECT title, description, language, published, publisher, isbn, cover_custom FROM books WHERE id = ?",
+        "SELECT title, subtitle, edition, description, language, published, publisher, isbn, cover_custom
+         FROM books WHERE id = ?",
     )
     .bind(id)
     .fetch_one(&state.db)
@@ -614,20 +776,22 @@ pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
     let format = files.first().map(|(_, _, f)| f.clone()).unwrap_or_default();
     // Nur ein in Cartarium gewähltes Cover kommt ins EPUB; das aus der Datei steht schon drin
     let cover = match format.as_str() {
-        "epub" if row.cover_custom => {
-            std::fs::read(state.cfg.covers_dir().join(format!("{id}.jpg"))).ok()
-        }
+        "epub" if row.cover_custom => std::fs::read(covers::best(&state.cfg, id)).ok(),
         _ => None,
     };
     let fields = Fields {
         title: row.title,
+        subtitle: row.subtitle,
+        edition: row.edition,
         authors: people(&state.db, id, "author").await?,
         narrators: people(&state.db, id, "narrator").await?,
+        credits: credits(&state.db, id).await?,
         description: row.description,
         language: row.language,
         published: row.published,
         publisher: row.publisher,
-        series: names::series_of(&state.db, id).await?,
+        series: names::entries_of(&state.db, Names::Series, id).await?,
+        arcs: names::entries_of(&state.db, Names::Arcs, id).await?,
         tags: names::tags_of(&state.db, id).await?,
         isbn: row.isbn.filter(|i| !i.is_empty()),
         cover,

@@ -181,16 +181,21 @@ pub async fn audit_log(
 #[derive(Serialize)]
 pub struct Jobs {
     scanning_libraries: Vec<i64>,
+    /// Bücher, die der Server nach dem Update noch einmal aus den Dateien liest
+    reread: i64,
 }
 
-pub async fn jobs(State(state): State<AppState>, _: Admin) -> Json<Jobs> {
+pub async fn jobs(State(state): State<AppState>, _: Admin) -> ApiResult<Json<Jobs>> {
     // Laufende und wartende Scans: beides ist noch Arbeit für den Server
     let mut scanning_libraries: Vec<i64> = [&state.scanning, &state.scan_waiting]
         .iter()
         .flat_map(|set| set.lock().map(|s| s.clone()).unwrap_or_default())
         .collect();
     scanning_libraries.sort_unstable();
-    Json(Jobs { scanning_libraries })
+    Ok(Json(Jobs {
+        scanning_libraries,
+        reread: crate::reread::outdated(&state.db).await?,
+    }))
 }
 
 #[derive(Serialize, sqlx::FromRow)]

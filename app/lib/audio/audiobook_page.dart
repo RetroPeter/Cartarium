@@ -142,6 +142,7 @@ class _AudiobookPageState extends State<AudiobookPage> {
     hasCover: _p.book.hasCover,
     width: size,
     square: true,
+    full: true,
   );
 
   Widget _portrait(L l, Skin skin) => LayoutBuilder(

@@ -82,7 +82,11 @@ class _RunningTasks extends StatefulWidget {
   State<_RunningTasks> createState() => _RunningTasksState();
 }
 
-typedef _Running = ({List<String> scanning, AutoMatchSummary match});
+typedef _Running = ({
+  List<String> scanning,
+  int reread,
+  AutoMatchSummary match,
+});
 
 class _RunningTasksState extends State<_RunningTasks> {
   _Running? _now;
@@ -105,8 +109,8 @@ class _RunningTasksState extends State<_RunningTasks> {
   Future<void> _load() async {
     final repo = context.repo;
     try {
-      final (scanning, libraries, match) = await (
-        repo.scanningLibraries(),
+      final (jobs, libraries, match) = await (
+        repo.jobs(),
         repo.libraries(),
         repo.autoMatchSummary(),
       ).wait;
@@ -116,8 +120,9 @@ class _RunningTasksState extends State<_RunningTasks> {
         _now = (
           scanning: [
             for (final lib in libraries)
-              if (scanning.contains(lib.id)) lib.name,
+              if (jobs.scanning.contains(lib.id)) lib.name,
           ],
+          reread: jobs.reread,
           match: match,
         );
       });
@@ -180,7 +185,13 @@ class _RunningTasksState extends State<_RunningTasks> {
               ),
             ),
           ),
-        if (now.scanning.isEmpty && match.pending == 0)
+        if (now.reread > 0)
+          tile(
+            Icons.auto_stories_outlined,
+            l.taskReread(now.reread),
+            sub: l.taskRereadHint,
+          ),
+        if (now.scanning.isEmpty && match.pending == 0 && now.reread == 0)
           tile(Icons.check_circle_outline, l.noRunningTasks),
       ],
     );

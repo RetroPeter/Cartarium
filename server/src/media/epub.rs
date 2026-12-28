@@ -93,6 +93,7 @@ pub fn read(path: &Path) -> ReadResult {
 
     let mut meta = Meta::default();
     let mut series = SeriesTags::default();
+    let mut refined = Refined::default();
     // manifest: id -> (href, properties, media-type)
     let mut items: HashMap<String, (String, String, String)> = HashMap::new();
     let mut cover_id = None;
@@ -128,7 +129,7 @@ pub fn read(path: &Path) -> ReadResult {
             Event::End(_) => {
                 if let Some((name, a)) = current.take() {
                     let value = text.trim().to_string();
-                    if !value.is_empty() {
+                    if !value.is_empty() && !refined.collect(&name, &a, &value) {
                         apply_element(&mut meta, &mut series, &name, &a, value);
                     }
                 }
@@ -140,6 +141,7 @@ pub fn read(path: &Path) -> ReadResult {
     }
 
     meta.series = series.into_entries();
+    refined.apply(&mut meta);
 
     let cover_href = items
         .values()
@@ -168,6 +170,78 @@ fn collect_item(
         let props = a.get("properties").cloned().unwrap_or_default();
         let media = a.get("media-type").cloned().unwrap_or_default();
         items.insert(id.clone(), (href.clone(), props, media));
+    }
+}
+
+/// Titel und Personen: Was sie sind (Untertitel, Sprecher, Übersetzer …), sagt in EPUB 3
+/// ein Verweis `<meta refines="#id" property="title-type|role">`, der vor oder nach dem
+/// Eintrag stehen kann. Deshalb wird erst am Ende zugeordnet.
+#[derive(Default)]
+struct Refined {
+    /// (id, Text) aller `dc:title`
+    titles: Vec<(Option<String>, String)>,
+    /// (id, Rolle aus EPUB 2 `opf:role`, ist `dc:creator`, Name)
+    people: Vec<(Option<String>, Option<String>, bool, String)>,
+    /// id → „main“, „subtitle“, „edition“ …
+    title_types: HashMap<String, String>,
+    /// id → Rolle nach MARC („aut“, „nrt“, „trl“ …)
+    roles: HashMap<String, String>,
+}
+
+impl Refined {
+    /// Nimmt Titel, Personen und ihre Verweise auf; `false`: gehört nicht hierher.
+    fn collect(&mut self, name: &str, a: &HashMap<String, String>, value: &str) -> bool {
+        let id = || a.get("id").cloned();
+        let target = || a.get("refines").and_then(|r| r.strip_prefix('#'));
+        match (name, a.get("property").map(String::as_str)) {
+            ("title", _) => self.titles.push((id(), value.to_owned())),
+            ("creator" | "contributor", _) => self.people.push((
+                id(),
+                a.get("role").cloned(),
+                name == "creator",
+                value.to_owned(),
+            )),
+            ("meta", Some("title-type")) => {
+                self.title_types
+                    .extend(target().map(|t| (t.to_owned(), value.to_owned())));
+            }
+            ("meta", Some("role")) => {
+                self.roles
+                    .extend(target().map(|t| (t.to_owned(), value.to_owned())));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn apply(self, meta: &mut Meta) {
+        let kind = |id: &Option<String>| id.as_ref().and_then(|id| self.title_types.get(id));
+        for (id, title) in &self.titles {
+            let slot = match kind(id).map(String::as_str) {
+                None | Some("main") => &mut meta.title,
+                Some("subtitle") => &mut meta.subtitle,
+                Some("edition") => &mut meta.edition,
+                // Kurz-, Sammel- und ausführliche Titel
+                Some(_) => continue,
+            };
+            slot.get_or_insert_with(|| title.clone());
+        }
+        // Kein Haupttitel ausgewiesen: dann gilt der erste Titel, wie bei EPUB 2
+        if meta.title.is_none() {
+            meta.title = self.titles.first().map(|(_, title)| title.clone());
+        }
+        for (id, epub2_role, creator, name) in self.people {
+            let role = id
+                .and_then(|id| self.roles.get(&id).cloned())
+                .or(epub2_role);
+            match (role.as_deref(), creator) {
+                (None | Some("aut"), true) => meta.authors.push(name),
+                (Some("nrt"), _) => meta.narrators.push(name),
+                (Some("trl"), _) => super::add_credits(&mut meta.credits, "translator", [name]),
+                // Illustratoren, Herausgeber, das Programm, das die Datei gebaut hat …
+                _ => {}
+            }
+        }
     }
 }
 
@@ -223,12 +297,6 @@ fn apply_element(
     value: String,
 ) {
     match name {
-        "title" if meta.title.is_none() => meta.title = Some(value),
-        "creator" => match a.get("role").map(String::as_str) {
-            Some("nrt") => meta.narrators.push(value),
-            None | Some("aut") => meta.authors.push(value),
-            _ => {}
-        },
         "description" if meta.description.is_none() => meta.description = Some(value),
         "language" if meta.language.is_none() => meta.language = Some(value),
         "date" if meta.published.is_none() => meta.published = Some(value),
@@ -278,6 +346,89 @@ mod tests {
             Some("9783150069616")
         );
         assert_eq!(looks_like_isbn("urn:uuid:1234"), None);
+    }
+
+    #[test]
+    fn titles_and_people_find_their_kind_by_reference() {
+        let mut refined = Refined::default();
+        let attrs = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect::<HashMap<_, _>>()
+        };
+        // Verweise stehen teils vor, teils nach dem Eintrag
+        for (name, a, value) in [
+            (
+                "meta",
+                attrs(&[("refines", "#t2"), ("property", "title-type")]),
+                "subtitle",
+            ),
+            ("title", attrs(&[("id", "t2")]), "Roman"),
+            ("title", attrs(&[("id", "t1")]), "Effi Briest"),
+            ("title", attrs(&[("id", "t3")]), "2. Auflage"),
+            ("title", attrs(&[("id", "t4")]), "Effi"),
+            (
+                "meta",
+                attrs(&[("refines", "#t3"), ("property", "title-type")]),
+                "edition",
+            ),
+            (
+                "meta",
+                attrs(&[("refines", "#t4"), ("property", "title-type")]),
+                "short",
+            ),
+            ("creator", attrs(&[("id", "c1")]), "Theodor Fontane"),
+            ("creator", attrs(&[("id", "c2")]), "Eva Mattes"),
+            (
+                "meta",
+                attrs(&[("refines", "#c2"), ("property", "role")]),
+                "nrt",
+            ),
+            (
+                "contributor",
+                attrs(&[("role", "trl")]),
+                "Erste Übersetzerin",
+            ),
+            ("contributor", attrs(&[("id", "k2")]), "Zweiter Übersetzer"),
+            (
+                "meta",
+                attrs(&[("refines", "#k2"), ("property", "role")]),
+                "trl",
+            ),
+            ("creator", attrs(&[("role", "ill")]), "Zeichner"),
+            ("contributor", attrs(&[("role", "bkp")]), "calibre (7.0)"),
+        ] {
+            assert!(refined.collect(name, &a, value), "{name} {value}");
+        }
+        assert!(!refined.collect("publisher", &attrs(&[]), "Reclam"));
+        assert!(!refined.collect(
+            "meta",
+            &attrs(&[("property", "belongs-to-collection")]),
+            "Reihe"
+        ));
+        let mut meta = Meta::default();
+        refined.apply(&mut meta);
+        assert_eq!(meta.title.as_deref(), Some("Effi Briest"));
+        assert_eq!(meta.subtitle.as_deref(), Some("Roman"));
+        assert_eq!(meta.edition.as_deref(), Some("2. Auflage"));
+        assert_eq!(meta.authors, ["Theodor Fontane"]);
+        assert_eq!(meta.narrators, ["Eva Mattes"]);
+        assert_eq!(
+            meta.credits["translator"],
+            ["Erste Übersetzerin", "Zweiter Übersetzer"]
+        );
+        // Nur typisierte Nebentitel: Der erste Titel gilt trotzdem
+        let mut refined = Refined::default();
+        refined.collect("title", &attrs(&[("id", "x")]), "Nur kurz");
+        refined.collect(
+            "meta",
+            &attrs(&[("refines", "#x"), ("property", "title-type")]),
+            "short",
+        );
+        let mut meta = Meta::default();
+        refined.apply(&mut meta);
+        assert_eq!(meta.title.as_deref(), Some("Nur kurz"));
     }
 
     #[test]

@@ -41,6 +41,26 @@ async fn auto_match_settings_queue_review_accept_and_undo() {
     assert_eq!(s, StatusCode::OK, "{v}");
     assert_eq!(v["config"]["enabled"], false);
     assert_eq!(v["config"]["min_score"], 80);
+    // Von Haus aus angehakt ist alles außer Titel, ISBN und Sprache
+    assert_eq!(
+        v["config"]["fields"],
+        json!([
+            "subtitle",
+            "cover",
+            "description",
+            "tags",
+            "publisher",
+            "edition",
+            "abridgement",
+            "series",
+            "arcs",
+            "credits",
+            "published",
+            "page_count",
+            "duration"
+        ])
+    );
+    assert!(automatch::Config::default().validate().is_ok());
     assert!(v["unmatched"].as_i64().unwrap() >= 2);
 
     let (s, _) = call(
@@ -317,4 +337,216 @@ async fn accept_only_picked_fields() {
         "Autoren wieder wie vorher"
     );
     assert_eq!(back["publisher"], effi["publisher"]);
+}
+
+async fn review(ctx: &Ctx, id: i64, result: Value) {
+    let hit = json!({"result": result, "sources": ["dnb"], "score": 60, "lead": 40});
+    sqlx::query("INSERT INTO auto_match (book_id, status, score, reason, candidate, updated_at) VALUES (?, 'review', 60, 'below_min', ?, 0)")
+        .bind(id)
+        .bind(hit.to_string())
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+}
+
+async fn post(ctx: &Ctx, token: &str, uri: &str, body: Option<Value>) -> StatusCode {
+    call(ctx, "POST", uri, Some(token), body).await.0
+}
+
+/// Untertitel, Auflage, Mitwirkende, Handlungsbögen und Seitenzahl aus der Quelle
+#[tokio::test]
+async fn new_details_are_taken_and_undone() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let effi = book(&ctx, &token, "effi").await;
+    let id = effi["id"].as_i64().unwrap();
+    assert_eq!(effi["page_count"], Value::Null, "{effi}");
+    review(
+        &ctx,
+        id,
+        json!({"title": "Effi Briest", "subtitle": "Roman", "edition": "2. Auflage",
+            "credits": {"translator": ["Tina Übersetzerin"], "penciller": ["Zoe Zeichnerin"]},
+            "arcs": ["Großer Bogen"], "page_count": 350,
+            // Nur bei Titeln zum Hören von Belang
+            "abridgement": "unabridged", "duration_ms": 3_600_000}),
+    )
+    .await;
+
+    let accept = format!("/api/v1/auto-match/{id}/accept");
+    let fields = json!({"fields": ["subtitle", "edition", "translator", "arcs", "page_count",
+        "abridgement", "duration"]});
+    assert_eq!(
+        post(&ctx, &token, &accept, Some(fields)).await,
+        StatusCode::NO_CONTENT
+    );
+    let after = book(&ctx, &token, "effi").await;
+    assert_eq!(after["subtitle"], "Roman", "{after}");
+    assert_eq!(after["edition"], "2. Auflage");
+    assert_eq!(
+        after["credits"],
+        json!({"translator": ["Tina Übersetzerin"]}),
+        "nur die angehakte Rolle"
+    );
+    assert_eq!(
+        after["arcs"],
+        json!([{"name": "Großer Bogen", "number": null}])
+    );
+    assert_eq!(after["page_count"], 350);
+    assert_eq!(after["abridgement"], Value::Null, "kein Titel zum Hören");
+    assert_eq!(after["duration_ms"], Value::Null);
+    // Der Handlungsbogen führt zu seinen Heften, das Menü „Reihen“ bleibt frei davon
+    let arc = after["arc_ids"][0].as_i64().unwrap();
+    let (_, list) = call(
+        &ctx,
+        "GET",
+        &format!("/api/v1/books?arc_id={arc}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1, "{list}");
+    assert_eq!(list["items"][0]["id"], id);
+    let (_, series) = call(&ctx, "GET", "/api/v1/series", Some(&token), None).await;
+    assert!(!series.to_string().contains("Großer Bogen"), "{series}");
+    // Suche findet Untertitel und Handlungsbogen
+    for q in ["Roman", "Bogen"] {
+        let (_, v) = call(
+            &ctx,
+            "GET",
+            &format!("/api/v1/books?q={q}"),
+            Some(&token),
+            None,
+        )
+        .await;
+        assert!(
+            v["items"].as_array().unwrap().iter().any(|b| b["id"] == id),
+            "{q}: {v}"
+        );
+    }
+    // Übersetzer sind Mitwirkende, keine Autoren der Übersicht
+    let (_, authors) = call(&ctx, "GET", "/api/v1/authors", Some(&token), None).await;
+    assert!(!authors.to_string().contains("Tina"), "{authors}");
+
+    let undo = format!("/api/v1/auto-match/{id}/undo");
+    assert_eq!(
+        post(&ctx, &token, &undo, None).await,
+        StatusCode::NO_CONTENT
+    );
+    let back = book(&ctx, &token, "effi").await;
+    for field in ["subtitle", "edition", "credits", "arcs", "page_count"] {
+        assert_eq!(back[field], effi[field], "{field} wieder wie vorher");
+    }
+}
+
+/// Seitenzahl, gesperrte Felder und Angaben, die das Buch schon hat, bleiben beim
+/// automatischen Übernehmen
+#[tokio::test]
+async fn the_source_only_fills_what_is_empty() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    let comic = book(&ctx, &token, "comic").await;
+    let id = comic["id"].as_i64().unwrap();
+    assert_eq!(comic["page_count"], 3, "{comic}");
+    let edit = json!({"subtitle": "Eigener Untertitel", "locked_fields": ["edition"],
+        "credits": {"penciller": ["Eigene Zeichnerin"]}});
+    let uri = format!("/api/v1/books/{id}");
+    let (s, v) = call(&ctx, "PATCH", &uri, Some(&token), Some(edit)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+
+    let cfg = json!({"enabled": true, "providers": [],
+        "fields": ["subtitle", "edition", "publisher", "credits", "page_count", "arcs"]});
+    let uri = format!("/api/v1/libraries/{lib}/auto-match");
+    let (s, v) = call(&ctx, "PUT", &uri, Some(&token), Some(cfg)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    review(
+        &ctx,
+        id,
+        json!({"title": "comic", "subtitle": "Fremder Untertitel", "page_count": 99,
+            "edition": "2. Auflage", "publisher": "Fremder Verlag",
+            "credits": {"penciller": ["Fremder Zeichner"], "inker": ["Tom Tusche"]},
+            "arcs": ["Großer Bogen"]}),
+    )
+    .await;
+    // Ohne Auswahl gilt die Einstellung der Bibliothek: nur Leeres füllen
+    let accept = format!("/api/v1/auto-match/{id}/accept");
+    assert_eq!(
+        post(&ctx, &token, &accept, None).await,
+        StatusCode::NO_CONTENT
+    );
+    let after = book(&ctx, &token, "comic").await;
+    assert_eq!(after["subtitle"], "Eigener Untertitel", "{after}");
+    assert_eq!(after["edition"], Value::Null, "gesperrt: {after}");
+    assert_eq!(
+        after["publisher"], "Fremder Verlag",
+        "leer und frei: {after}"
+    );
+    assert_eq!(after["page_count"], 3);
+    assert_eq!(
+        after["credits"],
+        json!({"inker": ["Tom Tusche"], "penciller": ["Eigene Zeichnerin"]})
+    );
+    assert_eq!(after["arcs"][0]["name"], "Großer Bogen");
+}
+
+/// Das Update hakt die Felder, die 1.6.6 dazubringt, in schon gespeicherten Einstellungen
+/// einmal mit an: ohne Doppelte, und was die Bibliothek sonst gewählt hat, bleibt.
+#[tokio::test]
+async fn the_update_ticks_the_new_fields_in_saved_settings() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    let uri = format!("/api/v1/libraries/{lib}/auto-match");
+    // So speicherte 1.6.5; „Auflage“ ist schon dabei, damit sich Doppelte zeigen würden
+    let saved = json!({"enabled": true, "on_scan": false, "nightly": true, "nightly_limit": 7,
+        "providers": ["dnb"], "fields": ["cover", "isbn", "edition"], "overwrite": true,
+        "min_score": 91, "min_lead": 3, "isbn_sure": false, "number_bonus": false,
+        "comic_issue": false});
+    sqlx::query(
+        "INSERT OR REPLACE INTO auto_match_settings (library_id, config, since) VALUES (?, ?, 0)",
+    )
+    .bind(lib)
+    .bind(saved.to_string())
+    .execute(&ctx.state.db)
+    .await
+    .unwrap();
+    let update = include_str!("../migrations/0017_match_fields.sql");
+    let mut expected = saved.clone();
+    expected["fields"] = json!([
+        "cover",
+        "isbn",
+        "edition",
+        "subtitle",
+        "abridgement",
+        "arcs",
+        "credits",
+        "page_count",
+        "duration"
+    ]);
+    // Ein zweiter Lauf ändert nichts mehr
+    for _ in 0..2 {
+        sqlx::query(update).execute(&ctx.state.db).await.unwrap();
+        let (s, v) = call(&ctx, "GET", &uri, Some(&token), None).await;
+        assert_eq!((s, &v["config"]), (StatusCode::OK, &expected));
+    }
+    assert!(
+        automatch::config(&ctx.state, lib)
+            .await
+            .unwrap()
+            .validate()
+            .is_ok()
+    );
+
+    // Eine Einstellung ohne Felderliste fasst das Update nicht an
+    sqlx::query("UPDATE auto_match_settings SET config = '{\"enabled\":true}'")
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    sqlx::query(update).execute(&ctx.state.db).await.unwrap();
+    let raw: String = sqlx::query_scalar("SELECT config FROM auto_match_settings")
+        .fetch_one(&ctx.state.db)
+        .await
+        .unwrap();
+    assert_eq!(raw, r#"{"enabled":true}"#);
 }

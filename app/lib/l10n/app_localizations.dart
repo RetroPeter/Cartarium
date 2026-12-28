@@ -145,7 +145,7 @@ abstract class L {
   /// No description provided for @aboutNote1Text.
   ///
   /// In de, this message translates to:
-  /// **'Deine eigene Bibliothek mit E-Books, Comics und Hörbüchern auf deinem eigenen Server – zum Lesen und Hören in der App und im Browser.'**
+  /// **'Deine eigene Bibliothek mit E-Books, Comics, Hörbüchern und Hörspielen auf deinem eigenen Server – zum Lesen und Hören in der App und im Browser.'**
   String get aboutNote1Text;
 
   /// No description provided for @aboutNote2Title.
@@ -4105,7 +4105,7 @@ abstract class L {
   /// No description provided for @autoMatchNever.
   ///
   /// In de, this message translates to:
-  /// **'Gesperrte Felder bleiben immer unberührt. Autoren ändert der Abgleich nie, den Titel nur, wenn er angehakt ist; ein Titel aus dem Dateinamen gilt als leer. Genres kommen hinzu, vorhandene bleiben.'**
+  /// **'Gesperrte Felder bleiben immer unberührt. Autoren ändert der Abgleich nie, den Titel nur, wenn er angehakt ist; ein Titel aus dem Dateinamen gilt als leer. Genres kommen hinzu, vorhandene bleiben. Seitenzahl und Dauer füllt er nur, wo die Datei selbst keine liefert.'**
   String get autoMatchNever;
 
   /// No description provided for @autoMatchFile.
@@ -4977,6 +4977,126 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Nur Unterschiede zeigen'**
   String get matchShowDiff;
+
+  /// No description provided for @subtitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Untertitel'**
+  String get subtitle;
+
+  /// No description provided for @edition.
+  ///
+  /// In de, this message translates to:
+  /// **'Auflage'**
+  String get edition;
+
+  /// No description provided for @abridgement.
+  ///
+  /// In de, this message translates to:
+  /// **'Fassung'**
+  String get abridgement;
+
+  /// No description provided for @abridged.
+  ///
+  /// In de, this message translates to:
+  /// **'Gekürzt'**
+  String get abridged;
+
+  /// No description provided for @unabridged.
+  ///
+  /// In de, this message translates to:
+  /// **'Ungekürzt'**
+  String get unabridged;
+
+  /// No description provided for @unknown.
+  ///
+  /// In de, this message translates to:
+  /// **'Unbekannt'**
+  String get unknown;
+
+  /// No description provided for @credits.
+  ///
+  /// In de, this message translates to:
+  /// **'Weitere Mitwirkende'**
+  String get credits;
+
+  /// No description provided for @roleTranslator.
+  ///
+  /// In de, this message translates to:
+  /// **'Übersetzer'**
+  String get roleTranslator;
+
+  /// No description provided for @rolePenciller.
+  ///
+  /// In de, this message translates to:
+  /// **'Zeichner'**
+  String get rolePenciller;
+
+  /// No description provided for @roleInker.
+  ///
+  /// In de, this message translates to:
+  /// **'Tusche'**
+  String get roleInker;
+
+  /// No description provided for @roleColorist.
+  ///
+  /// In de, this message translates to:
+  /// **'Farben'**
+  String get roleColorist;
+
+  /// No description provided for @roleLetterer.
+  ///
+  /// In de, this message translates to:
+  /// **'Lettering'**
+  String get roleLetterer;
+
+  /// No description provided for @roleCoverArtist.
+  ///
+  /// In de, this message translates to:
+  /// **'Cover-Zeichner'**
+  String get roleCoverArtist;
+
+  /// No description provided for @roleEditor.
+  ///
+  /// In de, this message translates to:
+  /// **'Redaktion'**
+  String get roleEditor;
+
+  /// No description provided for @storyArc.
+  ///
+  /// In de, this message translates to:
+  /// **'Handlungsbogen'**
+  String get storyArc;
+
+  /// No description provided for @storyArcs.
+  ///
+  /// In de, this message translates to:
+  /// **'Handlungsbögen'**
+  String get storyArcs;
+
+  /// No description provided for @storyArcPart.
+  ///
+  /// In de, this message translates to:
+  /// **'Teil'**
+  String get storyArcPart;
+
+  /// No description provided for @addStoryArc.
+  ///
+  /// In de, this message translates to:
+  /// **'Weiterer Handlungsbogen'**
+  String get addStoryArc;
+
+  /// No description provided for @taskReread.
+  ///
+  /// In de, this message translates to:
+  /// **'Bücher neu einlesen: {count, plural, =1{noch 1 Buch} other{noch {count} Bücher}}'**
+  String taskReread(int count);
+
+  /// No description provided for @taskRereadHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Einmalig nach dem Update: Cover in voller Größe und neue Angaben aus den Dateien'**
+  String get taskRereadHint;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

@@ -36,7 +36,7 @@ class LEn extends L {
 
   @override
   String get aboutNote1Text =>
-      'Your own library of e-books, comics and audiobooks on your own server – for reading and listening in the app and in the browser.';
+      'Your own library of e-books, comics, audiobooks and audio dramas on your own server – for reading and listening in the app and in the browser.';
 
   @override
   String get aboutNote2Title => '2. What Cartarium does not do.';
@@ -2339,7 +2339,7 @@ class LEn extends L {
 
   @override
   String get autoMatchNever =>
-      'Locked fields are never touched. Matching never changes authors, and the title only when ticked; a title taken from the file name counts as empty. Genres are added, existing ones stay.';
+      'Locked fields are never touched. Matching never changes authors, and the title only when ticked; a title taken from the file name counts as empty. Genres are added, existing ones stay. Page count and duration are only filled where the file itself provides none.';
 
   @override
   String get autoMatchFile =>
@@ -2894,4 +2894,73 @@ class LEn extends L {
 
   @override
   String get matchShowDiff => 'Show differences only';
+
+  @override
+  String get subtitle => 'Subtitle';
+
+  @override
+  String get edition => 'Edition';
+
+  @override
+  String get abridgement => 'Version';
+
+  @override
+  String get abridged => 'Abridged';
+
+  @override
+  String get unabridged => 'Unabridged';
+
+  @override
+  String get unknown => 'Unknown';
+
+  @override
+  String get credits => 'Other contributors';
+
+  @override
+  String get roleTranslator => 'Translator';
+
+  @override
+  String get rolePenciller => 'Penciller';
+
+  @override
+  String get roleInker => 'Inker';
+
+  @override
+  String get roleColorist => 'Colorist';
+
+  @override
+  String get roleLetterer => 'Letterer';
+
+  @override
+  String get roleCoverArtist => 'Cover artist';
+
+  @override
+  String get roleEditor => 'Editor';
+
+  @override
+  String get storyArc => 'Story arc';
+
+  @override
+  String get storyArcs => 'Story arcs';
+
+  @override
+  String get storyArcPart => 'Part';
+
+  @override
+  String get addStoryArc => 'Another story arc';
+
+  @override
+  String taskReread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count books left',
+      one: '1 book left',
+    );
+    return 'Re-reading books: $_temp0';
+  }
+
+  @override
+  String get taskRereadHint =>
+      'Once after the update: full-size covers and new details from the files';
 }

@@ -3,6 +3,7 @@ pub mod automatch;
 pub mod backup;
 pub mod comic_cache;
 pub mod config;
+pub mod covers;
 pub mod devices;
 pub mod error;
 pub mod inbox;
@@ -12,6 +13,7 @@ pub mod names;
 pub mod netguard;
 pub mod oidc;
 pub mod providers;
+pub mod reread;
 pub mod routes;
 pub mod scan;
 pub mod state;
@@ -23,8 +25,8 @@ use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, header};
 use axum::routing::{get, post, put};
 use routes::{
-    admin, books, catalog, email, fonts, inbox as inbox_routes, koreader, libraries, metadata,
-    opds, reading, shelves, stats, system, users,
+    admin, books, catalog, email, files, fonts, inbox as inbox_routes, koreader, libraries,
+    metadata, opds, reading, shelves, stats, system, users,
 };
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -99,7 +101,7 @@ pub fn app(state: state::AppState) -> Router {
         )
         .route(
             "/books/{id}/cover",
-            get(books::cover)
+            get(files::cover)
                 .put(metadata::upload_cover)
                 .layer(DefaultBodyLimit::max(metadata::MAX_COVER_UPLOAD)),
         )
@@ -109,6 +111,7 @@ pub fn app(state: state::AppState) -> Router {
         .route("/metadata/books", get(metadata::books))
         .route("/metadata/search", get(metadata::search))
         .route("/metadata/cover", get(metadata::cover_preview))
+        .route("/metadata/details", get(metadata::details))
         .route("/metadata/providers", get(metadata::providers_list))
         .route(
             "/settings",
@@ -143,15 +146,15 @@ pub fn app(state: state::AppState) -> Router {
             post(inbox_routes::upload).layer(DefaultBodyLimit::disable()),
         )
         .route("/books/visible", post(books::visible))
-        .route("/books/{id}/stream-ticket", post(books::stream_ticket))
-        .route("/books/{id}/stream", get(books::stream))
+        .route("/books/{id}/stream-ticket", post(files::stream_ticket))
+        .route("/books/{id}/stream", get(files::stream))
         .route(
             "/books/{id}/file",
-            get(books::file)
+            get(files::file)
                 .put(inbox_routes::replace_file)
                 .layer(DefaultBodyLimit::disable()),
         )
-        .route("/books/{id}/pages/{number}", get(books::page))
+        .route("/books/{id}/pages/{number}", get(files::page))
         .route(
             "/books/{id}/annotations",
             get(reading::list).post(reading::create),

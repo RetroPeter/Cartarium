@@ -66,6 +66,14 @@ async fn written_details_survive_deleting_and_adding_the_library() {
         "publisher": "Testverlag",
         "published": "2012-12-16",
         "language": "de",
+        "subtitle": "Ein Untertitel",
+        "edition": "2. Auflage",
+        "credits": {
+            "translator": ["Tina Übersetzerin"],
+            "penciller": ["Zoe Zeichnerin", "Max Strich"],
+            "cover_artist": ["Carla Cover"],
+        },
+        "arcs": [{"name": "Bogen ohne Nummer"}, {"name": "Großer Bogen", "number": 3}],
     });
     let mut formats = vec!["epub", "cbz"];
     if pdf {
@@ -136,6 +144,35 @@ async fn written_details_survive_deleting_and_adding_the_library() {
             assert_eq!(b["published"], "2012-12-16", "{format}");
             assert_eq!(b["language"], "de", "{format}");
         }
+        match *format {
+            "epub" => {
+                assert_eq!(b["subtitle"], "Ein Untertitel", "{b}");
+                assert_eq!(b["edition"], "2. Auflage");
+                // Zeichner und Handlungsbögen gibt es nur in Comics
+                assert_eq!(b["credits"], json!({"translator": ["Tina Übersetzerin"]}));
+                assert_eq!(b["arcs"], json!([]));
+            }
+            "cbz" => {
+                assert_eq!(
+                    b["credits"],
+                    json!({
+                        "cover_artist": ["Carla Cover"],
+                        "penciller": ["Zoe Zeichnerin", "Max Strich"],
+                        "translator": ["Tina Übersetzerin"],
+                    }),
+                    "{b}"
+                );
+                // Bögen mit Nummer stehen in der Datei vorn, damit die Nummern passen
+                assert_eq!(
+                    b["arcs"],
+                    json!([
+                        {"name": "Großer Bogen", "number": 3.0},
+                        {"name": "Bogen ohne Nummer", "number": null},
+                    ])
+                );
+            }
+            _ => {}
+        }
     }
     // Das eigene Cover kam aus dem EPUB zurück: rot statt des blauen Originals
     let id = book(&ctx, &token, "epub").await["id"].clone();
@@ -153,4 +190,183 @@ async fn written_details_survive_deleting_and_adding_the_library() {
         pixel(&back)
     );
     assert_eq!(pixel(&back), pixel(&epub_cover));
+}
+
+fn zip_with(path: &Path, files: &[(&str, &[u8])]) {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    for (name, data) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(data).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+fn entry(path: &Path, name: &str) -> String {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+    let mut out = String::new();
+    zip.by_name(name).unwrap().read_to_string(&mut out).unwrap();
+    out
+}
+
+/// Ein EPUB, wie es andere Programme anlegen: Titel, Verfasser und Mitwirkende mit Verweisen.
+#[test]
+fn epub_keeps_foreign_contributors_and_leaves_no_dangling_references() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fremd.epub");
+    let opf = r##"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+        <dc:identifier id="uid">urn:uuid:1</dc:identifier>
+        <meta refines="#t2" property="title-type">subtitle</meta>
+        <dc:title id="t1">Alter Titel</dc:title><dc:title id="t2">Alter Untertitel</dc:title>
+        <meta refines="#t1" property="title-type">main</meta>
+        <dc:creator id="c1">Alte Autorin</dc:creator>
+        <meta refines="#c1" property="role" scheme="marc:relators">aut</meta>
+        <meta refines="#c1" property="file-as">Autorin, Alte</meta>
+        <dc:contributor id="k1">Alter Übersetzer</dc:contributor>
+        <meta refines="#k1" property="role" scheme="marc:relators">trl</meta>
+        <dc:contributor opf:role="trl">Noch ein Übersetzer</dc:contributor>
+        <dc:contributor id="k2">Ina Illustratorin</dc:contributor>
+        <meta refines="#k2" property="role" scheme="marc:relators">ill</meta>
+        <dc:contributor opf:role="bkp">calibre (7.0)</dc:contributor>
+        <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
+        </metadata><manifest/></package>"##;
+    let container = br#"<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+    zip_with(
+        &path,
+        &[
+            ("mimetype", b"application/epub+zip"),
+            ("META-INF/container.xml", container),
+            ("content.opf", opf.as_bytes()),
+        ],
+    );
+    let before = media::epub::read(&path).unwrap();
+    assert_eq!(before.title.as_deref(), Some("Alter Titel"));
+    assert_eq!(before.subtitle.as_deref(), Some("Alter Untertitel"));
+    assert_eq!(before.authors, ["Alte Autorin"]);
+    assert_eq!(
+        before.credits["translator"],
+        ["Alter Übersetzer", "Noch ein Übersetzer"]
+    );
+
+    let fields = media::write::Fields {
+        title: "Neuer Titel".into(),
+        subtitle: Some("Neuer Untertitel".into()),
+        authors: vec!["Neue Autorin".into()],
+        narrators: vec!["Neue Sprecherin".into()],
+        credits: [(
+            "translator".to_owned(),
+            vec!["Neue Übersetzerin".to_owned()],
+        )]
+        .into(),
+        ..Default::default()
+    };
+    // Zweimal: Auch die eigenen Einträge vom ersten Mal werden sauber ersetzt
+    for _ in 0..2 {
+        media::write::write_epub(&path, &fields).unwrap();
+    }
+    let after = media::epub::read(&path).unwrap();
+    assert_eq!(after.title.as_deref(), Some("Neuer Titel"));
+    assert_eq!(after.subtitle.as_deref(), Some("Neuer Untertitel"));
+    assert_eq!(after.edition, None);
+    assert_eq!(after.authors, ["Neue Autorin"]);
+    assert_eq!(after.narrators, ["Neue Sprecherin"]);
+    assert_eq!(after.credits["translator"], ["Neue Übersetzerin"]);
+
+    let opf = entry(&path, "content.opf");
+    for kept in [
+        r#"<dc:contributor id="k2">Ina Illustratorin</dc:contributor>"#,
+        r##"<meta refines="#k2" property="role" scheme="marc:relators">ill</meta>"##,
+        r#"<dc:contributor opf:role="bkp">calibre (7.0)</dc:contributor>"#,
+        r#"<meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>"#,
+        r#"<dc:identifier id="uid">urn:uuid:1</dc:identifier>"#,
+    ] {
+        assert!(opf.contains(kept), "fehlt: {kept}\n{opf}");
+    }
+    for gone in ["Alte", "Alter", "Noch ein", "#t1", "#t2", "#c1", "#k1"] {
+        assert!(!opf.contains(gone), "noch da: {gone}\n{opf}");
+    }
+    // Jeder Verweis zeigt auf einen Eintrag, den es gibt, und jede Kennung steht einmal da
+    for (i, part) in opf.split("refines=\"#").enumerate().skip(1) {
+        let id = part.split('"').next().unwrap();
+        assert_eq!(
+            opf.matches(&format!(" id=\"{id}\"")).count(),
+            1,
+            "{i}: {id}"
+        );
+    }
+
+    // Ohne Untertitel bleibt ein einzelner, schlichter Titel
+    let plain = media::write::Fields {
+        title: "Nur Titel".into(),
+        ..Default::default()
+    };
+    media::write::write_epub(&path, &plain).unwrap();
+    let opf = entry(&path, "content.opf");
+    assert!(opf.contains("<dc:title>Nur Titel</dc:title>"), "{opf}");
+    assert!(
+        !opf.contains("title-type") && !opf.contains("Neue"),
+        "{opf}"
+    );
+}
+
+/// Ein Buch aus der Zeit vor den neuen Angaben: Was nur in der Datei steht, darf beim
+/// Schreiben nicht verloren gehen.
+#[tokio::test]
+async fn writing_keeps_what_only_the_file_knows() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let comics = ctx.dir.path().join("comics");
+    std::fs::create_dir_all(&comics).unwrap();
+    let path = comics.join("heft.cbz");
+    let info = "<ComicInfo><Title>Heft</Title><Writer>Anna Autorin</Writer><Penciller>Zoe Zeichnerin</Penciller>\
+        <Inker>Tom Tusche</Inker><StoryArc>Großer Bogen</StoryArc><StoryArcNumber>3</StoryArcNumber>\
+        <AgeRating>Teen</AgeRating><Pages><Page Image=\"0\"/></Pages></ComicInfo>";
+    zip_with(
+        &path,
+        &[("1.png", &png()), ("ComicInfo.xml", info.as_bytes())],
+    );
+    add_library(&ctx, &token, &comics, "comic").await;
+    let id = book(&ctx, &token, "cbz").await["id"].as_i64().unwrap();
+    // Stand wie vor dem Update: eingelesen, aber ohne Mitwirkende und Handlungsbögen
+    for sql in [
+        "DELETE FROM book_authors WHERE role NOT IN ('author', 'narrator')",
+        "DELETE FROM book_arcs",
+        "UPDATE books SET read_gen = 0",
+    ] {
+        sqlx::query(sql).execute(&ctx.state.db).await.unwrap();
+    }
+
+    let uri = format!("/api/v1/books/{id}");
+    let edit = json!({"title": "Neues Heft", "credits": {"inker": ["Tina Tusche"]}});
+    let (s, v) = call(&ctx, "PATCH", &uri, Some(&token), Some(edit)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+    let (s, v) = call(
+        &ctx,
+        "POST",
+        &format!("{uri}/write-file"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+
+    let written = entry(&path, "ComicInfo.xml");
+    for kept in [
+        "<Title>Neues Heft</Title>",
+        "<Penciller>Zoe Zeichnerin</Penciller>",
+        "<StoryArc>Großer Bogen</StoryArc>",
+        "<StoryArcNumber>3</StoryArcNumber>",
+        "<AgeRating>Teen</AgeRating>",
+        "<Pages><Page Image=\"0\"/></Pages>",
+        // Was in Cartarium eingetragen wurde, gilt vor der Datei
+        "<Inker>Tina Tusche</Inker>",
+    ] {
+        assert!(written.contains(kept), "fehlt: {kept}\n{written}");
+    }
+    assert!(!written.contains("Tom Tusche"), "{written}");
+    let b = book(&ctx, &token, "cbz").await;
+    assert_eq!(b["credits"]["penciller"], json!(["Zoe Zeichnerin"]), "{b}");
+    assert_eq!(b["arcs"], json!([{"name": "Großer Bogen", "number": 3.0}]));
 }

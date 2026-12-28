@@ -1,19 +1,17 @@
-use crate::auth::{self, CurrentUser};
+use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiResult};
-use crate::media::{SeriesEntry, disc};
+use crate::media::{Credits, SeriesEntry, disc};
+use crate::names::{self, Names};
+use crate::now;
 use crate::routes::libraries::can_access;
 use crate::state::AppState;
-use crate::{names, now};
 use axum::Json;
-use axum::body::Body;
-use axum::extract::{Path, Query, Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 use std::collections::HashMap;
-use tower::ServiceExt;
-use tower_http::services::ServeFile;
 
 const MAX_PAGE: i64 = 200;
 /// Höchstens so viele Bücher in `ids`, passend zur Sammelbearbeitung
@@ -60,6 +58,8 @@ pub struct ListQuery {
     /// Bibliotheken ausblenden, z. B. auf der Startseite: „1,3“
     pub exclude_libraries: Option<String>,
     pub shelf_id: Option<i64>,
+    /// Hefte eines Handlungsbogens; mit `sort=series` in Lesereihenfolge
+    pub arc_id: Option<i64>,
     /// Eine Art oder mehrere mit Komma: „ebook,comic“
     pub kind: Option<String>,
     pub status: Option<String>,
@@ -209,7 +209,7 @@ pub async fn find(
 
     // Reihen zusammenfassen: erster Band (kleinste Nummer) und Bandzahl je Reihe und Bibliothek,
     // einmal für alle Reihen berechnet statt je Buch in einer eigenen Unterabfrage.
-    let collapse = q.collapse_series && q.series_id.is_none();
+    let collapse = q.collapse_series && q.series_id.is_none() && q.arc_id.is_none();
     let mut qb = QueryBuilder::new(if collapse {
         "WITH firsts AS (
            SELECT x.book_id, x.series_id,
@@ -240,6 +240,10 @@ pub async fn find(
     };
     if collapse {
         qb.push(" LEFT JOIN firsts f ON f.book_id = b.id AND f.series_id = ps.series_id");
+    }
+    if let Some(arc) = q.arc_id {
+        qb.push(" JOIN book_arcs pa ON pa.book_id = b.id AND pa.arc_id = ")
+            .push_bind(arc);
     }
     qb.push(" LEFT JOIN series s ON s.id = ps.series_id LEFT JOIN progress p ON p.book_id = b.id AND p.user_id = ");
     qb.push_bind(user.id);
@@ -369,14 +373,17 @@ pub async fn find(
             .push_bind(status);
     }
     if let Some(term) = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-        // Titel, Autoren, alle Reihen und Schlagwörter
+        // Titel, Untertitel, Personen, alle Reihen, Handlungsbögen und Schlagwörter
         let like = crate::routes::shelves::like_pattern(term);
         qb.push(" AND (b.title LIKE ")
+            .push_bind(like.clone())
+            .push(" ESCAPE '\\' OR b.subtitle LIKE ")
             .push_bind(like.clone())
             .push(" ESCAPE '\\'");
         for linked in [
             "book_authors ba JOIN authors n ON n.id = ba.author_id WHERE ba.book_id",
             "book_series bs JOIN series n ON n.id = bs.series_id WHERE bs.book_id",
+            "book_arcs bc JOIN arcs n ON n.id = bc.arc_id WHERE bc.book_id",
             "book_tags bt JOIN tags n ON n.id = bt.tag_id WHERE bt.book_id",
         ] {
             qb.push(" OR EXISTS (SELECT 1 FROM ")
@@ -393,6 +400,14 @@ pub async fn find(
     if let Some(other) = q.similar_to {
         push_similarity(&mut qb, other);
         qb.push(" DESC, ");
+    }
+    // In einem Handlungsbogen zählt die Stelle im Bogen, ohne sie das Erscheinen
+    if q.arc_id.is_some() && matches!(q.sort, Sort::Series) {
+        qb.push("pa.number IS NULL, pa.number")
+            .push(dir)
+            .push(", b.published IS NULL, b.published")
+            .push(dir)
+            .push(", ");
     }
     qb.push(key).push(" IS NULL, ").push(key).push(dir);
     // Innerhalb einer Reihe nach Band, sonst nach Titel; die ID macht die Seiten stabil
@@ -511,6 +526,7 @@ pub async fn delete(
         .bind(id)
         .execute(&state.db)
         .await?;
+    crate::covers::remove(&state.cfg, id);
     crate::routes::admin::audit(&state.db, admin.id, "book_delete", &title).await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -521,6 +537,22 @@ pub async fn people(db: &SqlitePool, book_id: i64, role: &str) -> ApiResult<Vec<
         .await?
         .remove(&book_id)
         .unwrap_or_default())
+}
+
+/// Weitere Mitwirkende eines Buchs nach Rolle (alles außer Autoren und Sprechern).
+pub async fn credits(db: &SqlitePool, book_id: i64) -> ApiResult<Credits> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT ba.role, a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+         WHERE ba.book_id = ? AND ba.role NOT IN ('author', 'narrator') ORDER BY ba.position",
+    )
+    .bind(book_id)
+    .fetch_all(db)
+    .await?;
+    let mut out = Credits::new();
+    for (role, name) in rows {
+        out.entry(role).or_default().push(name);
+    }
+    Ok(out)
 }
 
 async fn authors_of(
@@ -593,6 +625,10 @@ pub struct BookDetail {
     library_id: i64,
     kind: String,
     title: String,
+    subtitle: Option<String>,
+    edition: Option<String>,
+    /// `abridged` oder `unabridged`; fehlt, wenn unbekannt
+    abridgement: Option<String>,
     description: Option<String>,
     language: Option<String>,
     published: Option<String>,
@@ -607,12 +643,20 @@ pub struct BookDetail {
     authors: Vec<String>,
     #[sqlx(skip)]
     narrators: Vec<String>,
+    /// Übersetzer und, bei Comics, Zeichner, Tusche, Farben …; nur besetzte Rollen
+    #[sqlx(skip)]
+    credits: Credits,
     /// Hauptreihe zuerst
     #[sqlx(skip)]
     series: Vec<SeriesEntry>,
     /// Kennungen der Reihen in derselben Reihenfolge, z. B. für „Mehr aus der Reihe“
     #[sqlx(skip)]
     series_ids: Vec<i64>,
+    /// Handlungsbögen (Comics) und ihre Kennungen in derselben Reihenfolge
+    #[sqlx(skip)]
+    arcs: Vec<SeriesEntry>,
+    #[sqlx(skip)]
+    arc_ids: Vec<i64>,
     #[sqlx(skip)]
     tags: Vec<String>,
     #[sqlx(skip)]
@@ -640,8 +684,8 @@ pub async fn get_one(
 pub async fn detail(db: &SqlitePool, user: &CurrentUser, id: i64) -> ApiResult<BookDetail> {
     let user_id = user.id;
     let mut book: BookDetail = sqlx::query_as(
-        "SELECT id, library_id, kind, title, description, language, published, isbn, publisher, has_cover, duration_ms,
-                page_count, added_at, updated_at, locked_fields
+        "SELECT id, library_id, kind, title, subtitle, edition, abridgement, description, language, published, isbn,
+                publisher, has_cover, duration_ms, page_count, added_at, updated_at, locked_fields
          FROM books WHERE id = ?",
     )
     .bind(id)
@@ -649,6 +693,7 @@ pub async fn detail(db: &SqlitePool, user: &CurrentUser, id: i64) -> ApiResult<B
     .await?;
     book.authors = people(db, id, "author").await?;
     book.narrators = people(db, id, "narrator").await?;
+    book.credits = credits(db, id).await?;
     book.on_wishlist = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM wishlist WHERE user_id = ? AND book_id = ?)",
     )
@@ -656,9 +701,15 @@ pub async fn detail(db: &SqlitePool, user: &CurrentUser, id: i64) -> ApiResult<B
     .bind(id)
     .fetch_one(db)
     .await?;
-    book.series = names::series_of(db, id).await?;
+    book.series = names::entries_of(db, Names::Series, id).await?;
     book.series_ids =
         sqlx::query_scalar("SELECT series_id FROM book_series WHERE book_id = ? ORDER BY position")
+            .bind(id)
+            .fetch_all(db)
+            .await?;
+    book.arcs = names::entries_of(db, Names::Arcs, id).await?;
+    book.arc_ids =
+        sqlx::query_scalar("SELECT arc_id FROM book_arcs WHERE book_id = ? ORDER BY position")
             .bind(id)
             .fetch_all(db)
             .await?;
@@ -679,133 +730,6 @@ pub async fn detail(db: &SqlitePool, user: &CurrentUser, id: i64) -> ApiResult<B
     }
     book.progress = load_progress(db, user_id, id).await?;
     Ok(book)
-}
-
-/// Liefert eine Datei mit Range-Unterstützung (Spulen, Fortsetzen von Downloads).
-pub async fn serve(path: impl AsRef<std::path::Path>, req: Request) -> ApiResult<Response> {
-    let res = ServeFile::new(path)
-        .oneshot(req)
-        .await
-        .map_err(|_| ApiError::INTERNAL)?;
-    if res.status() == StatusCode::NOT_FOUND {
-        return Err(ApiError::not_found("file_missing"));
-    }
-    Ok(res.map(Body::new))
-}
-
-pub async fn cover(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-    req: Request,
-) -> ApiResult<Response> {
-    require_visible(&state.db, &user, id).await?;
-    let mut res = serve(state.cfg.covers_dir().join(format!("{id}.jpg")), req)
-        .await
-        .map_err(|_| ApiError::not_found("cover_not_found"))?;
-    // Nachfragen statt blind zwischenspeichern: ein neues Cover soll sofort erscheinen.
-    // Unverändert antwortet ServeFile per Last-Modified mit 304.
-    res.headers_mut().insert(
-        header::CACHE_CONTROL,
-        header::HeaderValue::from_static("private, no-cache"),
-    );
-    Ok(res)
-}
-
-#[derive(Deserialize)]
-pub struct FileQuery {
-    #[serde(default)]
-    position: i64,
-    /// Für den Leser: CBR und CB7 kommen als CBZ. Ohne die Angabe kommt immer das Original.
-    #[serde(default)]
-    readable: bool,
-}
-
-pub async fn file(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-    Query(q): Query<FileQuery>,
-    req: Request,
-) -> ApiResult<Response> {
-    let (path, format) = book_file(&state, &user, id, q.position).await?;
-    if q.readable && is_comic(&format) {
-        return serve(readable_comic(&state, path).await?, req).await;
-    }
-    serve(path, req).await
-}
-
-/// Pfad und Format einer Buchdatei, sofern der Benutzer das Buch sehen darf.
-/// Nur Pfade aus der Datenbank, nie aus der Anfrage: so kommt niemand an andere Dateien.
-async fn book_file(
-    state: &AppState,
-    user: &CurrentUser,
-    id: i64,
-    position: i64,
-) -> ApiResult<(String, String)> {
-    require_visible(&state.db, user, id).await?;
-    sqlx::query_as("SELECT path, format FROM book_files WHERE book_id = ? AND position = ?")
-        .bind(id)
-        .bind(position)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::not_found("file_not_found"))
-}
-
-fn is_comic(format: &str) -> bool {
-    matches!(format, "cbz" | "cbr" | "cb7")
-}
-
-/// Comic als CBZ, bei Bedarf umgepackt
-async fn readable_comic(state: &AppState, path: String) -> ApiResult<std::path::PathBuf> {
-    let dir = state.cfg.comics_dir();
-    tokio::task::spawn_blocking(move || {
-        crate::comic_cache::readable(&dir, path.as_ref()).map_err(|e| {
-            tracing::warn!("Konnte {path} nicht umpacken: {e}");
-            match e.downcast_ref::<std::io::Error>().map(|e| e.kind()) {
-                Some(std::io::ErrorKind::NotFound) => ApiError::not_found("file_missing"),
-                _ => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "comic_unreadable"),
-            }
-        })
-    })
-    .await
-    .map_err(|_| ApiError::INTERNAL)?
-}
-
-#[derive(Serialize)]
-pub struct Ticket {
-    ticket: String,
-}
-
-pub async fn stream_ticket(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-    headers: HeaderMap,
-) -> ApiResult<Json<Ticket>> {
-    require_visible(&state.db, &user, id).await?;
-    let ticket = auth::issue_ticket(&state.db, &headers, id).await?;
-    Ok(Json(Ticket { ticket }))
-}
-
-#[derive(Deserialize)]
-pub struct StreamQuery {
-    ticket: String,
-    #[serde(default)]
-    position: i64,
-}
-
-/// Wie `file`, aber mit Ticket statt Kopfzeile: Audio-Elemente im Browser senden keine.
-/// Rechte werden bei jedem Abruf neu geprüft.
-pub async fn stream(
-    State(state): State<AppState>,
-    Path(id): Path<i64>,
-    Query(q): Query<StreamQuery>,
-    req: Request,
-) -> ApiResult<Response> {
-    let user = auth::ticket_user(&state.db, &q.ticket, id).await?;
-    let (path, _) = book_file(&state, &user, id, q.position).await?;
-    serve(path, req).await
 }
 
 async fn load_progress(db: &SqlitePool, user_id: i64, book_id: i64) -> ApiResult<Option<Progress>> {
@@ -933,34 +857,6 @@ pub async fn visible(
         }
     }
     Ok(Json(BookIds { ids }))
-}
-
-/// Einzelne Comic-Seite (Zählung ab 0), damit die App nicht das ganze Archiv laden muss.
-pub async fn page(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path((id, number)): Path<(i64, usize)>,
-) -> ApiResult<Response> {
-    let (path, format) = book_file(&state, &user, id, 0).await?;
-    if !is_comic(&format) {
-        return Err(ApiError::new(
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "unsupported_format",
-        ));
-    }
-    let path = readable_comic(&state, path).await?;
-    let page = tokio::task::spawn_blocking(move || crate::media::comic::read_page(&path, number))
-        .await
-        .map_err(|_| ApiError::INTERNAL)?
-        .ok_or(ApiError::not_found("page_not_found"))?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, page.1),
-            (header::CACHE_CONTROL, "private, max-age=86400"),
-        ],
-        page.0,
-    )
-        .into_response())
 }
 
 /// Auf die Merkliste setzen

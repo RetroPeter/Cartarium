@@ -135,7 +135,7 @@ pub async fn import(
         Some(edit) => {
             metadata::require_edit(&user)?;
             edit.validate()?;
-            edit.fetch_cover().await?
+            edit.fetch_cover(&state).await?
         }
         None => None,
     };

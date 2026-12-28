@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import '../core/repository.dart';
 import '../core/scope.dart';
 import '../theme/skin.dart';
 
@@ -29,8 +28,23 @@ class _CoverCache {
 
 final _cache = _CoverCache();
 
-/// Bild mit seinem Seitenverhältnis (Breite / Höhe), damit es ganz gezeigt werden kann
-typedef _Cover = ({Uint8List bytes, double aspect});
+/// Bild mit seiner Größe in Pixeln, damit es ganz gezeigt werden kann
+typedef _Cover = ({Uint8List bytes, Size size});
+
+/// Größe eines Bilds in Pixeln; `null`, wenn es sich nicht dekodieren lässt
+Future<Size?> imageSize(Uint8List bytes) async {
+  try {
+    // Dekodieren geht auch im Browser
+    final codec = await ui.instantiateImageCodec(bytes);
+    final image = (await codec.getNextFrame()).image;
+    final size = Size(image.width.toDouble(), image.height.toDouble());
+    image.dispose();
+    codec.dispose();
+    return size;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// Nach einem neuen Cover das alte vergessen.
 void forgetCover(int bookId) => _cache.evict(bookId);
@@ -46,6 +60,7 @@ class BookCover extends StatelessWidget {
     required this.hasCover,
     this.width,
     this.square = false,
+    this.full = false,
   });
 
   final int bookId;
@@ -57,44 +72,55 @@ class BookCover extends StatelessWidget {
   /// Hörbücher haben quadratische Cover.
   final bool square;
 
+  /// Die große Fassung (bis 1600 × 2400) statt der kleinen für Listen: dort, wo das
+  /// Cover groß zu sehen ist (Buchseite, Player, Vergrößern)
+  final bool full;
+
   @override
   Widget build(BuildContext context) {
     final placeholder = _Placeholder(title: title, author: author);
-    final child = !hasCover
-        ? placeholder
-        : FutureBuilder<_Cover?>(
-            future: _cache.get(
-              '${context.app.session.api.baseUrl}:$bookId',
-              () => _load(context.repo),
-            ),
-            builder: (context, snap) {
-              final cover = snap.data;
-              if (cover == null) return _framed(placeholder);
-              // Ganzes Cover im Rahmen, unten bündig; der Rest bleibt Hintergrund
-              return Align(
-                alignment: Alignment.bottomCenter,
-                child: AspectRatio(
-                  aspectRatio: cover.aspect,
-                  child: _framed(
-                    Image.memory(
-                      cover.bytes,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                      semanticLabel: title,
-                    ),
-                  ),
-                ),
-              );
-            },
-          );
     return SizedBox(
       width: width,
       child: AspectRatio(
         aspectRatio: square ? 1 : 2 / 3,
-        child: hasCover ? child : _framed(child),
+        child: hasCover
+            ? _image(context, full, placeholder)
+            : _framed(placeholder),
       ),
     );
   }
+
+  Widget _image(
+    BuildContext context,
+    bool full,
+    Widget placeholder,
+  ) => FutureBuilder<_Cover?>(
+    future: _cover(context, bookId, full: full),
+    builder: (context, snap) {
+      final cover = snap.data;
+      if (cover == null) {
+        // Bis die große Fassung da ist, steht die kleine (meist schon aus der Liste)
+        return full
+            ? _image(context, false, placeholder)
+            : _framed(placeholder);
+      }
+      // Ganzes Cover im Rahmen, unten bündig; der Rest bleibt Hintergrund
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: AspectRatio(
+          aspectRatio: cover.size.aspectRatio,
+          child: _framed(
+            Image.memory(
+              cover.bytes,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              semanticLabel: title,
+            ),
+          ),
+        ),
+      );
+    },
+  );
 
   /// Schatten und runde Ecken um das sichtbare Bild
   static Widget _framed(Widget child) => DecoratedBox(
@@ -111,19 +137,29 @@ class BookCover extends StatelessWidget {
     child: ClipRRect(borderRadius: BorderRadius.circular(4), child: child),
   );
 
-  Future<_Cover?> _load(Repository repo) async {
-    try {
-      final bytes = Uint8List.fromList(await repo.cover(bookId));
-      // Einmal dekodieren für das Seitenverhältnis (geht auch im Browser)
-      final codec = await ui.instantiateImageCodec(bytes);
-      final image = (await codec.getNextFrame()).image;
-      final aspect = image.width / image.height;
-      image.dispose();
-      codec.dispose();
-      return (bytes: bytes, aspect: aspect);
-    } catch (_) {
-      return null;
-    }
+  /// Größe des gespeicherten Covers in Pixeln, also der großen Fassung
+  /// (aus demselben Zwischenspeicher)
+  static Future<Size?> sizeOf(BuildContext context, int bookId) async =>
+      (await _cover(context, bookId, full: true))?.size;
+
+  static Future<_Cover?> _cover(
+    BuildContext context,
+    int bookId, {
+    required bool full,
+  }) {
+    final repo = context.repo;
+    // Die Buchnummer steht am Ende, so findet `forgetCover` beide Fassungen
+    final key =
+        '${context.app.session.api.baseUrl}${full ? ':full' : ''}:$bookId';
+    return _cache.get(key, () async {
+      try {
+        final bytes = Uint8List.fromList(await repo.cover(bookId, full: full));
+        final size = await imageSize(bytes);
+        return size == null ? null : (bytes: bytes, size: size);
+      } catch (_) {
+        return null;
+      }
+    });
   }
 }
 

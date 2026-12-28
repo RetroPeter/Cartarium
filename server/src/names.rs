@@ -1,4 +1,5 @@
-//! Verknüpfungen eines Buchs mit Namen: Autoren und Sprecher, Reihen, Schlagwörter.
+//! Verknüpfungen eines Buchs mit Namen: Personen (Autoren, Sprecher, weitere Mitwirkende),
+//! Reihen, Handlungsbögen, Schlagwörter.
 //! Namen sind je Tabelle eindeutig (Groß-/Kleinschreibung egal) und werden bei Bedarf angelegt.
 
 use crate::media::SeriesEntry;
@@ -9,6 +10,8 @@ use sqlx::SqliteConnection;
 pub enum Names {
     Authors,
     Series,
+    /// Handlungsbögen von Comics; aufgebaut wie Reihen
+    Arcs,
     Tags,
 }
 
@@ -17,6 +20,7 @@ impl Names {
         match self {
             Names::Authors => "authors",
             Names::Series => "series",
+            Names::Arcs => "arcs",
             Names::Tags => "tags",
         }
     }
@@ -26,6 +30,7 @@ impl Names {
         match self {
             Names::Authors => ("book_authors", "author_id"),
             Names::Series => ("book_series", "series_id"),
+            Names::Arcs => ("book_arcs", "arc_id"),
             Names::Tags => ("book_tags", "tag_id"),
         }
     }
@@ -52,26 +57,23 @@ fn cleaned<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
     out
 }
 
-/// Autoren und Sprecher eines Buchs ersetzen.
-pub async fn set_people(
+/// Die Personen einer Rolle ersetzen: `author`, `narrator` oder eine aus
+/// [`crate::media::CREDIT_ROLES`]. Die Reihenfolge zählt je Rolle.
+pub async fn set_role(
     tx: &mut SqliteConnection,
     book_id: i64,
-    authors: &[String],
-    narrators: &[String],
+    role: &str,
+    people: &[String],
 ) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM book_authors WHERE book_id = ?")
+    sqlx::query("DELETE FROM book_authors WHERE book_id = ? AND role = ?")
         .bind(book_id)
+        .bind(role)
         .execute(&mut *tx)
         .await?;
-    let people = cleaned(authors.iter().map(String::as_str))
+    for (pos, name) in cleaned(people.iter().map(String::as_str))
         .into_iter()
-        .map(|n| (n, "author"))
-        .chain(
-            cleaned(narrators.iter().map(String::as_str))
-                .into_iter()
-                .map(|n| (n, "narrator")),
-        );
-    for (pos, (name, role)) in people.enumerate() {
+        .enumerate()
+    {
         let author_id = name_id(tx, Names::Authors, name).await?;
         sqlx::query(
             "INSERT INTO book_authors (book_id, author_id, role, position) VALUES (?, ?, ?, ?)",
@@ -86,28 +88,32 @@ pub async fn set_people(
     Ok(())
 }
 
-/// Reihen eines Buchs ersetzen; die erste ist die Hauptreihe.
-pub async fn set_series(
+/// Reihen oder Handlungsbögen eines Buchs ersetzen; bei Reihen ist die erste die Hauptreihe.
+pub async fn set_entries(
     tx: &mut SqliteConnection,
+    names: Names,
     book_id: i64,
-    series: &[SeriesEntry],
+    entries: &[SeriesEntry],
 ) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM book_series WHERE book_id = ?")
+    let (link, column) = names.link();
+    sqlx::query(&format!("DELETE FROM {link} WHERE book_id = ?"))
         .bind(book_id)
         .execute(&mut *tx)
         .await?;
-    let names = cleaned(series.iter().map(|s| s.name.as_str()));
-    for (pos, name) in names.into_iter().enumerate() {
-        let number = series
+    for (pos, name) in cleaned(entries.iter().map(|s| s.name.as_str()))
+        .into_iter()
+        .enumerate()
+    {
+        let number = entries
             .iter()
             .find(|s| s.name.trim() == name)
             .and_then(|s| s.number);
-        let series_id = name_id(tx, Names::Series, name).await?;
-        sqlx::query(
-            "INSERT INTO book_series (book_id, series_id, number, position) VALUES (?, ?, ?, ?)",
-        )
+        let id = name_id(tx, names, name).await?;
+        sqlx::query(&format!(
+            "INSERT INTO {link} (book_id, {column}, number, position) VALUES (?, ?, ?, ?)"
+        ))
         .bind(book_id)
-        .bind(series_id)
+        .bind(id)
         .bind(number)
         .bind(pos as i64)
         .execute(&mut *tx)
@@ -252,6 +258,34 @@ pub async fn kept(
     Ok(out)
 }
 
+/// Die Personen einer Rolle, wie sie in der Datei stehen: ohne die von Hand gelöschten.
+pub async fn set_role_from_file(
+    tx: &mut SqliteConnection,
+    book_id: i64,
+    role: &str,
+    people: &[String],
+) -> sqlx::Result<()> {
+    let people = kept(tx, Names::Authors, people).await?;
+    set_role(tx, book_id, role, &people).await
+}
+
+/// Reihen oder Handlungsbögen, wie sie in der Datei stehen: ohne die von Hand gelöschten.
+pub async fn set_entries_from_file(
+    tx: &mut SqliteConnection,
+    names: Names,
+    book_id: i64,
+    entries: &[SeriesEntry],
+) -> sqlx::Result<()> {
+    let all: Vec<String> = entries.iter().map(|s| s.name.clone()).collect();
+    let kept = kept(tx, names, &all).await?;
+    let entries: Vec<_> = entries
+        .iter()
+        .filter(|s| kept.contains(&s.name))
+        .cloned()
+        .collect();
+    set_entries(tx, names, book_id, &entries).await
+}
+
 /// Von Hand eingetragene Namen gelten nicht mehr als gelöscht.
 pub async fn restore(tx: &mut SqliteConnection, names: Names, list: &[String]) -> sqlx::Result<()> {
     for name in list {
@@ -300,15 +334,18 @@ pub async fn remove(
     Ok(Some((name, books)))
 }
 
-/// Reihen eines Buchs, Hauptreihe zuerst.
-pub async fn series_of(
+/// Reihen (Hauptreihe zuerst) oder Handlungsbögen eines Buchs.
+pub async fn entries_of(
     db: impl sqlx::SqliteExecutor<'_>,
+    names: Names,
     book_id: i64,
 ) -> sqlx::Result<Vec<SeriesEntry>> {
-    let rows: Vec<(String, Option<f64>)> = sqlx::query_as(
-        "SELECT s.name, bs.number FROM book_series bs JOIN series s ON s.id = bs.series_id
-         WHERE bs.book_id = ? ORDER BY bs.position",
-    )
+    let (link, column) = names.link();
+    let rows: Vec<(String, Option<f64>)> = sqlx::query_as(&format!(
+        "SELECT n.name, x.number FROM {link} x JOIN {} n ON n.id = x.{column}
+         WHERE x.book_id = ? ORDER BY x.position",
+        names.table()
+    ))
     .bind(book_id)
     .fetch_all(db)
     .await?;

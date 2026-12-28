@@ -143,6 +143,18 @@ class AppSettings extends ChangeNotifier {
     _push({key: percent});
   }
 
+  static const _matchShowAllKey = 'match_show_all';
+
+  /// „Abgleich prüfen“ zeigt alle Felder statt nur der Unterschiede. Bleibt, bis man es
+  /// wieder umstellt (Konto, alle Geräte). Ohne Benachrichtigung: Nur der Prüfschritt
+  /// liest den Wert, und der zeichnet sich selbst neu.
+  bool get matchShowAll => _prefs.getBool(_matchShowAllKey) ?? false;
+
+  Future<void> setMatchShowAll(bool on) async {
+    await _prefs.setBool(_matchShowAllKey, on);
+    _push({_matchShowAllKey: on});
+  }
+
   static const _autoSleepKey = 'auto_sleep';
 
   /// Schlaftimer, der nachts von selbst startet; `null` = aus (Konto, alle Geräte)
@@ -276,8 +288,9 @@ class AppSettings extends ChangeNotifier {
       if (remote[key] case final num v) await _prefs.setInt(key, v.toInt());
     }
     await _prefs.setString(_autoSleepKey, jsonEncode(remote[_autoSleepKey]));
-    if (remote[_syncAppearanceKey] case final bool on)
-      await _prefs.setBool(_syncAppearanceKey, on);
+    for (final key in [_syncAppearanceKey, _matchShowAllKey]) {
+      if (remote[key] case final bool on) await _prefs.setBool(key, on);
+    }
 
     // Lese-Einstellungen gelten immer auf allen Geräten
     final missing = <String, Object?>{};

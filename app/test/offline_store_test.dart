@@ -43,7 +43,7 @@ class _Server extends Repository {
   }
 
   @override
-  Future<List<int>> cover(int id) async => [1, 2, 3];
+  Future<List<int>> cover(int id, {bool full = false}) async => [1, 2, 3];
 
   @override
   Future<Progress> saveProgress(int id, Progress p) async {

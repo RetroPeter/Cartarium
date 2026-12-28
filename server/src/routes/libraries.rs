@@ -277,7 +277,7 @@ pub async fn delete(
         return Err(ApiError::not_found("library_not_found"));
     }
     for book in book_ids {
-        scan::remove_cover(&state, book);
+        crate::covers::remove(&state.cfg, book);
     }
     Ok(StatusCode::NO_CONTENT)
 }

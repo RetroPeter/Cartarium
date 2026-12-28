@@ -6,6 +6,7 @@ use crate::error::ApiResult;
 use crate::media::mime;
 use crate::routes::books::{self, BookSummary, ListQuery, Sort};
 use crate::routes::catalog::{self, Catalog};
+use crate::routes::files;
 use crate::state::AppState;
 use axum::extract::{FromRequestParts, Path, Query, Request, State};
 use axum::http::request::Parts;
@@ -167,7 +168,7 @@ fn book_entry(b: &BookSummary, format: &str) -> String {
         .collect();
     let cover = if b.has_cover {
         format!(
-            r#"<link rel="http://opds-spec.org/image" type="image/jpeg" href="/opds/books/{0}/cover"/><link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="/opds/books/{0}/cover"/>"#,
+            r#"<link rel="http://opds-spec.org/image" type="image/jpeg" href="/opds/books/{0}/cover?size=full"/><link rel="http://opds-spec.org/image/thumbnail" type="image/jpeg" href="/opds/books/{0}/cover"/>"#,
             b.id
         )
     } else {
@@ -437,10 +438,15 @@ pub async fn cover(
     State(state): State<AppState>,
     OpdsUser(user): OpdsUser,
     Path(id): Path<i64>,
+    Query(q): Query<files::CoverQuery>,
     req: Request,
 ) -> ApiResult<Response> {
     books::require_visible(&state.db, &user, id).await?;
-    books::serve(state.cfg.covers_dir().join(format!("{id}.jpg")), req).await
+    let path = match q.size {
+        Some(files::CoverSize::Full) => crate::covers::best(&state.cfg, id),
+        None => crate::covers::small(&state.cfg, id),
+    };
+    files::serve(path, req).await
 }
 
 pub async fn file(
@@ -456,7 +462,7 @@ pub async fn file(
     .bind(id)
     .fetch_one(&state.db)
     .await?;
-    let mut res = books::serve(path, req).await?;
+    let mut res = files::serve(path, req).await?;
     // Dateiname für den eReader, ohne Zeichen, die in Headern stören
     let name: String = title
         .chars()

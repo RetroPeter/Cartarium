@@ -99,8 +99,13 @@ impl Condition {
             Field::Status => "COALESCE(p.status, 'unread')",
             Field::Library => "CAST(b.library_id AS TEXT)",
             // Ein Buch hat mehrere davon: bei „ist nicht“ darf keiner passen.
+            // Autoren und Sprecher; Übersetzer, Zeichner und andere Mitwirkende zählen nicht
             Field::Author => {
-                return self.push_linked(qb, "book_authors l JOIN authors n ON n.id = l.author_id");
+                return self.push_linked(
+                    qb,
+                    "book_authors l JOIN authors n ON n.id = l.author_id
+                     AND l.role IN ('author', 'narrator')",
+                );
             }
             Field::Series => {
                 return self.push_linked(qb, "book_series l JOIN series n ON n.id = l.series_id");

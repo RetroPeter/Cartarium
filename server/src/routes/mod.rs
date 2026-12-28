@@ -3,6 +3,7 @@ pub mod automatch;
 pub mod books;
 pub mod catalog;
 pub mod email;
+pub mod files;
 pub mod fonts;
 pub mod inbox;
 pub mod koreader;

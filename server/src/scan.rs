@@ -1,3 +1,4 @@
+use crate::covers;
 use crate::media::{self, AudioUnit, Kind, Meta};
 use crate::merge;
 use crate::names::{self, Names};
@@ -292,7 +293,7 @@ async fn delete_unfitting(state: &AppState, library_id: i64, mode: Mode) -> sqlx
                 .bind(id)
                 .execute(&state.db)
                 .await?;
-            remove_cover(state, id);
+            covers::remove(&state.cfg, id);
         }
     }
     Ok(())
@@ -309,7 +310,7 @@ async fn delete_fileless(state: &AppState, library_id: i64) -> sqlx::Result<()> 
     .fetch_all(&state.db)
     .await?;
     for id in ids {
-        remove_cover(state, id);
+        covers::remove(&state.cfg, id);
     }
     Ok(())
 }
@@ -447,11 +448,13 @@ async fn save(
 
     // Metadaten nur bei neuen Büchern und bei nicht gesperrten (= nicht von Hand bearbeiteten) Büchern übernehmen.
     let (book_id, locked): (i64, bool) = sqlx::query_as(
-        "INSERT INTO books (id, library_id, kind, title, sort_title, description, language, published, isbn,
-                            publisher, duration_ms, page_count, added_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, duration_ms = excluded.duration_ms,
-            page_count = excluded.page_count, updated_at = excluded.updated_at
+        "INSERT INTO books (id, library_id, kind, title, sort_title, subtitle, edition, description, language,
+                            published, isbn, publisher, duration_ms, page_count, added_at, updated_at, read_gen)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, updated_at = excluded.updated_at,
+            -- Liefert die Datei nichts, bleibt eine Angabe aus dem Abgleich stehen
+            duration_ms = CASE WHEN COALESCE(excluded.duration_ms, 0) > 0 THEN excluded.duration_ms ELSE duration_ms END,
+            page_count = COALESCE(excluded.page_count, page_count)
          RETURNING id, locked",
     )
     .bind(existing)
@@ -459,6 +462,8 @@ async fn save(
     .bind(unit.kind.as_str())
     .bind(&title)
     .bind(sort_title(&title))
+    .bind(&meta.subtitle)
+    .bind(&meta.edition)
     .bind(&meta.description)
     .bind(&meta.language)
     .bind(&meta.published)
@@ -468,6 +473,8 @@ async fn save(
     .bind(meta.page_count)
     .bind(t)
     .bind(t)
+    // Ein neues Buch ist mit dem jetzigen Stand gelesen; ein vorhandenes behält seinen
+    .bind(crate::reread::GEN)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -524,7 +531,7 @@ async fn save(
     }
     tx.commit().await?;
     if !locked && !keep.iter().any(|f| f == "cover") {
-        store_cover(state, book_id, meta.cover).await?;
+        covers::store(state, book_id, meta.cover).await?;
     }
     Ok(book_id)
 }
@@ -548,6 +555,8 @@ async fn apply_metadata(
             .await?;
     }
     for (column, value) in [
+        ("subtitle", &meta.subtitle),
+        ("edition", &meta.edition),
         ("description", &meta.description),
         ("language", &meta.language),
         ("published", &meta.published),
@@ -564,21 +573,27 @@ async fn apply_metadata(
         }
     }
     // Von Hand gelöschte Namen holt der Scan nicht aus der Datei zurück
-    if take("authors") {
-        let authors = names::kept(&mut *tx, Names::Authors, &meta.authors).await?;
-        let narrators = names::kept(&mut *tx, Names::Authors, &meta.narrators).await?;
-        names::set_people(&mut *tx, book_id, &authors, &narrators).await?;
+    let none = Vec::new();
+    let roles = [("author", &meta.authors), ("narrator", &meta.narrators)]
+        .into_iter()
+        .map(|(role, people)| ("authors", role, people))
+        .chain(
+            media::CREDIT_ROLES
+                .iter()
+                .map(|role| ("credits", *role, meta.credits.get(*role).unwrap_or(&none))),
+        );
+    for (field, role, people) in roles {
+        if take(field) {
+            names::set_role_from_file(&mut *tx, book_id, role, people).await?;
+        }
     }
-    if take("series") {
-        let all: Vec<String> = meta.series.iter().map(|s| s.name.clone()).collect();
-        let kept = names::kept(&mut *tx, Names::Series, &all).await?;
-        let series: Vec<_> = meta
-            .series
-            .iter()
-            .filter(|s| kept.contains(&s.name))
-            .cloned()
-            .collect();
-        names::set_series(&mut *tx, book_id, &series).await?;
+    for (field, names, entries) in [
+        ("series", Names::Series, &meta.series),
+        ("arcs", Names::Arcs, &meta.arcs),
+    ] {
+        if take(field) {
+            names::set_entries_from_file(&mut *tx, names, book_id, entries).await?;
+        }
     }
     if take("tags") {
         let tags = names::kept(&mut *tx, Names::Tags, &meta.tags).await?;
@@ -599,7 +614,7 @@ async fn pdf_cover_if_missing(state: &AppState, book_id: i64, path: &Path) -> Re
     }
     let path = path.to_path_buf();
     if let Some(cover) = tokio::task::spawn_blocking(move || media::pdf::cover(&path)).await? {
-        store_cover(state, book_id, Some(cover)).await?;
+        covers::store(state, book_id, Some(cover)).await?;
     }
     Ok(())
 }
@@ -639,92 +654,9 @@ async fn comic_pages_if_missing(
         .execute(&state.db)
         .await?;
     if meta.cover.is_some() && wants_cover(state, book_id).await? {
-        store_cover(state, book_id, meta.cover).await?;
+        covers::store(state, book_id, meta.cover).await?;
     }
     Ok(())
-}
-
-/// Speichert ein Cover (oder entfernt es bei `None`) und vermerkt das am Buch.
-pub async fn store_cover(
-    state: &AppState,
-    book_id: i64,
-    cover: Option<Vec<u8>>,
-) -> Result<bool, BoxError> {
-    let has_cover = match cover {
-        Some(bytes) => {
-            let target = state.cfg.covers_dir().join(format!("{book_id}.jpg"));
-            tokio::task::spawn_blocking(move || write_cover(&bytes, &target))
-                .await?
-                .is_ok()
-        }
-        None => false,
-    };
-    if !has_cover {
-        remove_cover(state, book_id);
-    }
-    sqlx::query("UPDATE books SET has_cover = ? WHERE id = ?")
-        .bind(has_cover)
-        .bind(book_id)
-        .execute(&state.db)
-        .await?;
-    Ok(has_cover)
-}
-
-/// Cover verkleinert als JPEG ablegen (höchstens 600 × 900 Pixel).
-/// Cover-Größe im Cache
-const COVER_W: u32 = 600;
-const COVER_H: u32 = 900;
-
-/// JPEG gleich verkleinert entpacken (1/2, 1/4 oder 1/8): ein 6000×9000-Cover braucht dann
-/// wenige MB statt über 200. Andere Formate und Sonderfälle (CMYK) gehen den normalen Weg.
-fn decode_jpeg_scaled(bytes: &[u8]) -> Option<image::DynamicImage> {
-    let mut decoder = jpeg_decoder::Decoder::new(bytes);
-    decoder.read_info().ok()?;
-    let info = decoder.info()?;
-    // Schutz vor manipulierten Bildern wie beim normalen Weg
-    if info.width > 12_000 || info.height > 12_000 {
-        return None;
-    }
-    decoder.scale(COVER_W as u16, COVER_H as u16).ok()?;
-    let pixels = decoder.decode().ok()?;
-    let info = decoder.info()?;
-    let (w, h) = (u32::from(info.width), u32::from(info.height));
-    match info.pixel_format {
-        jpeg_decoder::PixelFormat::RGB24 => {
-            image::RgbImage::from_raw(w, h, pixels).map(image::DynamicImage::ImageRgb8)
-        }
-        jpeg_decoder::PixelFormat::L8 => {
-            image::GrayImage::from_raw(w, h, pixels).map(image::DynamicImage::ImageLuma8)
-        }
-        _ => None,
-    }
-}
-
-pub fn write_cover(bytes: &[u8], target: &Path) -> Result<(), BoxError> {
-    let img = match decode_jpeg_scaled(bytes) {
-        Some(img) => img,
-        None => decode_limited(bytes)?,
-    };
-    let img = img.thumbnail(COVER_W, COVER_H).into_rgb8();
-    let tmp = target.with_extension("tmp");
-    img.save_with_format(&tmp, image::ImageFormat::Jpeg)?;
-    std::fs::rename(tmp, target)?;
-    Ok(())
-}
-
-fn decode_limited(bytes: &[u8]) -> Result<image::DynamicImage, BoxError> {
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
-    // Schutz vor manipulierten Bildern, die beim Entpacken riesig werden
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(12_000);
-    limits.max_image_height = Some(12_000);
-    limits.max_alloc = Some(256 * 1024 * 1024);
-    reader.limits(limits);
-    Ok(reader.decode()?)
-}
-
-pub fn remove_cover(state: &AppState, book_id: i64) {
-    std::fs::remove_file(state.cfg.covers_dir().join(format!("{book_id}.jpg"))).ok();
 }
 
 /// Gleicht ab, welche Bücher fehlen: Wiedergefundene werden wieder sichtbar.
@@ -785,7 +717,7 @@ pub async fn delete_missing(state: &AppState, book: Option<i64>) -> Result<usize
     .await?;
     tx.commit().await?;
     for &id in &ids {
-        remove_cover(state, id);
+        covers::remove(&state.cfg, id);
     }
     Ok(ids.len())
 }
@@ -796,27 +728,5 @@ mod tests {
     fn sort_title_drops_articles() {
         assert_eq!(super::sort_title("Der Schimmelreiter"), "schimmelreiter");
         assert_eq!(super::sort_title("Effi Briest"), "effi briest");
-    }
-
-    #[test]
-    fn big_jpeg_is_decoded_small() {
-        let img = image::RgbImage::from_pixel(4000, 6000, image::Rgb([200, 120, 40]));
-        let mut jpg = Vec::new();
-        image::DynamicImage::ImageRgb8(img)
-            .write_to(
-                &mut std::io::Cursor::new(&mut jpg),
-                image::ImageFormat::Jpeg,
-            )
-            .unwrap();
-        // 1/4 ist die kleinste Stufe, die noch mindestens 600×900 liefert
-        let small = super::decode_jpeg_scaled(&jpg).unwrap();
-        assert_eq!((small.width(), small.height()), (1000, 1500));
-        let dir = std::env::temp_dir().join(format!("cover-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let target = dir.join("1.jpg");
-        super::write_cover(&jpg, &target).unwrap();
-        let out = image::open(&target).unwrap();
-        assert_eq!((out.width(), out.height()), (600, 900));
-        std::fs::remove_dir_all(dir).ok();
     }
 }

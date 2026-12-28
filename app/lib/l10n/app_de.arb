@@ -8,7 +8,7 @@
   "aboutReport": "Problem melden",
   "aboutNotesTitle": "Zweckbestimmung und Hinweise",
   "aboutNote1Title": "1. Wofür Cartarium gedacht ist.",
-  "aboutNote1Text": "Deine eigene Bibliothek mit E-Books, Comics und Hörbüchern auf deinem eigenen Server – zum Lesen und Hören in der App und im Browser.",
+  "aboutNote1Text": "Deine eigene Bibliothek mit E-Books, Comics, Hörbüchern und Hörspielen auf deinem eigenen Server – zum Lesen und Hören in der App und im Browser.",
   "aboutNote2Title": "2. Was Cartarium nicht macht.",
   "aboutNote2Text": "Es beschafft keine Bücher, entfernt keinen Kopierschutz und schickt keine Daten an den Entwickler.",
   "aboutNote3Title": "3. Deine Dateien.",
@@ -1295,7 +1295,7 @@
   "autoMatchWhat": "Was übernommen wird",
   "autoMatchOnlyEmpty": "Nur leere Felder füllen",
   "autoMatchOverwrite": "Auch vorhandene überschreiben",
-  "autoMatchNever": "Gesperrte Felder bleiben immer unberührt. Autoren ändert der Abgleich nie, den Titel nur, wenn er angehakt ist; ein Titel aus dem Dateinamen gilt als leer. Genres kommen hinzu, vorhandene bleiben.",
+  "autoMatchNever": "Gesperrte Felder bleiben immer unberührt. Autoren ändert der Abgleich nie, den Titel nur, wenn er angehakt ist; ein Titel aus dem Dateinamen gilt als leer. Genres kommen hinzu, vorhandene bleiben. Seitenzahl und Dauer füllt er nur, wo die Datei selbst keine liefert.",
   "autoMatchFile": "In die Datei geschrieben wird nur, wenn „Beim Speichern auch in die Datei schreiben“ an ist.",
   "autoMatchSources": "Quellen in dieser Reihenfolge",
   "autoMatchSourcesHint": "Gewählt ist, was zur Bibliothek passt; ziehen zum Umsortieren.",
@@ -1593,5 +1593,32 @@
   "matchDoneNext": "Erledigt & weiter",
   "matchOtherHits": "Andere Treffer",
   "matchShowAll": "Alle Felder zeigen",
-  "matchShowDiff": "Nur Unterschiede zeigen"
+  "matchShowDiff": "Nur Unterschiede zeigen",
+  "subtitle": "Untertitel",
+  "edition": "Auflage",
+  "abridgement": "Fassung",
+  "abridged": "Gekürzt",
+  "unabridged": "Ungekürzt",
+  "unknown": "Unbekannt",
+  "credits": "Weitere Mitwirkende",
+  "roleTranslator": "Übersetzer",
+  "rolePenciller": "Zeichner",
+  "roleInker": "Tusche",
+  "roleColorist": "Farben",
+  "roleLetterer": "Lettering",
+  "roleCoverArtist": "Cover-Zeichner",
+  "roleEditor": "Redaktion",
+  "storyArc": "Handlungsbogen",
+  "storyArcs": "Handlungsbögen",
+  "storyArcPart": "Teil",
+  "addStoryArc": "Weiterer Handlungsbogen",
+  "taskReread": "Bücher neu einlesen: {count, plural, =1{noch 1 Buch} other{noch {count} Bücher}}",
+  "@taskReread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskRereadHint": "Einmalig nach dem Update: Cover in voller Größe und neue Angaben aus den Dateien"
 }

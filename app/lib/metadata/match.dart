@@ -181,6 +181,9 @@ int matchScore(MatchTarget target, MetadataResult r) {
   return score.round().clamp(0, 95);
 }
 
+/// So viele weitere Cover nimmt der Server neben dem gewählten an
+const _maxOtherCovers = 6;
+
 /// Zusammenführen: gleiche Ausgaben zu einem Treffer, beste Übereinstimmung zuerst.
 List<MatchHit> mergeHits(
   MatchTarget target,
@@ -217,20 +220,38 @@ List<MatchHit> mergeHits(
             sorted
                 .map(f)
                 .firstWhere((a) => a.isNotEmpty, orElse: () => const []);
+        final cover = first((r) => r.coverUrl);
         final merged = MetadataResult(
           provider: best.provider,
           title: best.title,
+          subtitle: first((r) => r.subtitle),
           authors: firstList((r) => r.authors),
           narrators: firstList((r) => r.narrators),
+          credits: {
+            for (final role in creditRoles)
+              if (firstList((r) => r.credits[role] ?? const [])
+                  case final people when people.isNotEmpty)
+                role: people,
+          },
+          arcs: firstList((r) => r.arcs),
           tags: firstList((r) => r.tags),
           publisher: first((r) => r.publisher),
+          edition: first((r) => r.edition),
+          abridgement: first((r) => r.abridgement),
           series: sorted.map((r) => r.series).nonNulls.firstOrNull,
           description: first((r) => r.description),
           published: first((r) => r.published),
           isbn: first((r) => r.isbn),
           language: normalizeLanguage(first((r) => r.language)),
-          coverUrl: first((r) => r.coverUrl),
+          pageCount: sorted.map((r) => r.pageCount).nonNulls.firstOrNull,
+          durationMs: sorted.map((r) => r.durationMs).nonNulls.firstOrNull,
+          coverUrl: cover,
+          // Dasselbe Buch bei den anderen Quellen: Der Server speichert das größte Cover
+          coverUrls: {
+            for (final r in sorted) ...r.covers,
+          }.where((url) => url != cover).take(_maxOtherCovers).toList(),
           issueCount: sorted.map((r) => r.issueCount).nonNulls.firstOrNull,
+          detail: sorted.map((r) => r.detail).nonNulls.firstOrNull,
         );
         return MatchHit(
           merged,
@@ -266,6 +287,19 @@ List<String> mergeTags(List<String> current, List<String> offered) => [
 
 /// Ergebnis über alle Quellen; [failed]: Quellen, die nicht geantwortet haben
 typedef MatchSearch = ({List<MatchHit> hits, Set<String> failed});
+
+/// Der Treffer mit dem, was seine Quelle erst auf Nachfrage nennt (Comic Vine: Zeichner
+/// und Handlungsbögen des Hefts; Hardcover: den Verlag). Gibt es nichts mehr zu fragen
+/// oder keine Antwort (Limit, Störung), bleibt er, wie er ist.
+Future<MatchHit> detailedHit(Repository repo, MatchHit hit) async {
+  if (hit.result.openDetail == null) return hit;
+  try {
+    final full = await repo.metadataDetails(hit.result);
+    return MatchHit(full, hit.sources, hit.editions, hit.score);
+  } catch (_) {
+    return hit;
+  }
+}
 
 /// Fragt alle gewählten Quellen gleichzeitig. Fällt eine aus, zählen die übrigen;
 /// erst wenn alle scheitern, gibt es den Fehler der ersten. Sucht [query] nach dem

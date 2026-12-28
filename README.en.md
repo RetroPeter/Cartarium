@@ -6,7 +6,7 @@
 
 <p align="center">🇩🇪 <a href="README.md">Deutsch</a> | 🇬🇧 <b>English</b></p>
 
-<p align="center"><b>Self-hosted library for e-books, comics and audiobooks – with its own app for Android and iOS. Free, no ads, no tracking.</b></p>
+<p align="center"><b>Self-hosted library for e-books, comics, audiobooks and audio dramas – with its own app for Android and iOS. Free, no ads, no tracking.</b></p>
 
 <p align="center"><a href="https://www.buymeacoffee.com/RetroPeter"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="60" width="217"></a></p>
 
@@ -19,8 +19,7 @@
   app runs as the **web interface** in the browser; the server serves it at its own
   address.
 
-> More at **[www.cartarium.de](https://www.cartarium.de/en/)**. The app is still being tested. A guide for trying it out (in German) is in
-> [docs/testen.md](docs/testen.md).
+> More at **[www.cartarium.de](https://www.cartarium.de/en/)**. The app is still being tested.
 
 ## Features
 
@@ -38,8 +37,10 @@
   later; the library is then read again
 - **Audio dramas:** per library you choose whether a folder or each file is one title;
   audio dramas are suggested as single episodes (the album becomes the series)
-- **Metadata and covers** straight from the files: title, authors, narrators,
-  description, language, ISBN, series and volume
+- **Metadata and covers** straight from the files: title, subtitle, authors, narrators,
+  translators, description, language, ISBN, edition, series and volume; for comics also
+  penciller, inker, colorist, letterer, cover artist and editor as well as story arcs.
+  Covers are kept at full size (up to 1600 × 2400), with a small version for lists
 - **Users and permissions:** administrators and users, access per library,
   separate permissions for uploading and editing. Restricted users only see the
   libraries shared with them
@@ -53,7 +54,8 @@
   recently finished, wishlist, random picks, shelves and rows per library or shelf;
   switch them on or off and drag to reorder
 - **Book page:** own rating, "more from the series", similar books, history of
-  reading sessions, wishlist
+  reading sessions, wishlist. For comics, a tap on a story arc leads to all its issues
+  in reading order, across series
 - **Reading and listening:** file download and streaming with seeking, single comic
   pages, reading progress and status per user. On large screens the audiobook player
   shows the chapters alongside and keeps playing while you browse (playback bar).
@@ -85,8 +87,12 @@
   matching finds the best hit for up to 50 books; confident hits from 80 % are
   preselected. A source that does not answer is marked as unavailable. Hits also carry
   series with volume, publisher and genres; genres are added to the existing ones and
-  can be deselected one by one. Hit covers are loaded by the server, the browser never
-  contacts other hosts
+  can be deselected one by one. Where a source provides them, hits also bring subtitle,
+  edition and translators, for audiobooks the version (abridged or unabridged), for
+  comics pencillers, other contributors and story arcs. Page count and duration are
+  only offered where the file itself provides none. For the cover, the largest version
+  available from the hit's sources is used; the size in pixels is shown below both
+  covers. Hit covers are loaded by the server, the browser never contacts other hosts
 - **Automatic matching:** per library, after a scan and/or at night. Sure hits are
   applied, everything else goes to "Review matches" (apply, compare, skip, undo).
   Configurable: fields, sources and their order, "empty fields only" or "overwrite",
@@ -100,8 +106,9 @@
   from the files are translated to German on import, and renamed genres also apply to
   books added later
 - **Writing to files:** optionally write metadata into the book files so it survives
-  re-adding a library: EPUB (including your own cover and the ISBN), CBZ (as
-  ComicInfo.xml), PDF (title, authors, description, genres) and audiobook tags. CBR and
+  re-adding a library: EPUB (including your own cover, the ISBN, subtitle, edition and
+  translators), CBZ (as ComicInfo.xml, with all contributors and story arcs), PDF
+  (title, authors, description, genres) and audiobook tags. CBR and
   CB7 cannot be written. Safely: a copy is created and verified first, only then is the original replaced.
   Optionally on every save (Settings → Metadata, off by default)
 - **Inbox and uploads:** review new files and move them into a library using your
@@ -281,12 +288,14 @@ server/src/media/       reading and safely writing EPUB, comics, audiobooks
 server/src/routes/      endpoints per topic (books, shelves, notes, administration …)
 server/src/inbox.rs     inbox and naming pattern
 server/src/providers.rs metadata sources (Open Library, Google Books, DNB, Audible, …)
+server/src/covers.rs    cover storage in two sizes
+server/src/reread.rs    one-time re-reading of the files after an update
 server/src/oidc.rs      OIDC sign-in
 server/migrations/      database schema
 server/tests/           API tests (sign-in, permissions, scan, administration, devices)
 app/lib/                app and web interface (pages, reader, audiobook player, translations)
 app/web/reader/         reader for EPUB, PDF and comics (foliate-js with pdf.js)
-docs/                   logo, test guide
+docs/                   logo
 ```
 
 ## Purpose

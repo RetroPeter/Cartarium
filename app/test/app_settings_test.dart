@@ -132,6 +132,32 @@ void main() {
   });
 
   test(
+    '„Alle Felder zeigen“ beim Abgleich bleibt und gehört zum Konto',
+    () async {
+      final server = _Server({});
+      final phone = await _device({});
+      await phone.connect(server);
+      expect(phone.matchShowAll, isFalse);
+      await phone.setMatchShowAll(true);
+      expect(phone.matchShowAll, isTrue);
+      await pumpEventQueue();
+
+      final pc = await _device({});
+      await pc.connect(server);
+      expect(pc.matchShowAll, isTrue);
+      await pc.setMatchShowAll(false);
+      await pumpEventQueue();
+      await phone.connect(server);
+      expect(phone.matchShowAll, isFalse);
+
+      // Kennt das Konto den Schalter noch nicht, bleibt der Stand des Geräts
+      final known = await _device({'match_show_all': true});
+      await known.connect(_Server({}));
+      expect(known.matchShowAll, isTrue);
+    },
+  );
+
+  test(
     'Ausgeblendete Art liegt beim Server, bevor die Listen neu laden',
     () async {
       final server = _Server({});

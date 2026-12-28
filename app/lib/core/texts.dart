@@ -84,3 +84,8 @@ String displayDate(L l, String value) {
       ? DateFormat('dd.MM.yyyy').format(date)
       : DateFormat.yMMMd(l.localeName).format(date);
 }
+
+/// „10 h 23 min“ oder „45 min“
+String formatDuration(Duration d) => d.inHours > 0
+    ? '${d.inHours} h ${d.inMinutes.remainder(60)} min'
+    : '${d.inMinutes} min';

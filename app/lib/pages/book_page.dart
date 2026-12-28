@@ -8,6 +8,7 @@ import '../core/scope.dart';
 import '../core/texts.dart';
 import '../l10n/app_localizations.dart';
 import '../metadata/edit_guard.dart';
+import '../metadata/match_fields.dart';
 import '../theme/skin.dart';
 import '../audio/audiobook_page.dart';
 import '../offline/offline_page.dart';
@@ -100,6 +101,7 @@ class _BookView extends StatelessWidget {
       hasCover: book.hasCover,
       width: wide ? 240 : 170,
       square: book.kind.isAudio,
+      full: true,
     );
     final heading = Column(
       crossAxisAlignment: wide
@@ -116,6 +118,19 @@ class _BookView extends StatelessWidget {
             height: 1.1,
           ),
         ),
+        if (book.subtitle case final subtitle?) ...[
+          const SizedBox(height: 6),
+          SelectableText(
+            subtitle,
+            textAlign: wide ? TextAlign.start : TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'EB Garamond',
+              fontSize: wide ? 22 : 19,
+              fontStyle: FontStyle.italic,
+              color: skin.body,
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         Text(
           [
@@ -399,10 +414,16 @@ List<(String, String)> bookFacts(L l, BookDetail book) => [
   if (book.language != null) (l.language, book.language!),
   if (book.published != null) (l.published, displayDate(l, book.published!)),
   if (book.publisher != null) (l.publisher, book.publisher!),
+  if (book.edition != null) (l.edition, book.edition!),
   if (book.pageCount != null) (l.pages, '${book.pageCount}'),
   if (book.durationMs != null)
     (l.duration, formatDuration(Duration(milliseconds: book.durationMs!))),
+  if (book.abridgement != null)
+    (l.abridgement, abridgementLabel(l, book.abridgement!)),
   if (book.narrators.isNotEmpty) (l.narrators, book.narrators.join(', ')),
+  for (final role in creditRoles)
+    if (book.credits[role] case final people? when people.isNotEmpty)
+      (matchFieldLabel(l, role), people.join(', ')),
   if (book.isbn != null) (l.isbn, book.isbn!),
 ];
 
@@ -467,7 +488,9 @@ class _Overview extends StatelessWidget {
           ),
           const SizedBox(height: 24),
         ],
-        if (book.series.isNotEmpty || book.tags.isNotEmpty) ...[
+        if (book.series.isNotEmpty ||
+            book.arcs.isNotEmpty ||
+            book.tags.isNotEmpty) ...[
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -482,6 +505,31 @@ class _Overview extends StatelessWidget {
                   label: Text(s.label),
                   onPressed: () => openSeriesNamed(context, s.name),
                 ),
+              // Handlungsbogen: alle seine Hefte in Lesereihenfolge, quer durch die Reihen
+              for (final (i, arc) in book.arcs.indexed)
+                if (i < book.arcIds.length)
+                  Tooltip(
+                    message: l.storyArc,
+                    child: ActionChip(
+                      avatar: Icon(
+                        Icons.timeline_outlined,
+                        size: 16,
+                        color: skin.accent,
+                      ),
+                      label: Text(arc.label),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => LibraryPage(
+                            title: arc.name,
+                            query: BookQuery(
+                              arcId: book.arcIds[i],
+                              sort: BookSort.series,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               for (final t in book.tags)
                 ActionChip(
                   avatar: Icon(
@@ -528,10 +576,6 @@ class _Overview extends StatelessWidget {
         ),
       );
 }
-
-String formatDuration(Duration d) => d.inHours > 0
-    ? '${d.inHours} h ${d.inMinutes.remainder(60)} min'
-    : '${d.inMinutes} min';
 
 String formatBytes(int bytes) {
   if (bytes >= 1 << 30) return '${(bytes / (1 << 30)).toStringAsFixed(1)} GB';

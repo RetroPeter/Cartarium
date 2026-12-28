@@ -201,14 +201,26 @@ pub fn repack(path: &Path, target: &Path) -> Result<(), BoxError> {
     Ok(())
 }
 
-/// Übernimmt Titel, Reihe, Nummer, Autor, Beschreibung, Datum, Sprache, Genres, Verlag und ISBN
-/// aus ComicInfo.xml.
+/// Mitwirkende in ComicInfo.xml (Feldname) und ihre Rolle in Cartarium
+pub(crate) const COMIC_CREDITS: &[(&str, &str)] = &[
+    ("Penciller", "penciller"),
+    ("Inker", "inker"),
+    ("Colorist", "colorist"),
+    ("Letterer", "letterer"),
+    ("CoverArtist", "cover_artist"),
+    ("Editor", "editor"),
+    ("Translator", "translator"),
+];
+
+/// Übernimmt Titel, Reihe, Nummer, Autor und weitere Mitwirkende, Handlungsbögen,
+/// Beschreibung, Datum, Sprache, Genres, Verlag und ISBN aus ComicInfo.xml.
 fn apply_comic_info(meta: &mut Meta, xml: &str) {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(true);
     let mut field = String::new();
     let (mut series, mut number) = (None, None);
     let (mut year, mut month, mut day) = (None, None, None);
+    let (mut arcs, mut arc_numbers): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     while let Ok(event) = reader.read_event() {
         match event {
             Event::Start(e) => {
@@ -238,7 +250,14 @@ fn apply_comic_info(meta: &mut Meta, xml: &str) {
                     "GTIN" => meta.isbn = super::epub::looks_like_isbn(&value),
                     "LanguageISO" => meta.language = Some(value),
                     "Genre" | "Tags" => meta.tags.extend(list()),
-                    _ => {}
+                    // Mehrere Bögen und ihre Nummern stehen mit Komma in je einem Feld
+                    "StoryArc" => arcs = list().collect(),
+                    "StoryArcNumber" => arc_numbers = list().collect(),
+                    other => {
+                        if let Some((_, role)) = COMIC_CREDITS.iter().find(|(f, _)| *f == other) {
+                            super::add_credits(&mut meta.credits, role, list());
+                        }
+                    }
                 }
             }
             Event::End(_) => field.clear(),
@@ -248,6 +267,10 @@ fn apply_comic_info(meta: &mut Meta, xml: &str) {
     }
     if let Some(name) = series {
         SeriesEntry::merge_into(&mut meta.series, &name, number);
+    }
+    for (i, name) in arcs.iter().enumerate() {
+        let number = arc_numbers.get(i).and_then(|n| n.parse().ok());
+        SeriesEntry::merge_into(&mut meta.arcs, name, number);
     }
     // Jahr, dazu Monat und Tag, soweit angegeben: „2012“, „2012-12“, „2012-12-16“
     meta.published = year.map(|y| match (month, day) {
@@ -292,7 +315,27 @@ mod tests {
         super::apply_comic_info(
             &mut meta,
             "<?xml version=\"1.0\"?><ComicInfo><Title>Der Fluch</Title><Series>Gespenster Geschichten</Series>\
-             <Number>298</Number><Writer>A, B</Writer><Genre>Horror, Grusel</Genre><LanguageISO>de</LanguageISO></ComicInfo>",
+             <Number>298</Number><Writer>A, B</Writer><Genre>Horror, Grusel</Genre><LanguageISO>de</LanguageISO>\
+             <Penciller>Zeichnerin, Zeichner</Penciller><Colorist>Farbe</Colorist><CoverArtist>Titelbild</CoverArtist>\
+             <Translator>Übersetzer</Translator><StoryArc>Der große Bogen, Nebenbogen</StoryArc>\
+             <StoryArcNumber>3</StoryArcNumber></ComicInfo>",
+        );
+        assert_eq!(meta.credits["penciller"], ["Zeichnerin", "Zeichner"]);
+        assert_eq!(meta.credits["colorist"], ["Farbe"]);
+        assert_eq!(meta.credits["cover_artist"], ["Titelbild"]);
+        assert_eq!(meta.credits["translator"], ["Übersetzer"]);
+        assert_eq!(
+            meta.arcs,
+            [
+                super::SeriesEntry {
+                    name: "Der große Bogen".into(),
+                    number: Some(3.0)
+                },
+                super::SeriesEntry {
+                    name: "Nebenbogen".into(),
+                    number: None
+                }
+            ]
         );
         assert_eq!(meta.title.as_deref(), Some("Der Fluch"));
         assert_eq!(meta.series[0].name, "Gespenster Geschichten");

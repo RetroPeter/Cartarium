@@ -48,8 +48,10 @@ impl Catalog {
 
     fn sql_source(self) -> &'static str {
         match self {
+            // Übersetzer, Zeichner und andere Mitwirkende stehen am Buch, nicht in der Übersicht
             Catalog::Authors => {
-                "FROM authors e JOIN book_authors ba ON ba.author_id = e.id JOIN books b ON b.id = ba.book_id WHERE"
+                "FROM authors e JOIN book_authors ba ON ba.author_id = e.id AND ba.role IN ('author', 'narrator')
+                 JOIN books b ON b.id = ba.book_id WHERE"
             }
             Catalog::Series => {
                 "FROM series e JOIN book_series bs ON bs.series_id = e.id JOIN books b ON b.id = bs.book_id WHERE"

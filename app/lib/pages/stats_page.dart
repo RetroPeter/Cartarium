@@ -5,7 +5,7 @@ import '../core/scope.dart';
 import '../core/texts.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
-import 'book_page.dart' show formatBytes, formatDuration;
+import 'book_page.dart' show formatBytes;
 
 /// Eigene Lesezeit (letzte 30 Tage als Balken) und Zahlen der Bibliothek.
 class StatsPage extends StatelessWidget {

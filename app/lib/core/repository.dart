@@ -57,6 +57,7 @@ class BookQuery {
     this.libraryId,
     this.authorId,
     this.seriesId,
+    this.arcId,
     this.tagId,
     this.shelfId,
     this.similarTo,
@@ -79,6 +80,9 @@ class BookQuery {
   final int? libraryId;
   final int? authorId;
   final int? seriesId;
+
+  /// Hefte eines Handlungsbogens; nach Reihe sortiert in Lesereihenfolge des Bogens
+  final int? arcId;
   final int? tagId;
   final int? shelfId;
 
@@ -112,6 +116,7 @@ class BookQuery {
     libraryId: libraryId,
     authorId: authorId,
     seriesId: seriesId,
+    arcId: arcId,
     tagId: tagId,
     shelfId: shelfId,
     similarTo: similarTo,
@@ -134,6 +139,7 @@ class BookQuery {
     'library_id': libraryId,
     'author_id': authorId,
     'series_id': seriesId,
+    'arc_id': arcId,
     'tag_id': tagId,
     'shelf_id': shelfId,
     'similar_to': similarTo,
@@ -146,46 +152,78 @@ class BookQuery {
 class BookEdit {
   BookEdit({
     this.title,
+    this.subtitle,
     this.authors,
     this.narrators,
+    this.credits,
     this.series,
+    this.arcs,
     this.tags,
     this.description,
     this.language,
     this.published,
     this.isbn,
     this.publisher,
+    this.edition,
+    this.abridgement,
+    this.pageCount,
+    this.durationMs,
     this.coverUrl,
+    this.coverUrls = const [],
     this.lockedFields,
   });
 
   final String? title;
+  final String? subtitle;
   final List<String>? authors;
   final List<String>? narrators;
+
+  /// Nur die genannten Rollen werden ersetzt; eine leere Liste leert die Rolle
+  final Map<String, List<String>>? credits;
   final List<SeriesRef>? series;
+  final List<SeriesRef>? arcs;
   final List<String>? tags;
   final String? description;
   final String? language;
   final String? published;
   final String? isbn;
   final String? publisher;
+  final String? edition;
+
+  /// `abridged`, `unabridged` oder leer für „unbekannt“
+  final String? abridgement;
+
+  /// Der Server übernimmt beide nur, wo die Datei selbst nichts liefert
+  final int? pageCount;
+  final int? durationMs;
   final String? coverUrl;
+
+  /// Dasselbe Cover bei anderen Quellen; der Server speichert das größte
+  final List<String> coverUrls;
 
   /// Felder, die der Abgleich aus der Datei nicht überschreibt
   final Set<String>? lockedFields;
 
   Json toJson() => {
-    if (title != null) 'title': title,
-    if (authors != null) 'authors': authors,
-    if (narrators != null) 'narrators': narrators,
+    'title': ?title,
+    'subtitle': ?subtitle,
+    'authors': ?authors,
+    'narrators': ?narrators,
+    'credits': ?credits,
     if (series != null) 'series': [for (final s in series!) s.toJson()],
-    if (tags != null) 'tags': tags,
-    if (description != null) 'description': description,
-    if (language != null) 'language': language,
-    if (published != null) 'published': published,
-    if (isbn != null) 'isbn': isbn,
-    if (publisher != null) 'publisher': publisher,
-    if (coverUrl != null) 'cover_url': coverUrl,
+    if (arcs != null) 'arcs': [for (final a in arcs!) a.toJson()],
+    'tags': ?tags,
+    'description': ?description,
+    'language': ?language,
+    'published': ?published,
+    'isbn': ?isbn,
+    'publisher': ?publisher,
+    'edition': ?edition,
+    'abridgement': ?abridgement,
+    'page_count': ?pageCount,
+    'duration_ms': ?durationMs,
+    'cover_url': ?coverUrl,
+    if (coverUrl != null && coverUrls.isNotEmpty) 'cover_urls': coverUrls,
     if (lockedFields != null) 'locked_fields': lockedFields!.toList(),
   };
 }
@@ -218,11 +256,29 @@ class Repository {
   Future<BookDetail> book(int id) async =>
       BookDetail.fromJson(await _api.get<Json>('/books/$id'));
 
-  Future<List<int>> cover(int id) => _api.bytes('/books/$id/cover');
+  /// Cover eines Buchs: die kleine Fassung für Listen, mit [full] die große
+  /// (bis 1600 × 2400) für Buchseite, Player und Vergleich
+  Future<List<int>> cover(int id, {bool full = false}) =>
+      _api.bytes('/books/$id/cover', {if (full) 'size': 'full'});
 
-  /// Cover eines Abgleich-Treffers, über den Server geladen
-  Future<List<int>> metadataCover(String url) =>
-      _api.bytes('/metadata/cover', {'url': url});
+  /// Cover eines Abgleich-Treffers, über den Server geladen. Eine Adresse allein kommt,
+  /// wie sie ist (Vorschaubild); mit [best] oder mehreren Adressen sucht der Server die
+  /// größte Fassung bei allen genannten Quellen – das Bild, das er beim Übernehmen speichert.
+  Future<List<int>> metadataCover(List<String> urls, {bool best = false}) =>
+      _api.bytes('/metadata/cover', {'url': urls, if (best) 'best': true});
+
+  /// Was eine Quelle zu einem Treffer erst auf Nachfrage liefert ([MetadataResult.detail])
+  Future<MetadataResult> metadataDetails(MetadataResult hit) async {
+    final j = await _api.get<Json>('/metadata/details', {'detail': hit.detail});
+    final extra = MetadataResult.fromJson({...j, 'title': hit.title});
+    return hit.copyWith(
+      authors: hit.authors.isEmpty ? extra.authors : null,
+      credits: {...extra.credits, ...hit.credits},
+      arcs: hit.arcs.isEmpty ? extra.arcs : null,
+      publisher: (hit.publisher ?? '').isEmpty ? extra.publisher : null,
+      detailed: true,
+    );
+  }
 
   Future<List<int>> file(int id, {int position = 0}) =>
       _api.bytes('/books/$id/file?position=$position');
@@ -400,12 +456,15 @@ class Repository {
 
   // ---- Aufgaben und Protokoll (Admin) ----
 
-  /// Bibliotheken, die gerade eingelesen werden
-  Future<List<int>> scanningLibraries() async => [
-    for (final id
-        in (await _api.get<Json>('/jobs'))['scanning_libraries'] as List)
-      id as int,
-  ];
+  /// Bibliotheken, die gerade eingelesen werden, und wie viele Bücher der Server nach
+  /// einem Update noch einmal aus den Dateien liest (große Cover, neue Angaben)
+  Future<({List<int> scanning, int reread})> jobs() async {
+    final j = await _api.get<Json>('/jobs');
+    return (
+      scanning: [for (final id in j['scanning_libraries'] as List) id as int],
+      reread: j['reread'] as int? ?? 0,
+    );
+  }
 
   Future<Page<AuditEntry>> auditLog(String? cursor) async => Page.fromJson(
     await _api.get<Json>('/audit-log', {'cursor': cursor, 'limit': 100}),

@@ -143,6 +143,22 @@ void main() {
     ]);
   });
 
+  // Dieselben Fälle prüft der Server (providers.rs), der beim automatischen Abgleich fragt
+  test('Nachfrage bei der Quelle nur, solange sie etwas bringt', () {
+    MetadataResult hit(String? detail, [String? publisher]) => MetadataResult(
+      provider: 'x',
+      title: 'Effi Briest',
+      detail: detail,
+      publisher: publisher,
+    );
+    const hardcover = 'hardcover:9783150069616';
+    expect(hit(hardcover).openDetail, hardcover);
+    expect(hit(hardcover, '').openDetail, hardcover);
+    expect(hit(hardcover, 'Reclam').openDetail, isNull);
+    expect(hit('comic_vine:7', 'Panini').openDetail, 'comic_vine:7');
+    expect(hit(null).openDetail, isNull);
+  });
+
   test('Nummer vor dem Titel zählt bei Suche und Vergleich nicht', () {
     String t(String title) => MatchTarget(title: title).searchTitle;
     expect(t('005 - Borkumer Inselglitzer'), 'Borkumer Inselglitzer');

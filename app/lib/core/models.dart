@@ -8,6 +8,24 @@ List<String> _strings(Object? v) => [
 ];
 double? _double(Object? v) => (v as num?)?.toDouble();
 
+/// Rolle → Namen, z. B. `translator` → [„Tina Muster“]
+Map<String, List<String>> _credits(Object? v) => {
+  for (final e in (v as Json? ?? const {}).entries) e.key: _strings(e.value),
+};
+
+/// Weitere Mitwirkende neben Autoren und Sprechern, in der Reihenfolge der Anzeige.
+/// Die Namen sind die Schlüssel des Servers. Übersetzer gibt es bei allen Büchern,
+/// die übrigen Rollen nur bei Comics.
+const creditRoles = [
+  'translator',
+  'penciller',
+  'inker',
+  'colorist',
+  'letterer',
+  'cover_artist',
+  'editor',
+];
+
 enum BookKind {
   ebook,
   comic,
@@ -244,6 +262,9 @@ class BookDetail {
       libraryId = j['library_id'] as int,
       kind = BookKind.parse(j['kind'] as String),
       title = j['title'] as String,
+      subtitle = j['subtitle'] as String?,
+      edition = j['edition'] as String?,
+      abridgement = j['abridgement'] as String?,
       description = j['description'] as String?,
       language = j['language'] as String?,
       published = j['published'] as String?,
@@ -255,6 +276,12 @@ class BookDetail {
       seriesIds = [
         for (final id in j['series_ids'] as List? ?? const []) id as int,
       ],
+      arcs = [
+        for (final a in j['arcs'] as List? ?? const [])
+          SeriesRef.fromJson(a as Json),
+      ],
+      arcIds = [for (final id in j['arc_ids'] as List? ?? const []) id as int],
+      credits = _credits(j['credits']),
       onWishlist = j['on_wishlist'] == true,
       lockedFields = {
         for (final f in j['locked_fields'] as List? ?? const []) f as String,
@@ -280,6 +307,13 @@ class BookDetail {
   final int libraryId;
   final BookKind kind;
   final String title;
+  final String? subtitle;
+
+  /// Auflage oder Ausgabe, z. B. „2. Auflage“
+  final String? edition;
+
+  /// `abridged` oder `unabridged` (Titel zum Hören); `null` = unbekannt
+  final String? abridgement;
   final String? description;
   final String? language;
   final String? published;
@@ -289,6 +323,13 @@ class BookDetail {
 
   /// Kennungen der Reihen in derselben Reihenfolge
   final List<int> seriesIds;
+
+  /// Handlungsbögen (Comics) mit der Stelle des Hefts im Bogen, und ihre Kennungen
+  final List<SeriesRef> arcs;
+  final List<int> arcIds;
+
+  /// Weitere Mitwirkende je Rolle aus [creditRoles]; nur besetzte Rollen
+  final Map<String, List<String>> credits;
 
   /// Auf der eigenen Merkliste
   final bool onWishlist;
@@ -439,74 +480,166 @@ class LibraryStats {
   final int series;
 }
 
-/// Ein Treffer der Metadatensuche (Open Library, Google Books).
+/// Ein Treffer der Metadatensuche (Open Library, Google Books …).
 class MetadataResult {
   const MetadataResult({
     required this.provider,
     required this.title,
+    this.subtitle,
     this.authors = const [],
     this.narrators = const [],
+    this.credits = const {},
     this.series,
+    this.arcs = const [],
     this.tags = const [],
     this.publisher,
+    this.edition,
+    this.abridgement,
     this.description,
     this.published,
     this.isbn,
     this.language,
+    this.pageCount,
+    this.durationMs,
     this.coverUrl,
+    this.coverUrls = const [],
     this.issueCount,
+    this.detail,
   });
 
   MetadataResult.fromJson(Json j)
-    : provider = j['provider'] as String,
+    : provider = j['provider'] as String? ?? '',
       title = j['title'] as String,
+      subtitle = j['subtitle'] as String?,
       authors = _strings(j['authors']),
       narrators = _strings(j['narrators']),
+      credits = _credits(j['credits']),
       tags = _strings(j['tags']),
       publisher = j['publisher'] as String?,
+      edition = j['edition'] as String?,
+      abridgement = j['abridgement'] as String?,
       series = j['series'] == null
           ? null
           : SeriesRef.fromJson(j['series'] as Json),
+      arcs = _strings(j['arcs']),
       description = j['description'] as String?,
       published = j['published'] as String?,
       isbn = j['isbn'] as String?,
       language = j['language'] as String?,
+      pageCount = j['page_count'] as int?,
+      durationMs = j['duration_ms'] as int?,
       coverUrl = j['cover_url'] as String?,
-      issueCount = j['issue_count'] as int?;
+      coverUrls = _strings(j['cover_urls']),
+      issueCount = j['issue_count'] as int?,
+      detail = j['detail'] as String?;
 
   final String provider;
   final String title;
+  final String? subtitle;
   final List<String> authors;
 
   /// Sprecher (Hörbücher, z. B. von Audible)
   final List<String> narrators;
+
+  /// Übersetzer, Zeichner … je Rolle aus [creditRoles]
+  final Map<String, List<String>> credits;
   final SeriesRef? series;
+
+  /// Handlungsbögen (Comic Vine); die Stelle des Hefts im Bogen nennt die Quelle nicht
+  final List<String> arcs;
 
   /// Genres der Quelle; beim Übernehmen kommen sie zu den vorhandenen hinzu
   final List<String> tags;
   final String? publisher;
+  final String? edition;
+
+  /// `abridged` oder `unabridged`, wo die Quelle es nennt
+  final String? abridgement;
   final String? description;
   final String? published;
   final String? isbn;
   final String? language;
+
+  /// Nur als Vorschlag, wo die Datei selbst nichts liefert
+  final int? pageCount;
+  final int? durationMs;
   final String? coverUrl;
+
+  /// Cover derselben Ausgabe bei den anderen Quellen; übernommen wird das größte
+  final List<String> coverUrls;
 
   /// Comic Vine: Hefte der Reihe, um gleichnamige Reihen zu unterscheiden
   final int? issueCount;
 
+  /// Verweis für Einzelheiten, die die Quelle erst auf Nachfrage liefert
+  /// (Comic Vine: Mitwirkende und Handlungsbögen eines Hefts; Hardcover: den Verlag)
+  final String? detail;
+
+  /// Der Verweis, solange die Nachfrage noch etwas bringt. Hardcover nennt dort nur den
+  /// Verlag: Kennt ihn schon eine andere Quelle, ist die Abfrage gespart. Dieselbe Regel
+  /// gilt auf dem Server beim automatischen Abgleich.
+  String? get openDetail =>
+      (detail?.startsWith('hardcover:') ?? false) &&
+          (publisher ?? '').isNotEmpty
+      ? null
+      : detail;
+
+  /// Alle Cover des Treffers, das gezeigte zuerst
+  List<String> get covers => [?coverUrl, ...coverUrls];
+
+  /// Derselbe Treffer mit anderen Listen, z. B. ohne abgewählte Genres oder mit den
+  /// nachgeladenen Einzelheiten. Ein gesetzter [detail]-Verweis entfällt mit [detailed].
+  MetadataResult copyWith({
+    List<String>? authors,
+    Map<String, List<String>>? credits,
+    List<String>? arcs,
+    List<String>? tags,
+    String? publisher,
+    bool detailed = false,
+  }) => MetadataResult(
+    provider: provider,
+    title: title,
+    subtitle: subtitle,
+    authors: authors ?? this.authors,
+    narrators: narrators,
+    credits: credits ?? this.credits,
+    series: series,
+    arcs: arcs ?? this.arcs,
+    tags: tags ?? this.tags,
+    publisher: publisher ?? this.publisher,
+    edition: edition,
+    abridgement: abridgement,
+    description: description,
+    published: published,
+    isbn: isbn,
+    language: language,
+    pageCount: pageCount,
+    durationMs: durationMs,
+    coverUrl: coverUrl,
+    coverUrls: coverUrls,
+    issueCount: issueCount,
+    detail: detailed ? null : detail,
+  );
+
   /// Als Änderung für den Server; leere Angaben bleiben, wie sie in der Datei stehen.
   Json toEdit() => {
     'title': title,
+    'subtitle': ?subtitle,
     if (authors.isNotEmpty) 'authors': authors,
     if (narrators.isNotEmpty) 'narrators': narrators,
+    if (credits.isNotEmpty) 'credits': credits,
     if (series != null) 'series': [series!.toJson()],
+    if (arcs.isNotEmpty)
+      'arcs': [for (final a in arcs) SeriesRef(a, null).toJson()],
     'description': ?description,
     'published': ?published,
     'isbn': ?isbn,
     if (tags.isNotEmpty) 'tags': tags,
     'publisher': ?publisher,
+    'edition': ?edition,
     'language': ?language,
     'cover_url': ?coverUrl,
+    if (coverUrls.isNotEmpty) 'cover_urls': coverUrls,
   };
 }
 
@@ -738,6 +871,11 @@ class AutoMatchItem {
   /// Einstellung der Bibliothek: welche Felder der Abgleich füllt, ob er ersetzt
   final Set<String> fields;
   final bool overwrite;
+
+  /// Füllt der Abgleich dieses Feld? `credits` steht für alle weiteren Mitwirkenden.
+  bool uses(String field) =>
+      fields.contains(field) ||
+      (creditRoles.contains(field) && fields.contains('credits'));
 }
 
 typedef AutoMatchSummary = ({

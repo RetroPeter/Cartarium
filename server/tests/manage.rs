@@ -713,6 +713,8 @@ fn urlencode(s: &str) -> String {
 async fn scans_run_one_after_another() {
     let ctx = setup_ctx().await;
     let token = admin_token(&ctx).await;
+    // Solange der Test die Schranke hält, beginnt kein Scan: So warten sicher alle drei
+    let gate = ctx.state.scan_gate.clone().acquire_owned().await.unwrap();
     // Drei Bibliotheken auf einmal anlegen, wie bei mehreren angehakten Ordnern
     let mut ids = Vec::new();
     for name in ["Eins", "Zwei", "Drei"] {
@@ -727,20 +729,22 @@ async fn scans_run_one_after_another() {
         assert_eq!(s, StatusCode::CREATED, "{v}");
         ids.push(v["id"].as_i64().unwrap());
     }
-    let mut saw_waiting = false;
+    while ctx.state.scan_waiting.lock().unwrap().len() < ids.len() {
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+    let (_, v) = call(&ctx, "GET", "/api/v1/libraries", Some(&token), None).await;
+    assert!(
+        v.as_array().unwrap().iter().all(|l| l["waiting"] == true),
+        "wartende Bibliotheken sind als solche erkennbar: {v}"
+    );
+    drop(gate);
     while ids.iter().any(|&id| scan::busy(&ctx.state, id)) {
         assert!(
             ctx.state.scanning.lock().unwrap().len() <= 1,
             "nie zwei Scans zugleich"
         );
-        let (_, v) = call(&ctx, "GET", "/api/v1/libraries", Some(&token), None).await;
-        saw_waiting |= v.as_array().unwrap().iter().any(|l| l["waiting"] == true);
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
     }
-    assert!(
-        saw_waiting,
-        "wartende Bibliotheken sind als solche erkennbar"
-    );
     // Alle drei sind durchgelaufen (die Bücher gehören der ersten, die den Ordner einlas)
     let (_, v) = call(&ctx, "GET", "/api/v1/libraries", Some(&token), None).await;
     let counts: Vec<i64> = v

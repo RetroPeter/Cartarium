@@ -75,12 +75,43 @@ impl SeriesEntry {
     }
 }
 
+/// Weitere Mitwirkende neben Autoren und Sprechern. Die Namen sind zugleich die Rollen in
+/// der Datenbank (`book_authors.role`) und die Schlüssel in der Schnittstelle.
+pub const CREDIT_ROLES: &[&str] = &[
+    "translator",
+    "penciller",
+    "inker",
+    "colorist",
+    "letterer",
+    "cover_artist",
+    "editor",
+];
+
+/// Rolle → Namen; nur Rollen aus [`CREDIT_ROLES`], leere fehlen
+pub type Credits = std::collections::BTreeMap<String, Vec<String>>;
+
+/// Trägt Namen unter einer Rolle ein, ohne Leere und ohne Doppelte.
+pub fn add_credits(credits: &mut Credits, role: &str, names: impl IntoIterator<Item = String>) {
+    for name in names {
+        let name = name.trim();
+        let list = credits.entry(role.to_owned()).or_default();
+        if !name.is_empty() && !list.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            list.push(name.to_owned());
+        }
+    }
+    credits.retain(|_, list| !list.is_empty());
+}
+
 /// Was sich aus einer Datei an Angaben lesen lässt. Alles ist optional.
 #[derive(Debug, Default)]
 pub struct Meta {
     pub title: Option<String>,
+    pub subtitle: Option<String>,
+    pub edition: Option<String>,
     pub authors: Vec<String>,
     pub narrators: Vec<String>,
+    /// Übersetzer und, bei Comics, Zeichner, Tusche, Farben …
+    pub credits: Credits,
     pub description: Option<String>,
     pub language: Option<String>,
     pub published: Option<String>,
@@ -88,6 +119,8 @@ pub struct Meta {
     pub publisher: Option<String>,
     /// Reihen mit Nummer; die erste ist die Hauptreihe.
     pub series: Vec<SeriesEntry>,
+    /// Handlungsbögen (Comics) mit der Stelle des Hefts im Bogen
+    pub arcs: Vec<SeriesEntry>,
     /// Schlagwörter bzw. Genres
     pub tags: Vec<String>,
     pub cover: Option<Vec<u8>>,

@@ -6,7 +6,7 @@
 
 <p align="center">🇩🇪 <b>Deutsch</b> | 🇬🇧 <a href="README.en.md">English</a></p>
 
-<p align="center"><b>Selbst gehostete Bibliothek für E-Books, Comics und Hörbücher – mit eigener App für Android und iOS. Kostenlos, ohne Werbung, ohne Tracking.</b></p>
+<p align="center"><b>Selbst gehostete Bibliothek für E-Books, Comics, Hörbücher und Hörspiele – mit eigener App für Android und iOS. Kostenlos, ohne Werbung, ohne Tracking.</b></p>
 
 <p align="center"><a href="https://www.buymeacoffee.com/RetroPeter"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="60" width="217"></a></p>
 
@@ -19,8 +19,7 @@
   App läuft als **Weboberfläche** im Browser; der Server liefert sie unter seiner
   Adresse mit aus.
 
-> Mehr auf **[www.cartarium.de](https://www.cartarium.de)**. Die App ist noch in der Testphase. Eine Anleitung zum Ausprobieren steht in
-> [docs/testen.md](docs/testen.md).
+> Mehr auf **[www.cartarium.de](https://www.cartarium.de)**. Die App ist noch in der Testphase.
 
 ## Funktionen
 
@@ -39,8 +38,11 @@
   dann neu eingelesen
 - **Hörspiele:** Je Bibliothek ist einstellbar, ob ein Ordner oder jede Datei ein Titel
   ist; Hörspiele sind als einzelne Folgen vorgeschlagen (das Album wird zur Reihe)
-- **Metadaten und Cover** direkt aus den Dateien: Titel, Autoren, Sprecher,
-  Beschreibung, Sprache, ISBN, Reihe und Band
+- **Metadaten und Cover** direkt aus den Dateien: Titel, Untertitel, Autoren, Sprecher,
+  Übersetzer, Beschreibung, Sprache, ISBN, Auflage, Reihe und Band; bei Comics auch
+  Zeichner, Tusche, Farben, Lettering, Cover-Zeichner und Redaktion sowie Handlungsbögen.
+  Cover bleiben in voller Größe erhalten (bis 1600 × 2400), für Listen gibt es eine
+  kleine Fassung
 - **Benutzer und Rechte:** Administratoren und Benutzer, Freigabe je Bibliothek,
   Einzelrechte für Hochladen und Bearbeiten. Eingeschränkte Benutzer sehen nur ihre
   freigegebenen Bibliotheken
@@ -54,7 +56,8 @@
   beendet, Merkliste, Zufallsfunde, Regale sowie eigene Reihen je Bibliothek oder
   Regal; ein- und ausschalten und per Ziehen ordnen
 - **Buchseite:** eigene Bewertung, „Mehr aus der Reihe“, ähnliche Bücher, Verlauf der
-  Lesesitzungen, Merkliste
+  Lesesitzungen, Merkliste. Bei Comics führt ein Tipp auf den Handlungsbogen zu allen
+  seinen Heften in Lesereihenfolge, quer durch die Reihen
 - **Lesen und Hören:** Datei-Download und Streaming mit Spulen, Comic-Seiten einzeln,
   Lesefortschritt und Lesestatus je Benutzer. Der Hörbuch-Player zeigt auf großen
   Bildschirmen die Kapitel daneben und spielt beim Stöbern weiter (Wiedergabeleiste).
@@ -89,8 +92,12 @@
   Treffer; sichere Treffer ab 80 % sind vorausgewählt, unsichere prüft man selbst.
   Antwortet eine Quelle nicht, steht das direkt an der Quelle. Treffer liefern auch Reihe
   mit Band, Verlag und Genres; Genres kommen zu den vorhandenen hinzu und lassen sich
-  einzeln abwählen. Cover der Treffer lädt der Server, der Browser spricht keine
-  fremden Rechner an
+  einzeln abwählen. Dazu kommen, wo die Quelle sie nennt, Untertitel, Auflage und
+  Übersetzer, bei Hörbüchern die Fassung (gekürzt oder ungekürzt), bei Comics Zeichner,
+  weitere Mitwirkende und Handlungsbögen. Seitenzahl und Dauer bieten die Quellen nur
+  an, wo die Datei selbst keine liefert. Vom Cover wird die größte Fassung übernommen,
+  die es bei den Quellen des Treffers gibt; die Größe in Pixeln steht unter beiden
+  Covern. Cover der Treffer lädt der Server, der Browser spricht keine fremden Rechner an
 - **Automatischer Abgleich:** je Bibliothek einstellbar, nach dem Einlesen und/oder
   nachts. Sichere Treffer werden übernommen, alles andere landet in „Abgleich prüfen“
   (Übernehmen, Vergleichen, Überspringen, Rückgängig). Einstellbar sind Felder,
@@ -106,8 +113,9 @@
   Englische Genre-Angaben aus den Dateien werden beim Einlesen eingedeutscht, und
   umbenannte Genres gelten auch für Bücher, die später dazukommen
 - **In Dateien schreiben:** Metadaten auf Wunsch in die Buchdateien übernehmen, damit
-  sie auch ein Neuanlegen der Bibliothek überstehen: EPUB (samt eigenem Cover und ISBN),
-  CBZ (als ComicInfo.xml), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbuch-Tags.
+  sie auch ein Neuanlegen der Bibliothek überstehen: EPUB (samt eigenem Cover, ISBN,
+  Untertitel, Auflage und Übersetzer), CBZ (als ComicInfo.xml, mit allen Mitwirkenden und
+  Handlungsbögen), PDF (Titel, Autoren, Beschreibung, Genres) und Hörbuch-Tags.
   CBR und CB7 lassen sich nicht beschreiben. Sicher: Erst entsteht eine Kopie, sie wird geprüft, erst dann wird das
   Original ersetzt. Wahlweise geschieht das bei jedem Speichern automatisch
   (Einstellungen → Metadaten, standardmäßig aus)
@@ -293,12 +301,14 @@ server/src/media/       Lesen und sicheres Schreiben von EPUB, Comics, Hörbüch
 server/src/routes/      Endpunkte je Thema (Bücher, Regale, Notizen, Verwaltung …)
 server/src/inbox.rs     Eingangsordner und Namensmuster
 server/src/providers.rs Metadatenquellen (Open Library, Google Books, DNB, Audible, …)
+server/src/covers.rs    Cover-Ablage in zwei Größen
+server/src/reread.rs    einmaliges Nachlesen der Dateien nach einem Update
 server/src/oidc.rs      Anmeldung per OIDC
 server/migrations/      Datenbankstruktur
 server/tests/           Tests der API (Anmeldung, Rechte, Scan, Verwaltung, Geräte)
 app/lib/                App und Weboberfläche (Seiten, Leser, Hörbuch-Player, Übersetzungen)
 app/web/reader/         Leser für EPUB, PDF und Comics (foliate-js mit pdf.js)
-docs/                   Logo, Testanleitung
+docs/                   Logo
 ```
 
 ## Zweckbestimmung

@@ -9,8 +9,8 @@ use std::sync::OnceLock;
 /// Wo das Image die Bibliothek ablegt; lokal über CARTARIUM_PDFIUM änderbar.
 const DEFAULT_LIBRARY: &str = "/usr/lib/cartarium/libpdfium.so";
 
-/// Höhe der gezeichneten Seite; das Cover wird danach ohnehin auf höchstens 900 Pixel gebracht.
-const COVER_HEIGHT: i32 = 900;
+/// Höhe der gezeichneten Seite: so hoch wie die große Fassung des Covers
+const COVER_HEIGHT: i32 = crate::covers::FULL.1 as i32;
 
 fn pdfium() -> Option<&'static Pdfium> {
     static PDFIUM: OnceLock<Option<Pdfium>> = OnceLock::new();
@@ -109,7 +109,7 @@ mod tests {
         assert_eq!(meta.authors, ["Anna Probe"]);
         assert_eq!(meta.page_count, Some(2));
         let cover = image::load_from_memory(&meta.cover.unwrap()).unwrap();
-        assert_eq!(cover.height(), 900);
+        assert_eq!(cover.height(), 2400);
         assert!(cover.width() < cover.height(), "Hochformat wie die Seite");
     }
 }

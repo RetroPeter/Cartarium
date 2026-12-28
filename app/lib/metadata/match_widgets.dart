@@ -6,7 +6,8 @@ import '../core/scope.dart';
 import '../core/texts.dart';
 import '../theme/skin.dart';
 import '../widgets/cover.dart';
-import 'match_panel.dart' show MatchCurrent, providerName;
+import 'match_fields.dart';
+import 'match_panel.dart' show providerName;
 
 /// Farbpunkt je Quelle, damit man sie in Listen schnell auseinanderhält
 Color sourceColor(String id) => switch (id) {
@@ -113,10 +114,14 @@ class HitCover extends StatelessWidget {
     this.width = 40,
     this.fit = BoxFit.cover,
     this.square = false,
+    this.best = const [],
   });
   final String? url;
   final double width;
   final BoxFit fit;
+
+  /// Statt des Vorschaubilds die größte Fassung dieser Cover (siehe [HitImage.best])
+  final List<String> best;
 
   /// Hörbücher haben quadratische Cover.
   final bool square;
@@ -140,6 +145,7 @@ class HitCover extends StatelessWidget {
               borderRadius: BorderRadius.circular(4),
               child: HitImage(
                 url!,
+                best: best,
                 // Hochkant-Cover eines Hörbuchs ganz zeigen
                 fit: square ? BoxFit.contain : fit,
                 alignment: Alignment.bottomCenter,
@@ -155,7 +161,7 @@ class CoverCompare extends StatelessWidget {
     super.key,
     required this.current,
     required this.title,
-    required this.url,
+    required this.covers,
     required this.square,
     required this.take,
     required this.locked,
@@ -165,7 +171,10 @@ class CoverCompare extends StatelessWidget {
 
   final MatchCurrent current;
   final String title;
-  final String url;
+
+  /// Das Cover des Treffers bei allen seinen Quellen ([MetadataResult.covers]).
+  /// Gezeigt und beim Übernehmen gespeichert wird die größte Fassung.
+  final List<String> covers;
 
   /// Hörbuch oder Hörspiel: quadratische Rahmen
   final bool square;
@@ -185,11 +194,18 @@ class CoverCompare extends StatelessWidget {
     final height = square ? width : width * 1.5;
     const gap = EdgeInsets.all(4);
     // Beide Cover gleich groß, mittig, Beschriftung in gleich hoher Zeile darunter
-    Widget column(Widget cover, Widget caption) => Column(
+    Widget column(Widget cover, Widget caption, Future<Size?> size) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         cover,
         SizedBox(height: 40, child: Center(child: caption)),
+        FutureBuilder<Size?>(
+          future: size,
+          builder: (context, snap) => Text(switch (snap.data) {
+            final s? => '${s.width.round()} × ${s.height.round()} px',
+            null => '',
+          }, style: label),
+        ),
       ],
     );
     return Padding(
@@ -208,6 +224,7 @@ class CoverCompare extends StatelessWidget {
                 hasCover: current.hasCover,
                 width: 360,
                 square: square,
+                full: true,
               ),
               child: Padding(
                 padding: gap,
@@ -222,6 +239,9 @@ class CoverCompare extends StatelessWidget {
               ),
             ),
             Text(l.matchNow, style: label),
+            current.hasCover
+                ? BookCover.sizeOf(context, current.bookId)
+                : Future.value(),
           ),
           Padding(
             // Pfeil (24 hoch) auf halber Höhe der Cover
@@ -231,7 +251,7 @@ class CoverCompare extends StatelessWidget {
           column(
             _Zoomable(
               label: l.matchNewCover,
-              big: _NetworkCover(url),
+              big: _NetworkCover(covers),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(6),
@@ -243,7 +263,8 @@ class CoverCompare extends StatelessWidget {
                 child: Padding(
                   padding: gap,
                   child: HitCover(
-                    url,
+                    covers.first,
+                    best: covers,
                     width: width,
                     fit: BoxFit.contain,
                     square: square,
@@ -264,6 +285,7 @@ class CoverCompare extends StatelessWidget {
                 Text(locked ? l.matchLocked : l.matchNewCover, style: label),
               ],
             ),
+            HitImage.sizeOf(context, covers),
           ),
         ],
       ),
@@ -316,14 +338,15 @@ class _Zoomable extends StatelessWidget {
 }
 
 class _NetworkCover extends StatelessWidget {
-  const _NetworkCover(this.url);
-  final String url;
+  const _NetworkCover(this.covers);
+  final List<String> covers;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(6),
     child: HitImage(
-      url,
+      covers.first,
+      best: covers,
       fit: BoxFit.contain,
       fallback: const SizedBox(
         width: 120,
@@ -465,26 +488,45 @@ class HitImage extends StatelessWidget {
     required this.fit,
     required this.fallback,
     this.alignment = Alignment.center,
+    this.best = const [],
   });
 
+  /// Vorschaubild der Quelle, so wie sie es liefert (Trefferlisten)
   final String url;
+
+  /// Nicht leer: statt des Vorschaubilds die größte Fassung dieser Cover, also das
+  /// Bild, das der Server beim Übernehmen speichert (Vergleich, Vergrößern)
+  final List<String> best;
   final BoxFit fit;
   final Alignment alignment;
   final Widget fallback;
 
   static final _cache = <String, Future<Uint8List?>>{};
 
-  Future<Uint8List?> _load(BuildContext context) {
+  static Future<Uint8List?> _load(
+    BuildContext context,
+    List<String> urls, {
+    required bool best,
+  }) {
     // shortcut: einfacher Zwischenspeicher; älteste fliegen raus, sobald mehr als 120 da sind
     if (_cache.length > 120) _cache.remove(_cache.keys.first);
-    return _cache[url] ??= context.repo
-        .metadataCover(url)
+    return _cache['$best ${urls.join(' ')}'] ??= context.repo
+        .metadataCover(urls, best: best)
         .then<Uint8List?>(Uint8List.fromList, onError: (_) => null);
+  }
+
+  /// Größe des Covers in Pixeln, das beim Übernehmen gespeichert würde
+  /// (aus demselben Zwischenspeicher)
+  static Future<Size?> sizeOf(BuildContext context, List<String> covers) async {
+    final bytes = await _load(context, covers, best: true);
+    return bytes == null ? null : imageSize(bytes);
   }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
-    future: _load(context),
+    future: best.isEmpty
+        ? _load(context, [url], best: false)
+        : _load(context, best, best: true),
     builder: (context, snap) {
       if (snap.connectionState != ConnectionState.done) {
         return const Center(

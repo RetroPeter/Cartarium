@@ -83,7 +83,13 @@ class _BookPanelState extends State<BookPanel> {
       context,
       () => context.repo.editBook(
         _book.id,
-        editFromHit(hit, fields, series: _book.series, tags: _book.tags),
+        editFromHit(
+          hit,
+          fields,
+          series: _book.series,
+          arcs: _book.arcs,
+          tags: _book.tags,
+        ),
       ),
       success: context.l.saved,
     );
