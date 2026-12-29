@@ -560,3 +560,125 @@ async fn the_update_ticks_the_new_fields_in_saved_settings() {
         .unwrap();
     assert_eq!(raw, r#"{"enabled":true}"#);
 }
+
+async fn summary(ctx: &Ctx, token: &str) -> Value {
+    call(ctx, "GET", "/api/v1/auto-match/summary", Some(token), None)
+        .await
+        .1
+}
+
+#[tokio::test]
+async fn the_queue_only_counts_what_runs_and_can_be_cleared() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    let uri = format!("/api/v1/libraries/{lib}/auto-match");
+    let on = json!({"enabled": true, "providers": []});
+    call(&ctx, "PUT", &uri, Some(&token), Some(on.clone())).await;
+    let (_, v) = call(&ctx, "POST", &format!("{uri}/run"), Some(&token), None).await;
+    let queued = v["queued"].as_i64().unwrap();
+    assert!(queued >= 2);
+    assert_eq!(summary(&ctx, &token).await["pending"], queued);
+
+    // Abgleich von außen abgeschaltet (wie in einer alten Datenbank): zählt nicht als „läuft“
+    sqlx::query(
+        "UPDATE auto_match_settings SET config = json_set(config, '$.enabled', json('false'))",
+    )
+    .execute(&ctx.state.db)
+    .await
+    .unwrap();
+    let v = summary(&ctx, &token).await;
+    assert_eq!(
+        (v["pending"].as_i64(), &v["current_library"]),
+        (Some(0), &Value::Null)
+    );
+
+    // Zwei Bibliotheken: genannt wird die, die wirklich läuft, auch wenn die andere früher dran wäre
+    for sql in [
+        "INSERT INTO libraries (id, name, created_at) VALUES (99, 'Mangas', 0)",
+        "INSERT INTO auto_match_settings (library_id, config, since) VALUES (99, '{\"enabled\":false}', 0)",
+        "UPDATE books SET library_id = 99 WHERE id = (SELECT MIN(book_id) FROM auto_match)",
+        "UPDATE auto_match SET updated_at = 0 WHERE book_id = (SELECT MIN(book_id) FROM auto_match)",
+        "UPDATE auto_match_settings SET config = json_set(config, '$.enabled', json('true')) WHERE library_id <> 99",
+    ] {
+        sqlx::query(sql).execute(&ctx.state.db).await.unwrap();
+    }
+    let v = summary(&ctx, &token).await;
+    assert_eq!(
+        (v["pending"].as_i64(), v["current_library"].as_str()),
+        (Some(queued - 1), Some("Bücher"))
+    );
+    sqlx::query("UPDATE books SET library_id = ? WHERE library_id = 99")
+        .bind(lib)
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+
+    // Ausschalten über die Einstellung räumt die Warteschlange der Bibliothek
+    call(&ctx, "PUT", &uri, Some(&token), Some(on.clone())).await;
+    let off = json!({"enabled": false, "providers": []});
+    let (s, v) = call(&ctx, "PUT", &uri, Some(&token), Some(off)).await;
+    assert_eq!((s, v["queued"].as_i64()), (StatusCode::OK, Some(0)));
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM auto_match WHERE status = 'pending'")
+        .fetch_one(&ctx.state.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+
+    // Leeren: nur Admins, nur Wartende, steht im Protokoll
+    call(&ctx, "PUT", &uri, Some(&token), Some(on)).await;
+    call(&ctx, "POST", &format!("{uri}/run"), Some(&token), None).await;
+    sqlx::query("UPDATE auto_match SET status = 'none' WHERE book_id = (SELECT MIN(book_id) FROM auto_match)")
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    call(
+        &ctx,
+        "POST",
+        "/api/v1/users",
+        Some(&token),
+        Some(json!({"username": "leser", "password": "Leser-12345"})),
+    )
+    .await;
+    let (_, v) = call(
+        &ctx,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        Some(json!({"username": "leser", "password": "Leser-12345"})),
+    )
+    .await;
+    let user = v["access_token"].as_str().unwrap().to_owned();
+    let (s, _) = call(
+        &ctx,
+        "DELETE",
+        "/api/v1/auto-match/pending",
+        Some(&user),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, v) = call(
+        &ctx,
+        "DELETE",
+        "/api/v1/auto-match/pending",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (s, v["cleared"].as_i64()),
+        (StatusCode::OK, Some(queued - 1))
+    );
+    let v = summary(&ctx, &token).await;
+    assert_eq!(
+        (v["pending"].as_i64(), v["none"].as_i64()),
+        (Some(0), Some(1))
+    );
+    let logged: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'auto_match_cleared'")
+            .fetch_one(&ctx.state.db)
+            .await
+            .unwrap();
+    assert_eq!(logged, 1);
+}

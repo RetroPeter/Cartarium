@@ -440,9 +440,12 @@ async fn existing_book(state: &AppState, unit: &Unit) -> Result<Option<(i64, boo
     Ok(Some((book_id, unchanged)))
 }
 
+/// Artikel, die beim Sortieren nicht zählen (auch für Reihennamen in der Buchliste)
+pub const ARTICLES: [&str; 8] = ["the ", "a ", "an ", "der ", "die ", "das ", "ein ", "eine "];
+
 pub fn sort_title(title: &str) -> String {
     let lower = title.trim().to_lowercase();
-    for article in ["the ", "a ", "an ", "der ", "die ", "das ", "ein ", "eine "] {
+    for article in ARTICLES {
         if let Some(rest) = lower.strip_prefix(article) {
             return rest.to_string();
         }

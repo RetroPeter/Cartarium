@@ -213,6 +213,7 @@ String _action(L l, String action) => switch (action) {
   'backup_restore_staged' => l.auditBackupRestore,
   'backup_restore_cancelled' => l.auditBackupCancel,
   'auto_match_run' => l.auditAutoMatchRun,
+  'auto_match_cleared' => l.auditAutoMatchCleared,
   'auto_match_setting' => l.auditAutoMatchSetting,
   'auto_match_accept' => l.auditAutoMatchAccept,
   'auto_match_accept_all' => l.auditAutoMatchAcceptAll,

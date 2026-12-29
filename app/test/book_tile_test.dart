@@ -21,6 +21,7 @@ void main() {
   Book book({
     double? number,
     int? volumes,
+    int? read,
     String? status,
     double? percent,
     String kind = 'comic',
@@ -37,6 +38,7 @@ void main() {
     'status': status,
     'percent': percent,
     'series_count': volumes,
+    'series_read': read,
   });
 
   Future<void> show(
@@ -141,9 +143,78 @@ void main() {
     expect(find.text('4 Bände'), findsOneWidget);
     expect(ribbon, findsNothing);
     expect(find.text('1'), findsNothing);
+    // Sie heißt wie die Reihe, auch für den Bildschirmleser
+    // (das Platzhalter-Cover zeigt weiter den Titel des ersten Bands)
+    expect(find.text('Sherlock Holmes'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^Sherlock Holmes, Arthur Conan Doyle')),
+      findsOneWidget,
+    );
     // Eine Reihe aus einem einzigen Band ist nicht zusammengefasst
     await show(t, book(number: 1, volumes: 1));
     expect(find.text('1'), findsOneWidget);
+    expect(find.text('Sherlock Holmes'), findsNothing);
+  });
+
+  testWidgets('Listenzeile: zusammengefasste Reihe wie auf der Kachel', (
+    t,
+  ) async {
+    Future<void> row(Book b) async {
+      await t.pumpWidget(await appAround(Scaffold(body: BookRow(book: b))));
+      await t.pump();
+      expect(t.takeException(), isNull);
+    }
+
+    await row(book(number: 1, volumes: 4));
+    expect(find.text('Sherlock Holmes'), findsOneWidget);
+    expect(find.text('Arthur Conan Doyle · 4 Bände'), findsOneWidget);
+    // Ein einzelner Band bleibt bei Titel und Nummer
+    await row(book(number: 1, volumes: 1));
+    expect(find.text('Sherlock Holmes'), findsNothing);
+    expect(find.text('Arthur Conan Doyle · Sherlock Holmes 1'), findsOneWidget);
+  });
+
+  testWidgets('zusammengefasste Reihe: gelesen zählt die ganz gelesenen Bände', (
+    t,
+  ) async {
+    double? bar() => t
+        .widgetList<LinearProgressIndicator>(
+          find.byType(LinearProgressIndicator),
+        )
+        .singleOrNull
+        ?.value;
+    // Der erste Band ist gelesen, die Reihe noch nicht: kein Haken, Balken bei einem Viertel
+    await show(
+      t,
+      book(number: 1, volumes: 4, read: 1, status: 'read', percent: 100),
+    );
+    expect(find.byIcon(Icons.check), findsNothing);
+    expect(bar(), 0.25);
+    expect(find.bySemanticsLabel(RegExp('Gelesen')), findsNothing);
+    // Alle gelesen: Haken, kein Balken
+    await show(t, book(number: 1, volumes: 4, read: 4));
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(bar(), isNull);
+    // Nichts gelesen, auch wenn der erste Band angefangen ist
+    await show(
+      t,
+      book(number: 1, volumes: 4, read: 0, status: 'reading', percent: 60),
+    );
+    expect((find.byIcon(Icons.check).evaluate().length, bar()), (0, null));
+
+    // Liste: rechts „1/4“ statt der Prozent des ersten Bands
+    Future<void> row(Book b) async {
+      await t.pumpWidget(await appAround(Scaffold(body: BookRow(book: b))));
+      await t.pump();
+    }
+
+    await row(book(number: 1, volumes: 4, read: 1, percent: 100));
+    expect(find.text('1/4'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing);
+    await row(book(number: 1, volumes: 4, read: 0, percent: 60));
+    expect(find.textContaining('%'), findsNothing);
+    await row(book(number: 1, volumes: 1, percent: 60));
+    expect(find.textContaining('60'), findsOneWidget);
   });
 
   testWidgets('Haken „gelesen“ sitzt unten rechts und lässt das Band frei', (

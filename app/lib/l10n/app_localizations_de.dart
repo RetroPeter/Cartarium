@@ -2554,6 +2554,18 @@ class LDe extends L {
   }
 
   @override
+  String seriesReadOf(int read, int count) {
+    return '$read/$count';
+  }
+
+  @override
+  String get clearQueue => 'Leeren';
+
+  @override
+  String get clearQueueConfirm =>
+      'Die wartenden Bücher werden nicht abgeglichen. Bereits geprüfte, übernommene und Bücher ohne Treffer bleiben. Warteschlange leeren?';
+
+  @override
   String get takeOver => 'Übernehmen';
 
   @override
@@ -2955,6 +2967,9 @@ class LDe extends L {
 
   @override
   String get auditAutoMatchRun => 'Abgleich gestartet';
+
+  @override
+  String get auditAutoMatchCleared => 'Warteschlange des Abgleichs geleert';
 
   @override
   String get auditAutoMatchSetting => 'Abgleich eingestellt';

@@ -2532,6 +2532,18 @@ class LEn extends L {
   }
 
   @override
+  String seriesReadOf(int read, int count) {
+    return '$read/$count';
+  }
+
+  @override
+  String get clearQueue => 'Clear';
+
+  @override
+  String get clearQueueConfirm =>
+      'The waiting books will not be matched. Books already reviewed, taken over or without a hit stay. Clear the queue?';
+
+  @override
   String get takeOver => 'Take over';
 
   @override
@@ -2933,6 +2945,9 @@ class LEn extends L {
 
   @override
   String get auditAutoMatchRun => 'Matching started';
+
+  @override
+  String get auditAutoMatchCleared => 'Matching queue cleared';
 
   @override
   String get auditAutoMatchSetting => 'Matching configured';

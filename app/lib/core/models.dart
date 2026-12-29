@@ -160,7 +160,8 @@ class Book {
       addedAt = j['added_at'] as int,
       status = ReadStatus.parse(j['status'] as String?),
       percent = _double(j['percent']),
-      seriesCount = j['series_count'] as int?;
+      seriesCount = j['series_count'] as int?,
+      seriesRead = j['series_read'] as int?;
 
   final int id;
   final int libraryId;
@@ -177,7 +178,25 @@ class Book {
   /// Zusammengefasste Reihe: so viele Bände stehen hinter diesem Buch
   final int? seriesCount;
 
+  /// Davon ganz gelesen
+  final int? seriesRead;
+
   String get authorLine => authors.join(', ');
+
+  /// Steht für eine zusammengefasste Reihe (mehrere Bände)
+  bool get isCollapsedSeries => (seriesCount ?? 0) > 1 && series != null;
+
+  /// Eine zusammengefasste Reihe heißt wie die Reihe, nicht wie ihr erster Band
+  String get shownTitle => isCollapsedSeries ? series! : title;
+
+  /// Gelesen: bei einer zusammengefassten Reihe erst, wenn alle Bände gelesen sind
+  bool get shownRead =>
+      isCollapsedSeries ? seriesRead == seriesCount : status == ReadStatus.read;
+
+  /// Fortschritt von 0 bis 1: bei einer zusammengefassten Reihe der Anteil ganz gelesener Bände
+  double get shownProgress => isCollapsedSeries
+      ? (seriesRead ?? 0) / seriesCount!
+      : (percent ?? 0) / 100;
 
   /// Nummer in der Reihe. Steht das Buch für eine zusammengefasste Reihe (mehrere
   /// Bände), hat es keine.

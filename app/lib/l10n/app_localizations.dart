@@ -4402,6 +4402,24 @@ abstract class L {
   /// **'{n} übernommen'**
   String acceptedCount(int n);
 
+  /// No description provided for @seriesReadOf.
+  ///
+  /// In de, this message translates to:
+  /// **'{read}/{count}'**
+  String seriesReadOf(int read, int count);
+
+  /// No description provided for @clearQueue.
+  ///
+  /// In de, this message translates to:
+  /// **'Leeren'**
+  String get clearQueue;
+
+  /// No description provided for @clearQueueConfirm.
+  ///
+  /// In de, this message translates to:
+  /// **'Die wartenden Bücher werden nicht abgeglichen. Bereits geprüfte, übernommene und Bücher ohne Treffer bleiben. Warteschlange leeren?'**
+  String get clearQueueConfirm;
+
   /// No description provided for @takeOver.
   ///
   /// In de, this message translates to:
@@ -5001,6 +5019,12 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Abgleich gestartet'**
   String get auditAutoMatchRun;
+
+  /// No description provided for @auditAutoMatchCleared.
+  ///
+  /// In de, this message translates to:
+  /// **'Warteschlange des Abgleichs geleert'**
+  String get auditAutoMatchCleared;
 
   /// No description provided for @auditAutoMatchSetting.
   ///

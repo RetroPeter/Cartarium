@@ -1144,3 +1144,123 @@ async fn similar_books_weigh_rare_tags_and_library() {
     assert!(ids.contains(&other_gauls), "{v}");
     assert!(!ids.contains(&costa_rica), "{v}");
 }
+
+#[tokio::test]
+async fn a_collapsed_series_sorts_by_its_name_and_names_one_author_only() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    let lib = library(&ctx, &token).await;
+    write_epub(&ctx.books_dir.join("zweites.epub"));
+    rescan(&ctx, lib).await;
+    let (_, v) = call(&ctx, "GET", "/api/v1/books?sort=title", Some(&token), None).await;
+    let ids: Vec<i64> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 3, "{v}");
+    let patch = |id: i64, body: Value| {
+        let ctx = &ctx;
+        let token = &token;
+        async move {
+            let (s, v) = call(
+                ctx,
+                "PATCH",
+                &format!("/api/v1/books/{id}"),
+                Some(token),
+                Some(body),
+            )
+            .await;
+            assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+        }
+    };
+    let fontane = json!(["Theodor Fontane"]);
+    patch(ids[0], json!({"title": "Anfang", "authors": fontane, "series": [{"name": "Die Zebras", "number": 1}]})).await;
+    patch(
+        ids[1],
+        json!({"title": "Mitte", "authors": ["Anna Mitte"], "series": [{"name": "Zzz allein", "number": 1}]}),
+    )
+    .await;
+    patch(ids[2], json!({"title": "Zweiter", "authors": fontane, "series": [{"name": "Die Zebras", "number": 2}]})).await;
+
+    let get = |uri: &'static str| {
+        let ctx = &ctx;
+        let token = &token;
+        async move { call(ctx, "GET", uri, Some(token), None).await.1 }
+    };
+    let v = get("/api/v1/books?sort=title").await;
+    assert_eq!(titles(&v), ["Anfang", "Mitte", "Zweiter"]);
+    // Zusammengefasst steht die Reihe unter „Zebras“ (ohne Artikel), also hinter „Mitte“;
+    // ein Buch allein in seiner Reihe zeigt seinen Titel und steht auch unter ihm
+    let v = get("/api/v1/books?sort=title&collapse_series=true").await;
+    assert_eq!(titles(&v), ["Mitte", "Anfang"], "{v}");
+    assert_eq!(v["items"][1]["authors"], json!(["Theodor Fontane"]));
+    let v = get("/api/v1/books?sort=title&collapse_series=true&reverse=true").await;
+    assert_eq!(titles(&v), ["Anfang", "Mitte"]);
+    assert!(v["items"][0].get("mixed_authors").is_none(), "nur intern");
+
+    // Gelesen zählt nur ganz gelesene Bände, und nur die des angemeldeten Benutzers
+    assert_eq!(v["items"][0]["series_read"], 0);
+    let progress = |id: i64, status: &'static str, percent: f64| {
+        let ctx = &ctx;
+        let token = &token;
+        async move {
+            let (s, v) = call(
+                ctx,
+                "PUT",
+                &format!("/api/v1/books/{id}/progress"),
+                Some(token),
+                Some(json!({"status": status, "percent": percent, "updated_at": 1000})),
+            )
+            .await;
+            assert!(s.is_success(), "{s} {v}");
+        }
+    };
+    // Ein anderer Benutzer hat beide gelesen: zählt hier nicht
+    let (s, _) = call(
+        &ctx,
+        "POST",
+        "/api/v1/users",
+        Some(&token),
+        Some(json!({"username": "leser", "password": "Leser-12345"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    sqlx::query(
+        "INSERT INTO progress (user_id, book_id, status, percent, updated_at)
+         SELECT u.id, b.id, 'read', 100, 0 FROM users u, books b WHERE u.username = 'leser'",
+    )
+    .execute(&ctx.state.db)
+    .await
+    .unwrap();
+    progress(ids[0], "read", 100.0).await;
+    progress(ids[2], "reading", 90.0).await;
+    let v = get("/api/v1/books?sort=title&collapse_series=true").await;
+    assert_eq!(
+        (
+            &v["items"][1]["series_read"],
+            &v["items"][1]["series_count"]
+        ),
+        (&json!(1), &json!(2))
+    );
+    progress(ids[2], "read", 100.0).await;
+    let v = get("/api/v1/books?sort=title&collapse_series=true").await;
+    assert_eq!(v["items"][1]["series_read"], 2);
+    assert_eq!(v["items"][0]["series_read"], 0, "Einzelbuch zählt für sich");
+    let v = get("/api/v1/books?sort=title").await;
+    assert_eq!(
+        v["items"][0]["series_read"],
+        Value::Null,
+        "nur beim Zusammenfassen"
+    );
+
+    // Verschiedene Autoren in der Reihe: keiner wird genannt, das Einzelbuch behält seinen
+    patch(ids[2], json!({"authors": ["Theodor Storm"]})).await;
+    let v = get("/api/v1/books?sort=title&collapse_series=true").await;
+    assert_eq!(v["items"][1]["authors"], json!([]));
+    assert_eq!(v["items"][0]["authors"], json!(["Anna Mitte"]));
+    // Ohne Zusammenfassen bleibt jeder Band bei seinem Autor
+    let v = get("/api/v1/books?sort=title").await;
+    assert_eq!(v["items"][2]["authors"], json!(["Theodor Storm"]));
+}

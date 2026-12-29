@@ -1418,6 +1418,10 @@
     }
   },
   "acceptedCount": "{n} übernommen",
+  "seriesReadOf": "{read}/{count}",
+  "@seriesReadOf": {"placeholders": {"read": {"type": "int"}, "count": {"type": "int"}}},
+  "clearQueue": "Leeren",
+  "clearQueueConfirm": "Die wartenden Bücher werden nicht abgeglichen. Bereits geprüfte, übernommene und Bücher ohne Treffer bleiben. Warteschlange leeren?",
   "@acceptedCount": {
     "placeholders": {
       "n": {
@@ -1624,6 +1628,7 @@
     }
   },
   "auditAutoMatchRun": "Abgleich gestartet",
+  "auditAutoMatchCleared": "Warteschlange des Abgleichs geleert",
   "auditAutoMatchSetting": "Abgleich eingestellt",
   "auditAutoMatchAccept": "Abgleich übernommen",
   "auditAutoMatchAcceptAll": "Alle Abgleiche übernommen",

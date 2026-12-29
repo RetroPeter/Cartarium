@@ -792,6 +792,9 @@ class Repository {
   Future<void> undoAutoMatch(int bookId) =>
       _api.post<void>('/auto-match/$bookId/undo');
 
+  Future<void> clearAutoMatchQueue() =>
+      _api.delete<void>('/auto-match/pending');
+
   Future<int> acceptAllAutoMatch(int minScore, {int? libraryId}) async =>
       (await _api.post<Json>('/auto-match/accept-all', {
             'min_score': minScore,

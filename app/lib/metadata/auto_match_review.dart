@@ -88,6 +88,19 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
     if (mounted) showMessage(context, l.acceptedCount(n));
   }
 
+  Future<void> _clearQueue() async {
+    final l = context.l;
+    final repo = context.repo;
+    if (await confirm(
+      context,
+      l.clearQueueConfirm,
+      action: l.clearQueue,
+      danger: true,
+    )) {
+      await _act(repo.clearAutoMatchQueue);
+    }
+  }
+
   /// Zum Buch [i] in „Prüfen“; am Ende der geladenen Seite die nächste holen
   Future<void> _go(int i) async {
     if (i >= _items!.length && _cursor != null) await _more();
@@ -148,13 +161,19 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
               children: [
                 const Icon(Icons.circle, size: 9, color: Skin.ok),
                 const SizedBox(width: 8),
-                Text(
-                  l.autoMatchRunning(
-                    summary.currentLibrary ?? '',
-                    summary.pending,
+                Flexible(
+                  child: Text(
+                    l.autoMatchRunning(
+                      summary.currentLibrary ?? '',
+                      summary.pending,
+                    ),
+                    style: TextStyle(color: skin.muted, fontSize: 13),
                   ),
-                  style: TextStyle(color: skin.muted, fontSize: 13),
                 ),
+                if (context.app.session.user!.isAdmin) ...[
+                  const SizedBox(width: 8),
+                  TextButton(onPressed: _clearQueue, child: Text(l.clearQueue)),
+                ],
               ],
             ),
           ),

@@ -39,6 +39,11 @@ pub struct BookSummary {
     pub percent: Option<f64>,
     /// Bei zusammengefassten Reihen: Anzahl der Bände (dieses Buch steht für alle)
     pub series_count: Option<i64>,
+    /// Davon ganz gelesen (vom angemeldeten Benutzer)
+    pub series_read: Option<i64>,
+    /// Zusammengefasste Reihe mit verschiedenen Autoren: dann wird keiner genannt
+    #[serde(skip)]
+    pub mixed_authors: bool,
     #[sqlx(skip)]
     pub authors: Vec<String>,
 }
@@ -210,28 +215,42 @@ pub async fn find(
     // Reihen zusammenfassen: erster Band (kleinste Nummer) und Bandzahl je Reihe und Bibliothek,
     // einmal für alle Reihen berechnet statt je Buch in einer eigenen Unterabfrage.
     let collapse = q.collapse_series && q.series_id.is_none() && q.arc_id.is_none();
-    let mut qb = QueryBuilder::new(if collapse {
-        "WITH firsts AS (
+    let mut qb = QueryBuilder::new("");
+    if collapse {
+        // Gelesen zählt je Reihe nur ganz gelesene Bände des Benutzers
+        qb.push(
+            "WITH firsts AS (
            SELECT x.book_id, x.series_id,
                   ROW_NUMBER() OVER (PARTITION BY x.series_id, xb.library_id
                       ORDER BY x.number IS NULL, x.number, xb.sort_title, xb.id) AS rn,
-                  COUNT(*) OVER (PARTITION BY x.series_id, xb.library_id) AS cnt
+                  COUNT(*) OVER (PARTITION BY x.series_id, xb.library_id) AS cnt,
+                  SUM(xp.status = 'read') OVER (PARTITION BY x.series_id, xb.library_id) AS reads
            FROM book_series x JOIN books xb ON xb.id = x.book_id
-           WHERE xb.missing_since IS NULL) "
-    } else {
-        ""
-    });
+           LEFT JOIN progress xp ON xp.book_id = xb.id AND xp.user_id = ",
+        )
+        .push_bind(user.id)
+        .push(
+            "
+           WHERE xb.missing_since IS NULL),
+         author_sets AS (
+           SELECT x.series_id, xb.library_id,
+                  COUNT(DISTINCT COALESCE((SELECT group_concat(ba.author_id, ',' ORDER BY ba.author_id)
+                      FROM book_authors ba WHERE ba.book_id = xb.id AND ba.role = 'author'), '')) AS n
+           FROM book_series x JOIN books xb ON xb.id = x.book_id
+           WHERE xb.missing_since IS NULL GROUP BY x.series_id, xb.library_id) ",
+        );
+    }
     // Angezeigt wird die Hauptreihe, in der Ansicht einer Reihe aber genau diese mit ihrer Nummer.
     qb.push(
         "SELECT b.id, b.library_id, b.kind, b.title, s.name AS series, ps.number AS series_index, b.has_cover,
                 b.added_at, p.status, p.percent, ",
     );
     qb.push(if collapse {
-        "COALESCE(f.cnt, 0)"
+        "COALESCE(f.cnt, 0) AS series_count, COALESCE(f.reads, 0) AS series_read, COALESCE(sets.n, 1) > 1"
     } else {
-        "NULL"
+        "NULL AS series_count, NULL AS series_read, 0"
     });
-    qb.push(" AS series_count FROM books b ");
+    qb.push(" AS mixed_authors FROM books b ");
     match q.series_id {
         Some(series) => qb
             .push("JOIN book_series ps ON ps.book_id = b.id AND ps.series_id = ")
@@ -240,6 +259,7 @@ pub async fn find(
     };
     if collapse {
         qb.push(" LEFT JOIN firsts f ON f.book_id = b.id AND f.series_id = ps.series_id");
+        qb.push(" LEFT JOIN author_sets sets ON sets.series_id = ps.series_id AND sets.library_id = b.library_id AND f.cnt > 1");
     }
     if let Some(arc) = q.arc_id {
         qb.push(" JOIN book_arcs pa ON pa.book_id = b.id AND pa.arc_id = ")
@@ -395,6 +415,12 @@ pub async fn find(
         qb.push(")");
     }
     let (key, descending) = q.sort.key();
+    // Eine zusammengefasste Reihe zeigt ihren Namen und steht deshalb auch unter ihm
+    let key = if collapse && matches!(q.sort, Sort::Title) {
+        COLLAPSED_TITLE.as_str()
+    } else {
+        key
+    };
     let dir = if descending != q.reverse { " DESC" } else { "" };
     qb.push(" ORDER BY ");
     if let Some(other) = q.similar_to {
@@ -427,10 +453,27 @@ pub async fn find(
     let ids: Vec<i64> = items.iter().map(|b| b.id).collect();
     let mut authors = authors_of(&state.db, &ids, "author").await?;
     for item in &mut items {
-        item.authors = authors.remove(&item.id).unwrap_or_default();
+        let own = authors.remove(&item.id).unwrap_or_default();
+        item.authors = if item.mixed_authors { Vec::new() } else { own };
     }
     Ok(Page { items, next_cursor })
 }
+
+/// Sortiertitel einer zusammengefassten Reihe: ihr Name, gebildet wie `scan::sort_title`.
+/// shortcut: lower() kennt nur ASCII, Reihen mit Umlaut am Anfang stehen wie andere Umlaute hinten
+static COLLAPSED_TITLE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    const NAME: &str = "lower(trim(s.name))";
+    let stripped: String = crate::scan::ARTICLES
+        .iter()
+        .map(|a| {
+            format!(
+                " WHEN {NAME} LIKE '{a}%' THEN substr({NAME}, {})",
+                a.len() + 1
+            )
+        })
+        .collect();
+    format!("CASE WHEN f.cnt > 1 THEN CASE{stripped} ELSE {NAME} END ELSE b.sort_title END")
+});
 
 /// Bedingung je Feld für „fehlt“; unbekannte Namen werden ignoriert, mehrere genügen einzeln (oder).
 fn push_missing(qb: &mut QueryBuilder<'_, Sqlite>, fields: &str) {

@@ -59,11 +59,8 @@ class BookTile extends StatelessWidget {
     return _BookButton(
       book: book,
       // Eine zusammengefasste Reihe steht für mehrere Bücher
-      onRemove: volumes > 1 ? null : onRemove,
-      // Zusammengefasste Reihe: der Tipp öffnet die ganze Reihe
-      onTap: volumes > 1 && book.series != null
-          ? () => openSeriesNamed(context, book.series!)
-          : () => openBook(context, book.id, onChanged: onChanged),
+      onRemove: book.isCollapsedSeries ? null : onRemove,
+      onTap: () => _open(context, book, onChanged),
       borderRadius: BorderRadius.circular(6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -77,13 +74,12 @@ class BookTile extends StatelessWidget {
                 child: Stack(
                   children: [
                     coverOf(book),
-                    if ((book.percent ?? 0) > 0 &&
-                        book.status != ReadStatus.read)
+                    if (book.shownProgress > 0 && !book.shownRead)
                       Positioned(
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: _ProgressBar(book.percent! / 100, height: 3),
+                        child: _ProgressBar(book.shownProgress, height: 3),
                       ),
                     if (volumes > 1)
                       Positioned(
@@ -119,7 +115,7 @@ class BookTile extends StatelessWidget {
                       ),
                     // Unten rechts liegt sonst nichts: Der Balken darunter erscheint nur
                     // bei ungelesenen Büchern, der Auswahlkasten sitzt oben rechts
-                    if (book.status == ReadStatus.read)
+                    if (book.shownRead)
                       Positioned(
                         right: 6,
                         bottom: 6,
@@ -155,7 +151,7 @@ class BookTile extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            book.title,
+            book.shownTitle,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 14, height: 1.3, color: skin.text),
@@ -173,6 +169,12 @@ class BookTile extends StatelessWidget {
   }
 }
 
+/// Zusammengefasste Reihe: der Tipp öffnet die ganze Reihe, sonst das Buch
+void _open(BuildContext context, Book book, VoidCallback? onChanged) =>
+    book.isCollapsedSeries
+    ? openSeriesNamed(context, book.series!)
+    : openBook(context, book.id, onChanged: onChanged);
+
 /// Zeile für die Listenansicht.
 class BookRow extends StatelessWidget {
   const BookRow({super.key, required this.book, this.onChanged, this.onRemove});
@@ -186,15 +188,18 @@ class BookRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = context.skin;
-    final series = book.series == null
+    // Eine zusammengefasste Reihe heißt schon wie die Reihe; wie auf der Kachel steht die Bandzahl dabei
+    final series = book.isCollapsedSeries
+        ? context.l.seriesVolumes(book.seriesCount!)
+        : book.series == null
         ? null
         : book.seriesIndex == null
         ? book.series!
         : '${book.series} ${formatNumber(book.seriesIndex!)}';
     return _BookButton(
       book: book,
-      onRemove: onRemove,
-      onTap: () => openBook(context, book.id, onChanged: onChanged),
+      onRemove: book.isCollapsedSeries ? null : onRemove,
+      onTap: () => _open(context, book, onChanged),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
@@ -206,7 +211,7 @@ class BookRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    book.title,
+                    book.shownTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 15, color: skin.text),
@@ -223,9 +228,14 @@ class BookRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (book.percent != null && book.percent! > 0)
+            if (book.shownProgress > 0)
               Text(
-                context.l.percentDone(book.percent!.round()),
+                book.isCollapsedSeries
+                    ? context.l.seriesReadOf(
+                        book.seriesRead!,
+                        book.seriesCount!,
+                      )
+                    : context.l.percentDone(book.percent!.round()),
                 style: TextStyle(fontSize: 12, color: skin.muted),
               ),
           ],
@@ -442,11 +452,11 @@ class _BookButton extends StatelessWidget {
     final button = Semantics(
       button: true,
       label: [
-        book.title,
+        book.shownTitle,
         book.authorLine,
         if ((book.series, book.seriesNumber) case (final name?, final number?))
           '$name $number',
-        if (book.status == ReadStatus.read) l.statusRead,
+        if (book.shownRead) l.statusRead,
       ].where((s) => s.isNotEmpty).join(', '),
       excludeSemantics: true,
       customSemanticsActions: onRemove == null

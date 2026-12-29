@@ -119,8 +119,10 @@ struct Paused {
 pub async fn summary(State(state): State<AppState>, user: CurrentUser) -> ApiResult<Json<Summary>> {
     require_edit(&user)?;
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
-        "SELECT a.status, COUNT(*) FROM auto_match a JOIN books b ON b.id = a.book_id WHERE",
+        "SELECT a.status, COUNT(*) FROM auto_match a JOIN books b ON b.id = a.book_id
+         WHERE (a.status <> 'pending' OR ",
     );
+    qb.push(automatch::ENABLED).push(") AND");
     push_visible(&mut qb, &user);
     qb.push(" GROUP BY a.status");
     let mut out = Summary {
@@ -146,8 +148,9 @@ pub async fn summary(State(state): State<AppState>, user: CurrentUser) -> ApiRes
     if out.pending > 0 {
         let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
             "SELECT l.name FROM auto_match a JOIN books b ON b.id = a.book_id JOIN libraries l ON l.id = b.library_id
-             WHERE a.status = 'pending' AND",
+             WHERE a.status = 'pending' AND ",
         );
+        qb.push(automatch::ENABLED).push(" AND");
         push_visible(&mut qb, &user);
         qb.push(" ORDER BY a.updated_at, a.book_id LIMIT 1");
         out.current_library = qb.build_query_scalar().fetch_optional(&state.db).await?;
@@ -288,6 +291,21 @@ pub struct AcceptAll {
 #[derive(Serialize)]
 pub struct Accepted {
     accepted: usize,
+}
+
+#[derive(Serialize)]
+pub struct Cleared {
+    cleared: u64,
+}
+
+/// „Warteschlange leeren“: wartende Bücher werden nicht mehr abgeglichen
+pub async fn clear_pending(
+    State(state): State<AppState>,
+    Admin(me): Admin,
+) -> ApiResult<Json<Cleared>> {
+    let cleared = automatch::clear_pending(&state).await?;
+    audit(&state.db, me.id, "auto_match_cleared", cleared.to_string()).await;
+    Ok(Json(Cleared { cleared }))
 }
 
 /// „Alle über … übernehmen“ in der Prüfliste

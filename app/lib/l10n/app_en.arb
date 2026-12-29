@@ -718,6 +718,9 @@
   "acceptAbove": "Take over all from {n} %",
   "acceptAboveConfirm": "Take over all matches with at least {n} %? Each one can be undone separately.",
   "acceptedCount": "{n} taken over",
+  "seriesReadOf": "{read}/{count}",
+  "clearQueue": "Clear",
+  "clearQueueConfirm": "The waiting books will not be matched. Books already reviewed, taken over or without a hit stay. Clear the queue?",
   "takeOver": "Take over",
   "compareHit": "Compare",
   "skipHit": "Skip",
@@ -859,6 +862,7 @@
     }
   },
   "auditAutoMatchRun": "Matching started",
+  "auditAutoMatchCleared": "Matching queue cleared",
   "auditAutoMatchSetting": "Matching configured",
   "auditAutoMatchAccept": "Match accepted",
   "auditAutoMatchAcceptAll": "All matches accepted",

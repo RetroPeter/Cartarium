@@ -153,6 +153,7 @@ pub async fn config(state: &AppState, library_id: i64) -> ApiResult<Config> {
 /// Speichern; beim Einschalten zählen ab jetzt eingelesene Bücher als neu
 pub async fn save_config(state: &AppState, library_id: i64, cfg: &Config) -> ApiResult<()> {
     cfg.validate()?;
+    let mut tx = state.db.begin().await?;
     sqlx::query(
         "INSERT INTO auto_match_settings (library_id, config, since) VALUES (?, ?, ?)
          ON CONFLICT (library_id) DO UPDATE SET config = excluded.config,
@@ -161,10 +162,35 @@ pub async fn save_config(state: &AppState, library_id: i64, cfg: &Config) -> Api
     .bind(library_id)
     .bind(serde_json::to_string(cfg).map_err(|_| ApiError::INTERNAL)?)
     .bind(now())
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
+    if !cfg.enabled {
+        // Sonst warten sie für immer: abgearbeitet wird nur, wo der Abgleich an ist
+        sqlx::query(
+            "DELETE FROM auto_match WHERE status = 'pending'
+             AND book_id IN (SELECT id FROM books WHERE library_id = ?)",
+        )
+        .bind(library_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
     Ok(())
 }
+
+/// Alle wartenden Bücher aus der Warteschlange nehmen; gibt die Anzahl zurück
+pub async fn clear_pending(state: &AppState) -> ApiResult<u64> {
+    Ok(
+        sqlx::query("DELETE FROM auto_match WHERE status = 'pending'")
+            .execute(&state.db)
+            .await?
+            .rows_affected(),
+    )
+}
+
+/// SQL-Bedingung: die Bibliothek des Buchs `b` hat den Abgleich eingeschaltet
+pub const ENABLED: &str = "EXISTS (SELECT 1 FROM auto_match_settings s
+    WHERE s.library_id = b.library_id AND json_extract(s.config, '$.enabled'))";
 
 /// Nach einem Scan: neue Bücher einreihen, falls die Bibliothek das will
 pub async fn after_scan(state: &AppState, library_id: i64) -> ApiResult<u64> {

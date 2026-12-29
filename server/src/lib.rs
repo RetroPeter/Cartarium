@@ -88,6 +88,10 @@ pub fn app(state: state::AppState) -> Router {
         .route("/auto-match", get(routes::automatch::list))
         .route("/auto-match/summary", get(routes::automatch::summary))
         .route(
+            "/auto-match/pending",
+            axum::routing::delete(routes::automatch::clear_pending),
+        )
+        .route(
             "/auto-match/accept-all",
             post(routes::automatch::accept_all),
         )
