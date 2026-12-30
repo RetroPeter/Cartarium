@@ -3727,7 +3727,7 @@ abstract class L {
   /// No description provided for @bulkHint.
   ///
   /// In de, this message translates to:
-  /// **'Angehakte Felder gelten für alle ausgewählten Bücher.'**
+  /// **'Geändert wird nur, was du in einem Feld änderst – bei allen ausgewählten Büchern.'**
   String get bulkHint;
 
   /// No description provided for @bulkFields.
@@ -3741,18 +3741,6 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Suchen und ersetzen'**
   String get replaceTab;
-
-  /// No description provided for @bulkChange.
-  ///
-  /// In de, this message translates to:
-  /// **'{field} ändern'**
-  String bulkChange(String field);
-
-  /// No description provided for @bulkMixed.
-  ///
-  /// In de, this message translates to:
-  /// **'Gemischt – bleibt, wie es ist'**
-  String get bulkMixed;
 
   /// No description provided for @numbersSequential.
   ///
@@ -5253,6 +5241,36 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Einmalig nach dem Update: Cover in voller Größe und neue Angaben aus den Dateien'**
   String get taskRereadHint;
+
+  /// No description provided for @bulkDiffers.
+  ///
+  /// In de, this message translates to:
+  /// **'Verschieden'**
+  String get bulkDiffers;
+
+  /// No description provided for @bulkForAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Für alle ändern'**
+  String get bulkForAll;
+
+  /// No description provided for @bulkFieldForAll.
+  ///
+  /// In de, this message translates to:
+  /// **'{field} · für alle {count}'**
+  String bulkFieldForAll(String field, int count);
+
+  /// No description provided for @bulkClearsAll.
+  ///
+  /// In de, this message translates to:
+  /// **'Leer lassen löscht {field} bei allen {count}'**
+  String bulkClearsAll(String field, int count);
+
+  /// No description provided for @bulkSomeLocked.
+  ///
+  /// In de, this message translates to:
+  /// **'Bei {locked} von {count} gesperrt – antippen sperrt bei allen'**
+  String bulkSomeLocked(int locked, int count);
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

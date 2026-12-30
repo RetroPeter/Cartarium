@@ -114,4 +114,35 @@ void main() {
       await server.close();
     });
   });
+
+  testWidgets(
+    '„Andere Treffer“ öffnet das Formular über der Liste, zurück zum Platz',
+    (t) async {
+      useTestServer(t);
+      await t.runAsync(() async {
+        final server = await TestServer.start((r) => answer(r.uri));
+        await t.pumpWidget(await server.app(const AutoMatchReviewPage()));
+        await settle(t);
+        await t.tap(find.byTooltip('Nächster'));
+        await settle(t);
+        expect(find.textContaining('2 von 2'), findsOneWidget);
+
+        await t.tap(find.text('Andere Treffer'));
+        await settle(t, steps: 10);
+        // Eigene Seite mit dem Formular des Buchs, keine Metadaten-Liste
+        expect(find.text('Metadaten'), findsOneWidget);
+        expect(find.text('Der Stechlin'), findsWidgets);
+        expect(find.text('Metadaten suchen'), findsOneWidget);
+        expect(find.textContaining('von 1'), findsNothing);
+
+        await t.tap(find.byTooltip('Zurück'));
+        await settle(t, steps: 10);
+        expect(find.text('Abgleich prüfen'), findsOneWidget);
+        expect(find.text('Metadaten suchen'), findsNothing);
+        expect(find.textContaining('2 von 2'), findsOneWidget);
+        expect(t.takeException(), isNull);
+        await server.close();
+      });
+    },
+  );
 }

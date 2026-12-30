@@ -1069,18 +1069,9 @@
       }
     }
   },
-  "bulkHint": "Angehakte Felder gelten für alle ausgewählten Bücher.",
+  "bulkHint": "Geändert wird nur, was du in einem Feld änderst – bei allen ausgewählten Büchern.",
   "bulkFields": "Felder",
   "replaceTab": "Suchen und ersetzen",
-  "bulkChange": "{field} ändern",
-  "@bulkChange": {
-    "placeholders": {
-      "field": {
-        "type": "String"
-      }
-    }
-  },
-  "bulkMixed": "Gemischt – bleibt, wie es ist",
   "numbersSequential": "Fortlaufend",
   "numbersFrom": "ab",
   "numbersClear": "Nummer entfernen",
@@ -1675,5 +1666,13 @@
       }
     }
   },
-  "taskRereadHint": "Einmalig nach dem Update: Cover in voller Größe und neue Angaben aus den Dateien"
+  "taskRereadHint": "Einmalig nach dem Update: Cover in voller Größe und neue Angaben aus den Dateien",
+  "bulkDiffers": "Verschieden",
+  "bulkForAll": "Für alle ändern",
+  "bulkFieldForAll": "{field} · für alle {count}",
+  "@bulkFieldForAll": {"placeholders": {"field": {"type": "String"}, "count": {"type": "int"}}},
+  "bulkClearsAll": "Leer lassen löscht {field} bei allen {count}",
+  "@bulkClearsAll": {"placeholders": {"field": {"type": "String"}, "count": {"type": "int"}}},
+  "bulkSomeLocked": "Bei {locked} von {count} gesperrt – antippen sperrt bei allen",
+  "@bulkSomeLocked": {"placeholders": {"locked": {"type": "int"}, "count": {"type": "int"}}}
 }

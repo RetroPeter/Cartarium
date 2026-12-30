@@ -2076,21 +2076,14 @@ class LEn extends L {
   }
 
   @override
-  String get bulkHint => 'Ticked fields apply to all selected books.';
+  String get bulkHint =>
+      'Only what you change in a field is changed – on all selected books.';
 
   @override
   String get bulkFields => 'Fields';
 
   @override
   String get replaceTab => 'Find and replace';
-
-  @override
-  String bulkChange(String field) {
-    return 'Change $field';
-  }
-
-  @override
-  String get bulkMixed => 'Mixed – stays as it is';
 
   @override
   String get numbersSequential => 'Sequential';
@@ -3075,4 +3068,25 @@ class LEn extends L {
   @override
   String get taskRereadHint =>
       'Once after the update: full-size covers and new details from the files';
+
+  @override
+  String get bulkDiffers => 'Different';
+
+  @override
+  String get bulkForAll => 'Change for all';
+
+  @override
+  String bulkFieldForAll(String field, int count) {
+    return '$field · for all $count';
+  }
+
+  @override
+  String bulkClearsAll(String field, int count) {
+    return 'Leaving it empty clears $field on all $count';
+  }
+
+  @override
+  String bulkSomeLocked(int locked, int count) {
+    return 'Locked on $locked of $count – tap to lock on all';
+  }
 }

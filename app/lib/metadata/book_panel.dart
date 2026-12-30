@@ -112,33 +112,37 @@ class _BookPanelState extends State<BookPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                IconButton(
-                  tooltip: l.previous,
-                  onPressed: _index > 0 ? () => _go(_index - 1) : null,
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                Text(
-                  l.metadataBookOf(_index + 1, widget.books.length),
-                  style: TextStyle(color: skin.muted, fontSize: 13),
-                ),
-                IconButton(
-                  tooltip: l.next,
-                  onPressed: _index < widget.books.length - 1
-                      ? () => _go(_index + 1)
-                      : null,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-                const Spacer(),
-                if (widget.onClose != null)
-                  IconButton(
-                    tooltip: l.close,
-                    onPressed: _close,
-                    icon: const Icon(Icons.close),
-                  ),
-              ],
-            ),
+            // Nur ein Buch (z. B. aus „Abgleich prüfen“): Blättern und Zählung entfallen
+            if (widget.books.length > 1 || widget.onClose != null)
+              Row(
+                children: [
+                  if (widget.books.length > 1) ...[
+                    IconButton(
+                      tooltip: l.previous,
+                      onPressed: _index > 0 ? () => _go(_index - 1) : null,
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Text(
+                      l.metadataBookOf(_index + 1, widget.books.length),
+                      style: TextStyle(color: skin.muted, fontSize: 13),
+                    ),
+                    IconButton(
+                      tooltip: l.next,
+                      onPressed: _index < widget.books.length - 1
+                          ? () => _go(_index + 1)
+                          : null,
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
+                  const Spacer(),
+                  if (widget.onClose != null)
+                    IconButton(
+                      tooltip: l.close,
+                      onPressed: _close,
+                      icon: const Icon(Icons.close),
+                    ),
+                ],
+              ),
             Row(
               children: [
                 BookCover(

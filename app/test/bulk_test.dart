@@ -74,7 +74,7 @@ void main() {
         tagMode: TagMode.replace,
         tags: ['comics'],
         tagReplacement: 'Comic',
-        language: 'de',
+        texts: {'language': 'de'},
       ),
     );
     expect(plan.map((p) => p.book.id), [1, 2]);
@@ -164,4 +164,107 @@ void main() {
     expect(unlock.first.edit.lockedFields, isEmpty);
     expect(planLocks([comic], (_) => const {}), isEmpty);
   });
+
+  test(
+    'Alle Felder: nur Abweichendes, Hör-Felder nur beim Hören, leer löscht',
+    () {
+      BookDetail item(int id, String kind, Map<String, Object?> more) =>
+          BookDetail.fromJson({
+            'id': id,
+            'library_id': 1,
+            'kind': kind,
+            'title': 'Buch $id',
+            'series': <Object>[],
+            'tags': <String>[],
+            'authors': <String>[],
+            'narrators': <String>[],
+            'has_cover': false,
+            'added_at': 0,
+            'updated_at': 0,
+            'files': <Object>[],
+            ...more,
+          });
+      final mixed = [
+        item(1, 'ebook', {'isbn': '111', 'publisher': 'Aufbau'}),
+        item(2, 'audiobook', {
+          'isbn': '222',
+          'publisher': 'Aufbau',
+          'abridgement': 'abridged',
+          'credits': {
+            'translator': ['Anna'],
+          },
+        }),
+      ];
+      final plan = planBulk(
+        mixed,
+        const BulkFields(
+          texts: {
+            'isbn': '',
+            'publisher': 'Aufbau',
+            'abridgement': 'unabridged',
+          },
+          lists: {
+            'translator': ['Anna'],
+            'narrators': ['Rufus Beck'],
+          },
+        ),
+      );
+      // Verlag ist schon überall gleich; Fassung und Sprecher nur beim Hörbuch
+      expect(plan.map((p) => p.book.id), [1, 2]);
+      expect(plan[0].changes.map((c) => c.field), ['isbn', 'translator']);
+      expect(plan[0].edit.toJson(), {
+        'isbn': '',
+        'credits': {
+          'translator': ['Anna'],
+        },
+      });
+      expect(plan[1].changes.map((c) => c.field), [
+        'isbn',
+        'abridgement',
+        'narrators',
+      ]);
+      expect(plan[1].edit.toJson()['credits'], isNull);
+      expect(plan[1].edit.toJson()['abridgement'], 'unabridged');
+    },
+  );
+
+  test(
+    'Schloss für alle: nur wo es das Schloss gibt und sich etwas ändert',
+    () {
+      BookDetail item(int id, String kind, List<String> locks) =>
+          BookDetail.fromJson({
+            'id': id,
+            'library_id': 1,
+            'kind': kind,
+            'title': 'Buch $id',
+            'series': <Object>[],
+            'tags': <String>[],
+            'authors': <String>[],
+            'narrators': <String>[],
+            'has_cover': false,
+            'added_at': 0,
+            'updated_at': 0,
+            'files': <Object>[],
+            'locked_fields': locks,
+          });
+      final both = [
+        item(1, 'ebook', ['title']),
+        item(2, 'audiobook', ['abridgement']),
+      ];
+      final lock = planBulk(
+        both,
+        const BulkFields(locks: {'abridgement': true}),
+      );
+      // Das E-Book hat keine Fassung, das Hörbuch ist schon gesperrt
+      expect(lock, isEmpty);
+      final open = planBulk(
+        both,
+        const BulkFields(locks: {'abridgement': false, 'isbn': true}),
+      );
+      expect(open.map((p) => p.book.id), [1, 2]);
+      expect(open[0].edit.lockedFields, {'title', 'isbn'});
+      expect(open[1].edit.lockedFields, {'isbn'});
+      expect(open[1].changes.single.field, 'locks');
+    },
+  );
 }

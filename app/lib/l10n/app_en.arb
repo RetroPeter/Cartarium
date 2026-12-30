@@ -605,11 +605,9 @@
   "metadataDetails": "Details",
   "matchTab": "Match",
   "bulkTitle": "Edit {count} books",
-  "bulkHint": "Ticked fields apply to all selected books.",
+  "bulkHint": "Only what you change in a field is changed – on all selected books.",
   "bulkFields": "Fields",
   "replaceTab": "Find and replace",
-  "bulkChange": "Change {field}",
-  "bulkMixed": "Mixed – stays as it is",
   "numbersSequential": "Sequential",
   "numbersFrom": "from",
   "numbersClear": "Remove number",
@@ -902,5 +900,10 @@
   "storyArcPart": "Part",
   "addStoryArc": "Another story arc",
   "taskReread": "Re-reading books: {count, plural, =1{1 book left} other{{count} books left}}",
-  "taskRereadHint": "Once after the update: full-size covers and new details from the files"
+  "taskRereadHint": "Once after the update: full-size covers and new details from the files",
+  "bulkDiffers": "Different",
+  "bulkForAll": "Change for all",
+  "bulkFieldForAll": "{field} · for all {count}",
+  "bulkClearsAll": "Leaving it empty clears {field} on all {count}",
+  "bulkSomeLocked": "Locked on {locked} of {count} – tap to lock on all"
 }

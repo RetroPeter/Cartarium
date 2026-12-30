@@ -2096,21 +2096,13 @@ class LDe extends L {
 
   @override
   String get bulkHint =>
-      'Angehakte Felder gelten für alle ausgewählten Bücher.';
+      'Geändert wird nur, was du in einem Feld änderst – bei allen ausgewählten Büchern.';
 
   @override
   String get bulkFields => 'Felder';
 
   @override
   String get replaceTab => 'Suchen und ersetzen';
-
-  @override
-  String bulkChange(String field) {
-    return '$field ändern';
-  }
-
-  @override
-  String get bulkMixed => 'Gemischt – bleibt, wie es ist';
 
   @override
   String get numbersSequential => 'Fortlaufend';
@@ -3097,4 +3089,25 @@ class LDe extends L {
   @override
   String get taskRereadHint =>
       'Einmalig nach dem Update: Cover in voller Größe und neue Angaben aus den Dateien';
+
+  @override
+  String get bulkDiffers => 'Verschieden';
+
+  @override
+  String get bulkForAll => 'Für alle ändern';
+
+  @override
+  String bulkFieldForAll(String field, int count) {
+    return '$field · für alle $count';
+  }
+
+  @override
+  String bulkClearsAll(String field, int count) {
+    return 'Leer lassen löscht $field bei allen $count';
+  }
+
+  @override
+  String bulkSomeLocked(int locked, int count) {
+    return 'Bei $locked von $count gesperrt – antippen sperrt bei allen';
+  }
 }

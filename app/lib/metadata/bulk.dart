@@ -1,5 +1,6 @@
 import '../core/models.dart';
 import '../core/repository.dart';
+import 'match_fields.dart' show lockableOf;
 
 /// Was mit den Genres passiert
 enum TagMode { add, remove, replace }
@@ -7,23 +8,67 @@ enum TagMode { add, remove, replace }
 /// Was mit der Bandnummer der Hauptreihe passiert
 enum NumberMode { keep, sequential, clear }
 
-/// Angehakte Felder der Sammelbearbeitung; `null` = bleibt, wie es ist.
+/// Textfelder der Sammelbearbeitung (Schlüssel wie beim Server)
+const bulkTexts = [
+  'subtitle',
+  'language',
+  'published',
+  'isbn',
+  'publisher',
+  'edition',
+  'abridgement',
+  'description',
+];
+
+/// Namenslisten der Sammelbearbeitung; `translator` ist eine Rolle der Mitwirkenden
+const bulkLists = ['authors', 'narrators', 'translator'];
+
+/// Fassung und Sprecher gibt es nur bei Titeln zum Hören
+bool bulkApplies(BookDetail b, String key) =>
+    (key != 'abridgement' && key != 'narrators') || b.kind.isAudio;
+
+String bulkText(BookDetail b, String key) =>
+    switch (key) {
+      'subtitle' => b.subtitle,
+      'language' => b.language,
+      'published' => b.published,
+      'isbn' => b.isbn,
+      'publisher' => b.publisher,
+      'edition' => b.edition,
+      'abridgement' => b.abridgement,
+      'description' => b.description,
+      _ => throw ArgumentError(key),
+    } ??
+    '';
+
+List<String> bulkList(BookDetail b, String key) => switch (key) {
+  'authors' => b.authors,
+  'narrators' => b.narrators,
+  _ => b.credits[key] ?? const [],
+};
+
+/// Geänderte Felder der Sammelbearbeitung; was fehlt, bleibt, wie es ist.
 class BulkFields {
   const BulkFields({
-    this.authors,
-    this.narrators,
+    this.texts = const {},
+    this.lists = const {},
+    this.locks = const {},
     this.series,
     this.numbers = NumberMode.keep,
     this.startAt = 1,
     this.tagMode,
     this.tags = const [],
     this.tagReplacement = '',
-    this.language,
-    this.published,
   });
 
-  final List<String>? authors;
-  final List<String>? narrators;
+  /// Neuer Wert je Textfeld ([bulkTexts]); leer = löschen
+  final Map<String, String> texts;
+
+  /// Neue Namen je Liste ([bulkLists]); leer = löschen
+  final Map<String, List<String>> lists;
+
+  /// Schloss je Angabe: `true` bei allen sperren, `false` bei allen öffnen
+  final Map<String, bool> locks;
 
   /// Name der Hauptreihe; leer = keine Reihe
   final String? series;
@@ -34,8 +79,6 @@ class BulkFields {
   /// Bei [TagMode.replace] die Genres, die ersetzt werden
   final List<String> tags;
   final String tagReplacement;
-  final String? language;
-  final String? published;
 }
 
 /// Eine sichtbare Änderung für die Vorschau
@@ -69,22 +112,24 @@ List<Planned> planBulk(List<BookDetail> books, BulkFields f) => [
 
 Planned? _bulkOne(BookDetail b, BulkFields f, int position) {
   final changes = <Change>[];
-  List<String>? authors, narrators, tags;
+  final texts = <String, String>{};
+  final lists = <String, List<String>>{};
+  List<String>? tags;
   List<SeriesRef>? series;
-  String? language, published;
+  Set<String>? locked;
 
-  if (f.authors case final a? when !_sameList(a, b.authors)) {
-    authors = a;
-    changes.add((field: 'authors', before: _list(b.authors), after: _list(a)));
+  for (final MapEntry(:key, :value) in f.texts.entries) {
+    final before = bulkText(b, key);
+    if (bulkApplies(b, key) && value != before) {
+      texts[key] = value;
+      changes.add((field: key, before: before, after: value));
+    }
   }
-  if (f.narrators case final n? when b.kind.isAudio) {
-    if (!_sameList(n, b.narrators)) {
-      narrators = n;
-      changes.add((
-        field: 'narrators',
-        before: _list(b.narrators),
-        after: _list(n),
-      ));
+  for (final MapEntry(:key, :value) in f.lists.entries) {
+    final before = bulkList(b, key);
+    if (bulkApplies(b, key) && !_sameList(value, before)) {
+      lists[key] = value;
+      changes.add((field: key, before: _list(before), after: _list(value)));
     }
   }
   final main = b.series.firstOrNull;
@@ -140,24 +185,46 @@ Planned? _bulkOne(BookDetail b, BulkFields f, int position) {
       changes.add((field: 'tags', before: _list(b.tags), after: _list(next)));
     }
   }
-  if (f.language case final v? when v != (b.language ?? '')) {
-    language = v;
-    changes.add((field: 'language', before: b.language ?? '', after: v));
-  }
-  if (f.published case final v? when v != (b.published ?? '')) {
-    published = v;
-    changes.add((field: 'published', before: b.published ?? '', after: v));
+  if (f.locks.isNotEmpty) {
+    // Nur Schlösser, die es bei diesem Buch gibt (Fassung z. B. nur beim Hören)
+    final lockable = lockableOf(b);
+    final wanted = {
+      for (final k in b.lockedFields)
+        if (f.locks[k] != false) k,
+      for (final MapEntry(:key, :value) in f.locks.entries)
+        if (value && lockable.contains(key)) key,
+    };
+    if (wanted.length != b.lockedFields.length ||
+        !wanted.containsAll(b.lockedFields)) {
+      locked = wanted;
+      changes.add((
+        field: 'locks',
+        before: (b.lockedFields.toList()..sort()).join(', '),
+        after: (wanted.toList()..sort()).join(', '),
+      ));
+    }
   }
   if (changes.isEmpty) return null;
   return Planned(
     b,
     BookEdit(
-      authors: authors,
-      narrators: narrators,
+      subtitle: texts['subtitle'],
+      language: texts['language'],
+      published: texts['published'],
+      isbn: texts['isbn'],
+      publisher: texts['publisher'],
+      edition: texts['edition'],
+      abridgement: texts['abridgement'],
+      description: texts['description'],
+      authors: lists['authors'],
+      narrators: lists['narrators'],
+      credits: switch (lists['translator']) {
+        final t? => {'translator': t},
+        null => null,
+      },
       series: series,
       tags: tags,
-      language: language,
-      published: published,
+      lockedFields: locked,
     ),
     changes,
   );

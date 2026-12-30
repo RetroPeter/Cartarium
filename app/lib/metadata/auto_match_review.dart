@@ -7,7 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/skin.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
-import 'editor_page.dart' show openMetadataEditor;
+import 'book_panel.dart';
 import 'match_panel.dart';
 import 'match_widgets.dart' show CoverCompare, HitCover, SourceBadge;
 
@@ -101,10 +101,24 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
     }
   }
 
-  /// Selbst suchen: Wer das Buch von Hand speichert, nimmt es aus der Liste (der Server
-  /// trägt es aus); danach neu laden
+  /// Selbst prüfen: das Formular des Buchs als eigene Seite über der Liste. Wer von Hand
+  /// speichert, nimmt das Buch aus der Liste (der Server trägt es aus); danach neu laden,
+  /// die Liste bleibt an ihrem Platz und zeigt das nächste Buch
   Future<void> _edit(int bookId) async {
-    await openMetadataEditor(context, ids: [bookId]);
+    final repo = context.repo;
+    BookDetail? book;
+    if (!await run(context, () async => book = await repo.book(bookId)) ||
+        !mounted) {
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: Text(context.l.navMetadata)),
+          body: BookPanel(books: [book!], index: 0, onSaved: () {}),
+        ),
+      ),
+    );
     if (mounted) await _load();
   }
 
