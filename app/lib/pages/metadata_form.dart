@@ -166,10 +166,31 @@ class _MetadataFormState extends State<MetadataForm>
   @override
   void initState() {
     super.initState();
-    for (final c in _text.values) {
+    _attach();
+  }
+
+  var _shownOnce = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Das Datum steht in der Sprache der App im Feld; die braucht den Kontext
+    if (_shownOnce) return;
+    _shownOnce = true;
+    for (final MapEntry(key: field, value: c) in _text.entries) {
+      c.text = _shown(field, c.text);
       c.addListener(_report);
     }
-    _attach();
+  }
+
+  /// Wie eine Angabe im Feld steht; das Datum in der Sprache der App
+  String _shown(String field, String stored) =>
+      field == 'published' ? editDate(context.l, stored) : stored;
+
+  /// Was im Feld steht, so wie es gespeichert wird
+  String _value(String field) {
+    final text = _text[field]!.text;
+    return field == 'published' ? storedDate(text) : text;
   }
 
   @override
@@ -185,7 +206,7 @@ class _MetadataFormState extends State<MetadataForm>
   /// Weicht das Feld vom gespeicherten Stand ab? Listen (Autoren, Genres) ohne
   /// Leerzeichen-Unterschiede
   bool _isChanged(String field) {
-    final text = _text[field]!.text;
+    final text = _value(field);
     final now = _listFields.contains(field)
         ? _split(text).join(', ')
         : text.trim();
@@ -227,7 +248,7 @@ class _MetadataFormState extends State<MetadataForm>
   void _discard() {
     setState(() {
       for (final MapEntry(key: field, value: c) in _text.entries) {
-        c.text = _saved[field]!;
+        c.text = _shown(field, _saved[field]!);
       }
       _series.reset();
       _arcs.reset();
@@ -252,7 +273,8 @@ class _MetadataFormState extends State<MetadataForm>
     super.dispose();
   }
 
-  String? _trimmed(String field) => _text[field]?.text.trim();
+  String? _trimmed(String field) =>
+      _text.containsKey(field) ? _value(field).trim() : null;
   List<String>? _names(String field) => switch (_text[field]) {
     final c? => _split(c.text),
     null => null,
@@ -321,7 +343,7 @@ class _MetadataFormState extends State<MetadataForm>
         title: _text['title']!.text,
         authors: _names('authors')!,
         isbn: _text['isbn']!.text,
-        published: _text['published']!.text,
+        published: _value('published'),
         audiobook: _audio,
       ),
       current: MatchCurrent(
@@ -331,8 +353,7 @@ class _MetadataFormState extends State<MetadataForm>
         values: {
           // Seitenzahl und Dauer: nur angeboten, wo die Datei keine liefert
           ..._saved,
-          for (final MapEntry(key: field, value: c) in _text.entries)
-            field: c.text,
+          for (final field in _text.keys) field: _value(field),
           'series': _series.entries.firstOrNull?.label ?? '',
           if (_comic) 'arcs': _arcs.entries.map((a) => a.name).join(', '),
           if (_audio) 'abridgement': _abridgement,
@@ -364,7 +385,7 @@ class _MetadataFormState extends State<MetadataForm>
           case 'duration':
             _durationMs = r.durationMs;
           default:
-            _text[f]?.text = hitValue(r, f) ?? '';
+            _text[f]?.text = _shown(f, hitValue(r, f) ?? '');
         }
       }
     });

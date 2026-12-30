@@ -402,4 +402,23 @@ void main() {
     });
     expect((sent['locked_fields']! as List).toSet(), {'series', 'abridgement'});
   });
+
+  testWidgets(
+    'Erschienen steht deutsch im Feld und geht als Datum zum Server',
+    (t) async {
+      final sent = await saved(t, book('ebook', {'published': '2024-12-26'}), (
+        guard,
+      ) async {
+        expect(find.text('26.12.2024'), findsOneWidget);
+        // Dasselbe Datum anders geschrieben ist keine Änderung
+        await t.enterText(field('Erschienen'), '26.12.2024 ');
+        await t.pump();
+        expect(guard.changed, 0);
+        await t.enterText(field('Erschienen'), '1.3.2025');
+        await t.pump();
+      });
+      expect(sent['published'], '2025-03-01');
+      expect(sent['locked_fields'], ['published']);
+    },
+  );
 }

@@ -70,6 +70,42 @@ impl From<std::io::Error> for ApiError {
     }
 }
 
+/// Schreibt jede Antwort mit Serverfehler (5xx) ins Protokoll, mit Aufruf und Pfad (ohne
+/// Abfrageteil, der könnte Schlüssel tragen). So lässt sich ein „internal“ in der App
+/// immer einem Aufruf zuordnen.
+pub async fn log_server_errors(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let (method, path) = (req.method().clone(), req.uri().path().to_owned());
+    let res = next.run(req).await;
+    if res.status().is_server_error() {
+        tracing::error!("Antwort {} auf {method} {path}", res.status().as_u16());
+    }
+    res
+}
+
+/// Ergebnis einer Arbeit im Hintergrund-Thread. Ist sie abgestürzt, steht der Grund im
+/// Protokoll und die App bekommt `instead` statt eines nichtssagenden „internal“.
+pub fn joined<T>(
+    result: Result<T, tokio::task::JoinError>,
+    what: &str,
+    instead: ApiError,
+) -> ApiResult<T> {
+    result.map_err(|e| {
+        let reason = match e.try_into_panic() {
+            Ok(payload) => payload
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "unbekannt".into()),
+            Err(e) => e.to_string(),
+        };
+        tracing::error!("{what} abgestürzt: {reason}");
+        instead
+    })
+}
+
 /// Vereinheitlicht alle Antworten: Ablehnungen von axum (kaputtes JSON, falsche Parameter)
 /// bekommen die Fehlerform der App, und JSON trägt ausdrücklich UTF-8.
 pub async fn normalize_response(res: Response) -> Response {
@@ -98,4 +134,94 @@ pub async fn normalize_response(res: Response) -> Response {
         );
     }
     res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// Fängt das Protokoll eines Tests auf
+    fn captured() -> (Arc<Mutex<Vec<u8>>>, tracing::subscriber::DefaultGuard) {
+        let buf = Arc::new(Mutex::new(Vec::new()));
+        let sink = buf.clone();
+        let guard = tracing::subscriber::set_default(
+            tracing_subscriber::fmt()
+                .with_writer(move || Sink(sink.clone()))
+                .with_ansi(false)
+                .finish(),
+        );
+        (buf, guard)
+    }
+
+    struct Sink(Arc<Mutex<Vec<u8>>>);
+    impl std::io::Write for Sink {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn text(buf: &Arc<Mutex<Vec<u8>>>) -> String {
+        String::from_utf8(buf.lock().unwrap().clone()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_crash_in_the_background_is_logged_and_answered_clearly() {
+        let (buf, _guard) = captured();
+        let r = tokio::task::spawn_blocking(|| -> u8 { panic!("Tag kaputt") }).await;
+        let e = joined(
+            r,
+            "Schreiben in Buch 7",
+            ApiError::bad_request("write_failed"),
+        )
+        .unwrap_err();
+        assert_eq!(
+            (e.status, e.code),
+            (StatusCode::BAD_REQUEST, "write_failed")
+        );
+        assert!(
+            text(&buf).contains("Schreiben in Buch 7 abgestürzt: Tag kaputt"),
+            "{}",
+            text(&buf)
+        );
+        let ok = tokio::task::spawn_blocking(|| 5).await;
+        assert_eq!(joined(ok, "x", ApiError::INTERNAL).unwrap(), 5);
+    }
+
+    #[tokio::test]
+    async fn every_server_error_names_its_call() {
+        use axum::{Router, routing::get};
+        use tower::ServiceExt;
+        let (buf, _guard) = captured();
+        let app = Router::new()
+            .route("/kaputt", get(|| async { ApiError::INTERNAL }))
+            .route("/gut", get(|| async { ApiError::not_found("not_found") }))
+            .layer(axum::middleware::from_fn(log_server_errors));
+        let call = |uri: &'static str| {
+            let app = app.clone();
+            async move {
+                app.oneshot(
+                    axum::http::Request::get(uri)
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            }
+        };
+        assert_eq!(
+            call("/kaputt?token=geheim").await,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(call("/gut").await, StatusCode::NOT_FOUND);
+        let log = text(&buf);
+        assert!(log.contains("Antwort 500 auf GET /kaputt"), "{log}");
+        assert!(!log.contains("geheim"), "kein Abfrageteil im Protokoll");
+        assert!(!log.contains("/gut"), "nur Serverfehler");
+    }
 }

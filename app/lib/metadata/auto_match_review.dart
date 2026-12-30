@@ -101,6 +101,13 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
     }
   }
 
+  /// Selbst suchen: Wer das Buch von Hand speichert, nimmt es aus der Liste (der Server
+  /// trägt es aus); danach neu laden
+  Future<void> _edit(int bookId) async {
+    await openMetadataEditor(context, ids: [bookId]);
+    if (mounted) await _load();
+  }
+
   /// Zum Buch [i] in „Prüfen“; am Ende der geladenen Seite die nächste holen
   Future<void> _go(int i) async {
     if (i >= _items!.length && _cursor != null) await _more();
@@ -142,7 +149,7 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
       onTake: (fields) =>
           _act(() => repo.acceptAutoMatch(item.bookId, fields: fields)),
       onDone: () => _act(() => repo.dismissAutoMatch(item.bookId)),
-      onOther: () => openMetadataEditor(context, ids: [item.bookId]),
+      onOther: () => _edit(item.bookId),
     );
   }
 
@@ -244,7 +251,7 @@ class _AutoMatchReviewPageState extends State<AutoMatchReviewPage> {
             _Row(
               item: item,
               status: _status,
-              onCompare: () => openMetadataEditor(context, ids: [item.bookId]),
+              onCompare: () => _edit(item.bookId),
               onSkip: () =>
                   _act(() => context.repo.dismissAutoMatch(item.bookId)),
               onUndo: () => _act(

@@ -4,7 +4,6 @@ use super::{Fields, WriteResult, finish, temp_path};
 use crate::media::AudioUnit;
 use lofty::config::WriteOptions;
 use lofty::prelude::*;
-use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag};
 use std::path::PathBuf;
 
@@ -27,21 +26,29 @@ fn set_tags(tag: &mut Tag, f: &Fields, unit: AudioUnit) {
             tag.set_track(n as u32);
         }
     }
-    let mut set = |key: ItemKey, value: Option<String>| match value.filter(|v| !v.is_empty()) {
+    // Jede Angabe kommt in das erste Feld, das die Art der Datei kennt (MP3 kennt etwa kein
+    // „Year“, sondern das Aufnahmedatum); dieselbe Reihenfolge liest audio::read.
+    let mut set = |keys: &[ItemKey], value: Option<String>| match value.filter(|v| !v.is_empty()) {
         Some(v) => {
-            tag.insert_text(key, v);
+            let _ = keys.iter().any(|k| tag.insert_text(k.clone(), v.clone()));
         }
-        None => tag.remove_key(&key),
+        None => keys.iter().for_each(|k| tag.remove_key(k)),
     };
-    set(ItemKey::AlbumArtist, Some(f.authors.join("; ")));
-    set(ItemKey::Composer, Some(f.narrators.join("; ")));
-    set(ItemKey::TrackSubtitle, f.subtitle.clone());
-    set(ItemKey::Description, f.description.clone());
-    set(ItemKey::Language, f.language.clone());
-    set(ItemKey::Year, f.published.clone());
-    set(ItemKey::Genre, Some(f.tags.join("; ")));
-    if let Some(p) = f.publisher.clone().filter(|p| !p.is_empty()) {
-        tag.insert_text(ItemKey::Publisher, p);
+    set(&[ItemKey::AlbumArtist], Some(f.authors.join("; ")));
+    set(&[ItemKey::Composer], Some(f.narrators.join("; ")));
+    set(&[ItemKey::TrackSubtitle], f.subtitle.clone());
+    set(
+        &[ItemKey::Description, ItemKey::Comment],
+        f.description.clone(),
+    );
+    set(&[ItemKey::Language], f.language.clone());
+    set(
+        &[ItemKey::Year, ItemKey::RecordingDate],
+        f.published.clone(),
+    );
+    set(&[ItemKey::Genre], Some(f.tags.join("; ")));
+    if f.publisher.as_ref().is_some_and(|p| !p.is_empty()) {
+        set(&[ItemKey::Publisher, ItemKey::Label], f.publisher.clone());
     }
 }
 
@@ -54,7 +61,9 @@ pub fn write_audio(paths: &[PathBuf], f: &Fields, unit: AudioUnit) -> WriteResul
         temps.push(temp.clone());
         let step = (|| -> WriteResult<()> {
             std::fs::copy(path, &temp)?;
-            let mut tagged = Probe::open(&temp)?.guess_file_type()?.read()?;
+            // Ein kaputtes Feld (oft ein ungültiges Datum) fällt hier weg; gespeichert wird
+            // dann eine Datei mit sauberen Tags und den Angaben aus Cartarium
+            let mut tagged = crate::media::audio::read_tags(&temp)?;
             let tag_type = tagged.primary_tag_type();
             if tagged.primary_tag().is_none() {
                 tagged.insert_tag(Tag::new(tag_type));
@@ -63,7 +72,7 @@ pub fn write_audio(paths: &[PathBuf], f: &Fields, unit: AudioUnit) -> WriteResul
                 set_tags(tag, f, unit);
             }
             tagged.save_to_path(&temp, WriteOptions::default())?;
-            let check = Probe::open(&temp)?.guess_file_type()?.read()?;
+            let check = crate::media::audio::read_tags(&temp)?;
             let title = check
                 .primary_tag()
                 .and_then(|t| t.get_string(&title_key(unit)))
@@ -145,5 +154,85 @@ mod tests {
         let book = crate::media::audio::read(&file, AudioUnit::Folder).unwrap();
         assert_eq!(book.title.as_deref(), Some("Asterix"));
         assert!(book.series.is_empty());
+    }
+
+    #[test]
+    fn writing_repairs_a_file_with_a_broken_field() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("01.mp3");
+        crate::media::audio::tests::broken_mp3(&path, "Alt");
+        // Genau gelesen scheitert die Datei vorher …
+        assert!(lofty::probe::Probe::open(&path).unwrap().read().is_err());
+        let f = Fields {
+            title: "Die Zeitdetektive".into(),
+            published: Some("2009".into()),
+            ..Default::default()
+        };
+        write_audio(std::slice::from_ref(&path), &f, AudioUnit::File).unwrap();
+        // … und danach nicht mehr: saubere Tags mit den Angaben aus Cartarium, Ton bleibt
+        assert!(lofty::probe::Probe::open(&path).unwrap().read().is_ok());
+        let meta = crate::media::audio::read(&[path], AudioUnit::File).unwrap();
+        assert_eq!(meta.title.as_deref(), Some("Die Zeitdetektive"));
+        assert_eq!(meta.published.as_deref(), Some("2009"));
+        assert!(meta.file_durations[0].is_some_and(|ms| ms > 0));
+    }
+
+    /// Was die Lesefunktion je Angabe nacheinander abfragt (siehe audio::read)
+    fn first(tag: &Tag, keys: &[ItemKey]) -> Option<String> {
+        keys.iter()
+            .find_map(|k| tag.get_string(k))
+            .map(str::to_owned)
+    }
+
+    #[test]
+    fn every_value_lands_in_a_field_the_file_type_knows() {
+        use lofty::tag::TagType;
+        let f = Fields {
+            title: "Die Schatzinsel".into(),
+            description: Some("Ein Abenteuer".into()),
+            published: Some("2009-05-08".into()),
+            publisher: Some("Hörverlag".into()),
+            language: Some("de".into()),
+            ..Default::default()
+        };
+        for tt in [TagType::Id3v2, TagType::Mp4Ilst, TagType::VorbisComments] {
+            let mut tag = Tag::new(tt);
+            set_tags(&mut tag, &f, AudioUnit::Folder);
+            let got = (
+                first(&tag, &[ItemKey::Description, ItemKey::Comment]),
+                first(&tag, &[ItemKey::Year, ItemKey::RecordingDate]),
+                first(&tag, &[ItemKey::Publisher, ItemKey::Label]),
+                first(&tag, &[ItemKey::Language]),
+            );
+            assert_eq!(
+                got,
+                (
+                    f.description.clone(),
+                    f.published.clone(),
+                    f.publisher.clone(),
+                    f.language.clone()
+                ),
+                "{tt:?}"
+            );
+            // Leer heißt: raus aus der Datei, egal in welchem Feld es stand
+            set_tags(
+                &mut tag,
+                &Fields {
+                    title: "x".into(),
+                    ..Default::default()
+                },
+                AudioUnit::Folder,
+            );
+            assert_eq!(
+                first(&tag, &[ItemKey::Description, ItemKey::Comment]),
+                None,
+                "{tt:?}"
+            );
+            assert_eq!(
+                first(&tag, &[ItemKey::Year, ItemKey::RecordingDate]),
+                None,
+                "{tt:?}"
+            );
+        }
     }
 }

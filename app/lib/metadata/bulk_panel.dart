@@ -27,6 +27,12 @@ Future<bool> previewAndApply(
   required int total,
 }) async {
   final l = context.l;
+  // Leer als Strich, das Datum in der Sprache der App
+  String shown(String field, String value) => value.isEmpty
+      ? '—'
+      : field == 'published'
+      ? displayDate(l, value)
+      : value;
   if (plan.isEmpty) {
     showMessage(context, l.previewNothing);
     return false;
@@ -89,9 +95,7 @@ Future<bool> previewAndApply(
                                         TextSpan(
                                           children: [
                                             TextSpan(
-                                              text: c.before.isEmpty
-                                                  ? '—'
-                                                  : c.before,
+                                              text: shown(c.field, c.before),
                                               style: TextStyle(
                                                 color: error,
                                                 decoration: c.before.isEmpty
@@ -116,9 +120,7 @@ Future<bool> previewAndApply(
                                               ),
                                             ),
                                             TextSpan(
-                                              text: c.after.isEmpty
-                                                  ? '—'
-                                                  : c.after,
+                                              text: shown(c.field, c.after),
                                               style: TextStyle(color: ok),
                                             ),
                                           ],
@@ -376,6 +378,17 @@ class _FieldsTabState extends State<_FieldsTab> {
 
   late final bool _audio = widget.books.any((b) => b.kind.isAudio);
 
+  var _shownOnce = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Das Datum steht in der Sprache der App im Feld; die braucht den Kontext
+    if (_shownOnce) return;
+    _shownOnce = true;
+    _published.text = editDate(context.l, _published.text);
+  }
+
   @override
   void dispose() {
     for (final c in [
@@ -406,7 +419,7 @@ class _FieldsTabState extends State<_FieldsTab> {
     tags: splitList(_tags.text),
     tagReplacement: _replacement.text,
     language: _on.contains('language') ? _language.text.trim() : null,
-    published: _on.contains('published') ? _published.text.trim() : null,
+    published: _on.contains('published') ? storedDate(_published.text) : null,
   );
 
   Future<void> _preview() async {

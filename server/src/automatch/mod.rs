@@ -817,8 +817,9 @@ fn candidate_from(v: &Value) -> Option<Candidate> {
         .filter(|c| !c.title.is_empty())
 }
 
-/// Aus der Prüfliste nehmen (überspringen oder von Hand erledigt)
-pub async fn dismiss(state: &AppState, book_id: i64) -> ApiResult<()> {
+/// Aus der Prüfliste nehmen (überspringen oder von Hand erledigt). `false`: Das Buch stand
+/// weder in „Prüfen“ noch in „Kein Treffer“.
+pub async fn dismiss(state: &AppState, book_id: i64) -> ApiResult<bool> {
     let done = sqlx::query(
         "UPDATE auto_match SET status = 'skipped', updated_at = ? WHERE book_id = ? AND status IN ('review', 'none')",
     )
@@ -826,8 +827,5 @@ pub async fn dismiss(state: &AppState, book_id: i64) -> ApiResult<()> {
     .bind(book_id)
     .execute(&state.db)
     .await?;
-    if done.rows_affected() == 0 {
-        return Err(ApiError::not_found("not_in_review"));
-    }
-    Ok(())
+    Ok(done.rows_affected() > 0)
 }

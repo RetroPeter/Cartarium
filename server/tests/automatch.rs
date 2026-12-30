@@ -682,3 +682,50 @@ async fn the_queue_only_counts_what_runs_and_can_be_cleared() {
             .unwrap();
     assert_eq!(logged, 1);
 }
+
+#[tokio::test]
+async fn saving_by_hand_takes_the_book_out_of_review() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    library(&ctx, &token).await;
+    let id = book(&ctx, &token, "effi").await["id"].as_i64().unwrap();
+    sqlx::query("INSERT INTO auto_match (book_id, status, reason, updated_at) VALUES (?, 'none', 'no_hit', 0)")
+        .bind(id)
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    let edit = |body: Value| {
+        let ctx = &ctx;
+        let token = &token;
+        async move {
+            let (s, v) = call(
+                ctx,
+                "PATCH",
+                &format!("/api/v1/books/{id}"),
+                Some(token),
+                Some(body),
+            )
+            .await;
+            assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+        }
+    };
+    // Nur Schlösser: bleibt in „Kein Treffer“
+    edit(json!({"locked_fields": ["title"]})).await;
+    assert_eq!(summary(&ctx, &token).await["none"], 1);
+    // Selbst gesucht und gespeichert: nichts mehr zu prüfen
+    edit(json!({"publisher": "Fischer"})).await;
+    assert_eq!(summary(&ctx, &token).await["none"], 0);
+    let (s, _) = call(
+        &ctx,
+        "POST",
+        &format!("/api/v1/auto-match/{id}/dismiss"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        s,
+        StatusCode::NOT_FOUND,
+        "Überspringen meldet weiter, wenn nichts mehr ansteht"
+    );
+}

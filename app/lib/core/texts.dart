@@ -85,6 +85,35 @@ String displayDate(L l, String value) {
       : DateFormat.yMMMd(l.localeName).format(date);
 }
 
+/// Erscheinungsdatum zum Bearbeiten: auf Deutsch „26.12.2024“ oder „12.2024“,
+/// sonst wie gespeichert (2024-12-26). Nur ein Jahr bleibt, wie es ist.
+String editDate(L l, String stored) {
+  if (!l.localeName.startsWith('de')) return stored;
+  final m = RegExp(r'^(\d{4})-(\d{2})(?:-(\d{2}))?$').firstMatch(stored.trim());
+  if (m == null) return stored;
+  return m[3] == null ? '${m[2]}.${m[1]}' : '${m[3]}.${m[2]}.${m[1]}';
+}
+
+/// Eingegebenes Erscheinungsdatum so, wie es gespeichert wird: „26.12.2024“ wird
+/// 2024-12-26, „12.2024“ wird 2024-12. Was kein gültiges Datum ist, bleibt, wie es ist.
+String storedDate(String input) {
+  final text = input.trim();
+  final m = RegExp(r'^(?:(\d{1,2})\.)?(\d{1,2})\.(\d{4})$').firstMatch(text);
+  if (m == null) return text;
+  final (day, month, year) = (
+    int.tryParse(m[1] ?? ''),
+    int.parse(m[2]!),
+    int.parse(m[3]!),
+  );
+  if (month < 1 || month > 12) return text;
+  String two(int n) => n.toString().padLeft(2, '0');
+  if (day == null) return '$year-${two(month)}';
+  final date = DateTime(year, month, day);
+  // DateTime rechnet den 31.02. in den März um: dann ist es kein gültiges Datum
+  if (day < 1 || date.month != month) return text;
+  return '$year-${two(month)}-${two(day)}';
+}
+
 /// „10 h 23 min“ oder „45 min“
 String formatDuration(Duration d) => d.inHours > 0
     ? '${d.inHours} h ${d.inMinutes.remainder(60)} min'

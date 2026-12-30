@@ -269,6 +269,7 @@ pub fn app(state: state::AppState) -> Router {
         .nest("/koreader", koreader)
         .fallback_service(web::service(&web_dir))
         .layer(axum::middleware::map_response(error::normalize_response))
+        .layer(axum::middleware::from_fn(error::log_server_errors))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             netguard::middleware,

@@ -3,7 +3,8 @@ import 'package:cartarium/core/models.dart';
 import 'package:cartarium/metadata/match.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:cartarium/core/texts.dart' show displayDate;
+import 'package:cartarium/core/texts.dart'
+    show displayDate, editDate, storedDate;
 import 'package:cartarium/l10n/app_localizations.dart';
 
 MetadataResult hit(
@@ -101,6 +102,27 @@ void main() {
     expect(displayDate(de, '2009-01-25'), '25.01.2009');
     expect(displayDate(en, '2009-01-25'), 'Jan 25, 2009');
     expect(displayDate(de, '1981'), '1981');
+  });
+
+  test('Datum zum Bearbeiten deutsch, gespeichert wie bisher', () {
+    final de = lookupL(const Locale('de'));
+    final en = lookupL(const Locale('en'));
+    expect(editDate(de, '2024-12-26'), '26.12.2024');
+    expect(editDate(de, '2024-12'), '12.2024');
+    expect(editDate(de, '1981'), '1981');
+    expect(editDate(en, '2024-12-26'), '2024-12-26');
+    expect(storedDate('26.12.2024'), '2024-12-26');
+    expect(storedDate(' 1.3.2025 '), '2025-03-01');
+    expect(storedDate('12.2024'), '2024-12');
+    expect(storedDate('2024-12-26'), '2024-12-26');
+    expect(storedDate('1981'), '1981');
+    // Kein gültiges Datum: bleibt, wie es eingegeben wurde
+    expect(storedDate('31.02.2024'), '31.02.2024');
+    expect(storedDate('13.2024'), '13.2024');
+    expect(storedDate('0.1.2024'), '0.1.2024');
+    for (final v in ['2024-12-26', '2024-12', '1981']) {
+      expect(storedDate(editDate(de, v)), v);
+    }
   });
 
   test('Gleichstand: mehr Angaben zuerst, Genres ergänzen statt ersetzen', () {

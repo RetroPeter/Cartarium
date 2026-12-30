@@ -80,4 +80,53 @@ void main() {
       await server.close();
     });
   });
+
+  testWidgets(
+    'Erschienen steht deutsch im Feld, wenn alle dasselbe Datum haben',
+    (t) async {
+      useTestServer(t);
+      await t.runAsync(() async {
+        final sent = <Json>[];
+        final server = await TestServer.start((r) async {
+          if (r.method != 'PATCH') return null;
+          sent.add(jsonDecode(await utf8.decoder.bind(r).join()) as Json);
+          return <String, Object?>{};
+        });
+        final same = [
+          for (final (id, title) in [(1, 'Effi Briest'), (2, 'Der Stechlin')])
+            BookDetail.fromJson(
+              bookJson(id, 'ebook', title, {'published': '2024-12-26'}),
+            ),
+        ];
+        await t.pumpWidget(
+          await server.app(
+            Scaffold(
+              body: BulkPanel(books: same, onSaved: () {}),
+            ),
+          ),
+        );
+        await settle(t);
+        expect(find.text('26.12.2024'), findsOneWidget);
+
+        // Deutsch eingegeben, deutsch in der Vorschau, als Datum zum Server
+        await t.enterText(
+          find.widgetWithText(TextField, 'Erschienen'),
+          '1.3.2025',
+        );
+        await settle(t);
+        await t.tap(find.widgetWithText(FilledButton, 'Vorschau'));
+        await settle(t);
+        expect(find.textContaining('01.03.2025'), findsNWidgets(2));
+        expect(find.textContaining('2025-03-01'), findsNothing);
+        await t.tap(find.widgetWithText(FilledButton, '2 Bücher ändern'));
+        await settle(t, steps: 10);
+        expect(
+          [for (final b in sent) b['published']],
+          ['2025-03-01', '2025-03-01'],
+        );
+        expect(t.takeException(), isNull);
+        await server.close();
+      });
+    },
+  );
 }

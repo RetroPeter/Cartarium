@@ -267,7 +267,9 @@ pub async fn dismiss(
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
     checked(&state, &user, id).await?;
-    automatch::dismiss(&state, id).await?;
+    if !automatch::dismiss(&state, id).await? {
+        return Err(ApiError::not_found("not_in_review"));
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

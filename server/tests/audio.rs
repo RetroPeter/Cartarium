@@ -511,3 +511,56 @@ async fn deleting_the_last_book_keeps_the_library_folder() {
     assert!(!dir.join("CD1").exists());
     assert!(dir.exists());
 }
+
+/// Nach dem Update auf 1.6.9: Hörbuch-Dateien ohne Dauer (früher nicht lesbar) liest der
+/// nächste Scan einmal neu; Schlösser und von Hand Eingetragenes bleiben.
+#[tokio::test]
+async fn files_without_duration_are_read_again_once() {
+    let ctx = setup_ctx().await;
+    let token = admin_token(&ctx).await;
+    std::fs::create_dir_all(ctx.books_dir.join("Schatzinsel")).unwrap();
+    write_mp3(&ctx.books_dir.join("Schatzinsel").join("01.mp3"));
+    let lib = library(&ctx, &token).await;
+    let id: i64 = sqlx::query_scalar("SELECT id FROM books WHERE kind = 'audiobook'")
+        .fetch_one(&ctx.state.db)
+        .await
+        .unwrap();
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        &format!("/api/v1/books/{id}"),
+        Some(&token),
+        Some(json!({"title": "Die Schatzinsel (von Hand)"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    // So stand es vorher in der Datenbank: Datei nicht gelesen, keine Dauer
+    sqlx::query("UPDATE book_files SET duration_ms = NULL WHERE book_id = ?")
+        .bind(id)
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    let duration = || async {
+        sqlx::query_scalar::<_, Option<i64>>("SELECT duration_ms FROM book_files WHERE book_id = ?")
+            .bind(id)
+            .fetch_one(&ctx.state.db)
+            .await
+            .unwrap()
+    };
+    rescan(&ctx, lib).await;
+    assert_eq!(
+        duration().await,
+        None,
+        "ohne das Update bleibt es, wie es ist"
+    );
+
+    sqlx::raw_sql(include_str!("../migrations/0019_reread_broken_audio.sql"))
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    rescan(&ctx, lib).await;
+    assert!(duration().await.is_some_and(|ms| ms > 0));
+    let v = book(&ctx, &token, id).await;
+    assert_eq!(v["title"], "Die Schatzinsel (von Hand)");
+    assert_eq!(v["locked_fields"], json!(["title"]));
+}

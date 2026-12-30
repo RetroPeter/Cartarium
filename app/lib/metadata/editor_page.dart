@@ -29,13 +29,15 @@ const missingFields = [
 
 /// Öffnet den Editor: auf breiten Bildschirmen als Bereich der Seitenleiste, auf dem
 /// Handy als eigene Seite. [ids]: nur diese Bücher (Auswahl aus der Bibliothek).
-void openMetadataEditor(BuildContext context, {List<int>? ids}) {
+/// Endet, wenn der Editor wieder geschlossen ist (auf breiten Bildschirmen sofort: Dort
+/// ersetzt er die Seite, und die baut sich beim Zurückkehren neu auf).
+Future<void> openMetadataEditor(BuildContext context, {List<int>? ids}) async {
   final shell = Shell.of(context);
   if (MediaQuery.sizeOf(context).width >= Shell.wideBreakpoint &&
       shell != null) {
     shell.openMetadata(ids);
   } else {
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => MetadataEditorPage(ids: ids)),
     );
   }

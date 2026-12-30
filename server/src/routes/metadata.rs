@@ -84,6 +84,55 @@ fn too_long(value: Option<&String>, max: usize) -> bool {
 }
 
 impl BookEdit {
+    /// Ändert nichts als die Schlösser
+    fn only_locks(&self) -> bool {
+        let Self {
+            title,
+            subtitle,
+            edition,
+            abridgement,
+            description,
+            language,
+            published,
+            isbn,
+            publisher,
+            series,
+            tags,
+            authors,
+            narrators,
+            credits,
+            arcs,
+            page_count,
+            duration_ms,
+            cover_url,
+            cover_urls,
+            locked_fields: _,
+        } = self;
+        [
+            title,
+            subtitle,
+            edition,
+            abridgement,
+            description,
+            language,
+            published,
+            isbn,
+            publisher,
+        ]
+        .iter()
+        .all(|v| v.is_none())
+            && series.is_none()
+            && tags.is_none()
+            && authors.is_none()
+            && narrators.is_none()
+            && credits.is_none()
+            && arcs.is_none()
+            && page_count.is_none()
+            && duration_ms.is_none()
+            && cover_url.is_none()
+            && cover_urls.is_empty()
+    }
+
     /// Übernimmt Titel, Autoren und Reihen für das Namensmuster beim Übernehmen aus dem Eingang.
     pub(crate) fn name_meta(&self, meta: &mut crate::media::Meta) {
         if let Some(title) = self
@@ -356,10 +405,13 @@ pub(crate) async fn set_cover(
 ) -> ApiResult<()> {
     let cfg = state.cfg.clone();
     // Erst prüfen und schreiben; ein kaputtes Bild lässt das alte Cover stehen.
-    tokio::task::spawn_blocking(move || covers::write(&bytes, &cfg, book_id))
-        .await
-        .map_err(|_| ApiError::INTERNAL)?
-        .map_err(|_| ApiError::bad_request("invalid_image"))?;
+    let written = tokio::task::spawn_blocking(move || covers::write(&bytes, &cfg, book_id)).await;
+    crate::error::joined(
+        written,
+        &format!("Cover für Buch {book_id}"),
+        ApiError::bad_request("invalid_image"),
+    )?
+    .map_err(|_| ApiError::bad_request("invalid_image"))?;
     sqlx::query("UPDATE books SET has_cover = 1, cover_custom = 1, updated_at = ? WHERE id = ?")
         .bind(now())
         .bind(book_id)
@@ -390,6 +442,10 @@ pub async fn edit(
         }
     }
     apply(&state, id, &req, By::Hand).await?;
+    // Von Hand bearbeitet: In „Abgleich prüfen“ ist für dieses Buch nichts mehr zu tun
+    if !req.only_locks() {
+        crate::automatch::dismiss(&state, id).await?;
+    }
     audit(&state.db, user.id, "metadata_edit", format!("Buch {id}")).await;
     if write_on_save(&state).await? {
         // Die Angaben sind gespeichert; die App meldet nur, dass die Datei nicht mitkam.
@@ -826,7 +882,7 @@ pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
             "unsupported_format",
         ));
     }
-    let paths = tokio::task::spawn_blocking(move || {
+    let written = tokio::task::spawn_blocking(move || {
         match format.as_str() {
             _ if beside => write::write_sidecar(&paths[0], &fields),
             "epub" => write::write_epub(&paths[0], &fields),
@@ -836,8 +892,12 @@ pub(crate) async fn write_file(state: &AppState, id: i64) -> ApiResult<()> {
         }
         .map(|()| paths)
     })
-    .await
-    .map_err(|_| ApiError::INTERNAL)?
+    .await;
+    let paths = crate::error::joined(
+        written,
+        &format!("Schreiben in Buch {id}"),
+        ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "write_failed"),
+    )?
     .map_err(|e| {
         tracing::warn!("Schreiben in Buch {id} fehlgeschlagen: {e}");
         ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "write_failed")
