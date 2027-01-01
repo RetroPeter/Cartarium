@@ -74,7 +74,7 @@ impl Rules {
 
     /// Hängt die Regeln als SQL-Bedingung an (Werte immer gebunden, nie eingesetzt).
     /// Erwartet die Aliase `b` (books), `s` (series) und `p` (progress des Benutzers).
-    pub fn push_sql(&self, qb: &mut QueryBuilder<'_, Sqlite>) {
+    pub fn push_sql(&self, qb: &mut QueryBuilder<Sqlite>) {
         if self.conditions.is_empty() {
             qb.push(" 1");
             return;
@@ -91,7 +91,7 @@ impl Rules {
 }
 
 impl Condition {
-    fn push_sql(&self, qb: &mut QueryBuilder<'_, Sqlite>) {
+    fn push_sql(&self, qb: &mut QueryBuilder<Sqlite>) {
         let column = match self.field {
             Field::Title => "b.title",
             Field::Kind => "b.kind",
@@ -117,7 +117,7 @@ impl Condition {
         push_compare(qb, column, self.op, &self.value);
     }
 
-    fn push_linked(&self, qb: &mut QueryBuilder<'_, Sqlite>, link: &'static str) {
+    fn push_linked(&self, qb: &mut QueryBuilder<Sqlite>, link: &'static str) {
         let (prefix, op) = match self.op {
             Op::NotEquals => ("NOT EXISTS", Op::Equals),
             op => ("EXISTS", op),
@@ -131,7 +131,7 @@ impl Condition {
     }
 }
 
-fn push_compare(qb: &mut QueryBuilder<'_, Sqlite>, column: &'static str, op: Op, value: &str) {
+fn push_compare(qb: &mut QueryBuilder<Sqlite>, column: &'static str, op: Op, value: &str) {
     qb.push(column);
     match op {
         Op::Contains => qb
@@ -189,7 +189,7 @@ pub async fn list(
     let rows: Vec<(i64, String, Option<String>, i64, bool)> = sqlx::query_as(
         "SELECT id, name, rules, (SELECT COUNT(*) FROM shelf_books WHERE shelf_id = shelves.id),
                 EXISTS (SELECT 1 FROM shelf_books WHERE shelf_id = shelves.id AND book_id = ?)
-         FROM shelves WHERE user_id = ? ORDER BY name COLLATE NOCASE",
+         FROM shelves WHERE user_id = ? ORDER BY name COLLATE FOLDED",
     )
     .bind(q.book_id)
     .bind(user.id)

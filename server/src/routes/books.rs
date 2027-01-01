@@ -134,13 +134,13 @@ impl Sort {
     /// Bücher ohne Wert (kein Autor, nie gelesen …) stehen immer am Ende.
     fn key(self) -> (&'static str, bool) {
         match self {
-            Sort::Title => ("b.sort_title", false),
+            Sort::Title => ("b.sort_title COLLATE FOLDED", false),
             Sort::Author => (
                 "(SELECT a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
-                  WHERE ba.book_id = b.id AND ba.role = 'author' ORDER BY ba.position LIMIT 1) COLLATE NOCASE",
+                  WHERE ba.book_id = b.id AND ba.role = 'author' ORDER BY ba.position LIMIT 1) COLLATE FOLDED",
                 false,
             ),
-            Sort::Series => ("s.name COLLATE NOCASE", false),
+            Sort::Series => ("s.name COLLATE FOLDED", false),
             Sort::Added => ("b.added_at", true),
             Sort::Published => ("b.published", true),
             Sort::Recent => ("p.updated_at", true),
@@ -155,7 +155,7 @@ impl Sort {
 /// Arten, die der Benutzer im Profil ausgeblendet hat (`hidden_kinds` in seinen
 /// Einstellungen, z. B. `["comic"]`), tauchen in Listen nicht auf. Direkt geöffnet
 /// werden können sie weiter.
-pub fn push_shown_kinds(qb: &mut QueryBuilder<'_, Sqlite>, user: &CurrentUser) {
+pub fn push_shown_kinds(qb: &mut QueryBuilder<Sqlite>, user: &CurrentUser) {
     qb.push(
         " AND b.kind NOT IN (SELECT k.value FROM user_preferences up, json_each(up.data, '$.hidden_kinds') k WHERE up.user_id = ",
     )
@@ -164,7 +164,7 @@ pub fn push_shown_kinds(qb: &mut QueryBuilder<'_, Sqlite>, user: &CurrentUser) {
 }
 
 /// Nur vorhandene Bücher aus Bibliotheken, die der Benutzer sehen darf.
-pub fn push_visible(qb: &mut QueryBuilder<'_, Sqlite>, user: &CurrentUser) {
+pub fn push_visible(qb: &mut QueryBuilder<Sqlite>, user: &CurrentUser) {
     qb.push(" b.missing_since IS NULL AND (")
         .push_bind(user.is_admin)
         .push(" OR b.library_id IN (SELECT library_id FROM library_access WHERE user_id = ");
@@ -222,7 +222,7 @@ pub async fn find(
             "WITH firsts AS (
            SELECT x.book_id, x.series_id,
                   ROW_NUMBER() OVER (PARTITION BY x.series_id, xb.library_id
-                      ORDER BY x.number IS NULL, x.number, xb.sort_title, xb.id) AS rn,
+                      ORDER BY x.number IS NULL, x.number, xb.sort_title COLLATE FOLDED, xb.id) AS rn,
                   COUNT(*) OVER (PARTITION BY x.series_id, xb.library_id) AS cnt,
                   SUM(xp.status = 'read') OVER (PARTITION BY x.series_id, xb.library_id) AS reads
            FROM book_series x JOIN books xb ON xb.id = x.book_id
@@ -440,7 +440,10 @@ pub async fn find(
     if matches!(q.sort, Sort::Series) {
         qb.push(", ps.number").push(dir);
     }
-    qb.push(", b.sort_title").push(dir).push(", b.id").push(dir);
+    qb.push(", b.sort_title COLLATE FOLDED")
+        .push(dir)
+        .push(", b.id")
+        .push(dir);
     qb.push(" LIMIT ")
         .push_bind(limit + 1)
         .push(" OFFSET ")
@@ -459,10 +462,9 @@ pub async fn find(
     Ok(Page { items, next_cursor })
 }
 
-/// Sortiertitel einer zusammengefassten Reihe: ihr Name, gebildet wie `scan::sort_title`.
-/// shortcut: lower() kennt nur ASCII, Reihen mit Umlaut am Anfang stehen wie andere Umlaute hinten
+/// Sortiertitel einer zusammengefassten Reihe: ihr Name ohne Artikel, wie bei `scan::sort_title`.
 static COLLAPSED_TITLE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-    const NAME: &str = "lower(trim(s.name))";
+    const NAME: &str = "trim(s.name)";
     let stripped: String = crate::scan::ARTICLES
         .iter()
         .map(|a| {
@@ -472,11 +474,13 @@ static COLLAPSED_TITLE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|
             )
         })
         .collect();
-    format!("CASE WHEN f.cnt > 1 THEN CASE{stripped} ELSE {NAME} END ELSE b.sort_title END")
+    format!(
+        "(CASE WHEN f.cnt > 1 THEN CASE{stripped} ELSE {NAME} END ELSE b.sort_title END) COLLATE FOLDED"
+    )
 });
 
 /// Bedingung je Feld für „fehlt“; unbekannte Namen werden ignoriert, mehrere genügen einzeln (oder).
-fn push_missing(qb: &mut QueryBuilder<'_, Sqlite>, fields: &str) {
+fn push_missing(qb: &mut QueryBuilder<Sqlite>, fields: &str) {
     let conditions: Vec<&str> = fields
         .split(',')
         .filter_map(|f| match f.trim() {
@@ -507,7 +511,7 @@ const RARITY: &str = "(1.0 - (SELECT COUNT(*) FROM book_tags z WHERE z.tag_id = 
 /// Ähnlichkeit zu einem anderen Buch: gemeinsame Autoren zählen 2, gemeinsame Schlagwörter
 /// je nach Seltenheit fast 1 (hängt an wenigen Büchern) bis 0 (hängt an allen).
 /// Dieselbe Bibliothek verstärkt die Übereinstimmung um die Hälfte, schafft aber keine.
-fn push_similarity(qb: &mut QueryBuilder<'_, Sqlite>, other: i64) {
+fn push_similarity(qb: &mut QueryBuilder<Sqlite>, other: i64) {
     qb.push("((2 * (SELECT COUNT(*) FROM book_authors x JOIN book_authors y ON y.author_id = x.author_id AND y.role = 'author' WHERE x.book_id = b.id AND x.role = 'author' AND y.book_id = ")
         .push_bind(other)
         .push(") + COALESCE((SELECT SUM(") .push(RARITY).push(" * ").push(RARITY).push(") FROM book_tags x JOIN book_tags y ON y.tag_id = x.tag_id WHERE x.book_id = b.id AND y.book_id = ")

@@ -58,7 +58,7 @@ pub async fn run(state: &AppState, comics: Vec<PathBuf>) -> Result<Converted, Bo
         let Ok(stat) = tokio::fs::metadata(&source).await else {
             continue;
         };
-        let file = FileInfo::new(&source, &stat);
+        let file = FileInfo::new(&source, stat.len(), stat.modified());
         let key = (file.path, file.size, file.modified);
         if FAILED.lock().is_ok_and(|f| f.contains(&key)) {
             continue;

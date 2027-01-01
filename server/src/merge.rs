@@ -118,9 +118,9 @@ pub async fn follow_files(
         .await?;
         // Schon vorhandene bleiben; die übrigen Zeilen gehen mit dem leeren Buch
         for table in ["shelf_books", "wishlist", "ratings"] {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE OR IGNORE {table} SET book_id = ? WHERE book_id = ?"
-            ))
+            )))
             .bind(book_id)
             .bind(book)
             .execute(&mut *tx)

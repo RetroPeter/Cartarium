@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/api.dart';
 import '../core/models.dart';
 import '../core/repository.dart';
+import '../core/sort_names.dart';
 
 /// Bewusst gespeicherte Bücher für unterwegs, je Server und Benutzer getrennt.
 ///
@@ -58,8 +59,8 @@ class OfflineStore extends ChangeNotifier {
     await source.rename(target.path);
   }
 
-  List<BookDetail> get books => _books.values.toList()
-    ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+  List<BookDetail> get books =>
+      _books.values.toList()..sort((a, b) => compareNames(a.title, b.title));
   bool has(int id) => _books.containsKey(id);
   bool get isEmpty => _books.isEmpty;
 

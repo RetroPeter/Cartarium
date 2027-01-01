@@ -144,8 +144,8 @@ Set<String> _surnames(List<String> people) => {
   for (final p in people)
     if (p.contains(','))
       _letters(p.split(',').first)
-    else if (_letters(p).split(' ').lastOrNull case final last?)
-      last,
+    else
+      ?_letters(p).split(' ').lastOrNull,
 }..remove('');
 
 /// Wie gut ein Treffer zum Buch passt. Gleiche ISBN ist fast sicher; sonst zählen Titel

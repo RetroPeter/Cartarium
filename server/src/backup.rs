@@ -147,7 +147,8 @@ pub async fn run(state: AppState) {
             .ok()
             .and_then(|l| l.into_iter().find(|b| b.kind == "nightly"))
             .map_or(0, |b| b.created_at);
-        if nightly_due(crate::now(), newest_nightly) {
+        let now = crate::now();
+        if nightly_due(now - newest_nightly, crate::local_hour(now)) {
             save(&state, "nightly").await;
         }
     }
@@ -166,12 +167,10 @@ async fn save(state: &AppState, kind: &str) -> bool {
     }
 }
 
-/// Gegen 3 Uhr deutscher Zeit (2 Uhr UTC); war der Server nachts aus, spätestens nach 26 Stunden.
-// shortcut: feste UTC-Stunde statt Zeitzone, verschiebt sich mit der Sommerzeit um eine Stunde.
-fn nightly_due(now: i64, newest: i64) -> bool {
-    let age = now - newest;
-    let utc_hour = now.rem_euclid(86_400) / 3600;
-    age >= 26 * 3600 || (age >= 20 * 3600 && utc_hour == 2)
+/// Gegen 3 Uhr Ortszeit; war der Server nachts aus, spätestens nach 26 Stunden.
+/// `age`: Sekunden seit der letzten nächtlichen Sicherung, `hour`: Stunde der Ortszeit.
+fn nightly_due(age: i64, hour: i64) -> bool {
+    age >= 26 * 3600 || (age >= 20 * 3600 && hour == crate::NIGHT_HOUR)
 }
 
 #[cfg(test)]
@@ -196,10 +195,12 @@ mod tests {
 
     #[test]
     fn nightly_runs_at_night_or_when_overdue() {
-        let two_utc = 20_000 * 86_400 + 2 * 3600;
-        assert!(nightly_due(two_utc, two_utc - 21 * 3600));
-        assert!(!nightly_due(two_utc, two_utc - 3600));
-        assert!(!nightly_due(two_utc + 10 * 3600, two_utc));
-        assert!(nightly_due(two_utc + 26 * 3600, two_utc));
+        const HOUR: i64 = 3600;
+        assert!(nightly_due(21 * HOUR, 3));
+        assert!(!nightly_due(HOUR, 3));
+        // Tagsüber nicht, auch wenn die letzte schon 21 Stunden her ist
+        assert!(!nightly_due(21 * HOUR, 13));
+        assert!(!nightly_due(21 * HOUR, 2));
+        assert!(nightly_due(26 * HOUR, 13));
     }
 }

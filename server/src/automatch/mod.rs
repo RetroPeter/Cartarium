@@ -264,15 +264,14 @@ pub async fn run(state: AppState) {
     }
 }
 
-/// Einmal pro Nacht (gegen 2 Uhr UTC, wie die Sicherung)
+/// Einmal pro Nacht (gegen 3 Uhr Ortszeit, wie die Sicherung)
 async fn nightly(state: &AppState) -> ApiResult<()> {
     let now = now();
     let last: i64 = crate::routes::admin::setting(&state.db, "auto_match_nightly_at")
         .await?
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
-    let hour = now.rem_euclid(86_400) / 3600;
-    if hour != 2 || now - last < 20 * 3600 {
+    if crate::local_hour(now) != crate::NIGHT_HOUR || now - last < 20 * 3600 {
         return Ok(());
     }
     sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES ('auto_match_nightly_at', ?)")
@@ -741,10 +740,12 @@ pub async fn undo(state: &AppState, book_id: i64) -> ApiResult<()> {
     // Aus der Quelle gefüllt, vorher leer; das Bearbeiten selbst kann sie nicht wieder leeren
     for column in ["page_count", "duration_ms"] {
         if previous.remove(column).is_some() {
-            sqlx::query(&format!("UPDATE books SET {column} = NULL WHERE id = ?"))
-                .bind(book_id)
-                .execute(&state.db)
-                .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE books SET {column} = NULL WHERE id = ?"
+            )))
+            .bind(book_id)
+            .execute(&state.db)
+            .await?;
         }
     }
     let fields = !previous.is_empty();

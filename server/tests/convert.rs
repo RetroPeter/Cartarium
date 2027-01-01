@@ -42,7 +42,7 @@ async fn logged(ctx: &Ctx, action: &str) -> Vec<String> {
 
 fn names_in(cbz: &Path) -> Vec<String> {
     let zip = zip::ZipArchive::new(std::fs::File::open(cbz).unwrap()).unwrap();
-    let mut names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+    let mut names: Vec<String> = zip.file_names().flatten().map(|n| n.into_owned()).collect();
     names.sort();
     names
 }

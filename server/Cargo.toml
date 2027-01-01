@@ -1,6 +1,6 @@
 [package]
 name = "cartarium-server"
-version = "1.6.10"
+version = "1.6.11"
 edition = "2024"
 license = "AGPL-3.0-only"
 authors = ["Peter Schäfer (RetroPeter) <info@retropeter.de>"]
@@ -10,29 +10,29 @@ publish = false
 [dependencies]
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }
-tower-http = { version = "0.6", features = ["fs", "trace", "set-header", "compression-gzip", "compression-br"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
+tower-http = { version = "0.7", features = ["fs", "trace", "set-header", "compression-gzip", "compression-br"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-toml = "0.8"
-argon2 = "0.5"
-rand = "0.8"
-sha2 = "0.10"
-base64 = "0.22"
+toml = "1"
+argon2 = "0.6"
+rand = "0.10"
+sha2 = "0.11"
+base64 = "0.23"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-walkdir = "2"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+walkdir = "3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # CBR und CB7 lesen: beide reines Rust ohne fremden C++-Code
 rars = { version = "0.13", default-features = false }
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "ppmd"] }
-quick-xml = "0.37"
+quick-xml = "0.43"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 # Große JPEG-Cover schon beim Entpacken verkleinern (spart bei Riesen-Covern Hunderte MB)
 jpeg-decoder = { version = "0.3", default-features = false }
-lofty = "0.22"
+lofty = "0.26"
 tower = { version = "0.5", features = ["util"] }
-md-5 = "0.10"
+md-5 = "0.11"
 futures-util = "0.3"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }

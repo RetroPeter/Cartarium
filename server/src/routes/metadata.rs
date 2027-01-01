@@ -322,11 +322,13 @@ pub(crate) async fn apply(
     ] {
         if let Some(v) = opt(value) {
             // Spaltenname stammt aus der festen Liste oben, nie aus der Anfrage.
-            sqlx::query(&format!("UPDATE books SET {column} = ? WHERE id = ?"))
-                .bind(v)
-                .bind(book_id)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE books SET {column} = ? WHERE id = ?"
+            )))
+            .bind(v)
+            .bind(book_id)
+            .execute(&mut *tx)
+            .await?;
         }
     }
     // Nur, was die Datei offen gelassen hat: Ihre Seitenzahl und Dauer gelten sonst

@@ -1,4 +1,5 @@
 use super::{Meta, ReadResult, SeriesEntry};
+use crate::xml::{self, Piece, Pieces};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::collections::HashMap;
@@ -7,10 +8,7 @@ use std::path::Path;
 fn attrs(e: &BytesStart) -> HashMap<String, String> {
     e.attributes()
         .flatten()
-        .filter_map(|a| {
-            let key = String::from_utf8_lossy(a.key.local_name().as_ref()).into_owned();
-            a.unescape_value().ok().map(|v| (key, v.into_owned()))
-        })
+        .filter_map(|a| xml::value(&a).map(|v| (a.key.local_name().as_ref().to_owned(), v)))
         .collect()
 }
 
@@ -70,7 +68,7 @@ pub fn opf_path(zip: &mut zip::ZipArchive<std::fs::File>) -> Result<String, supe
     let mut reader = Reader::from_str(&container);
     loop {
         match reader.read_event()? {
-            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"rootfile" => {
+            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "rootfile" => {
                 return attrs(&e)
                     .remove("full-path")
                     .ok_or_else(|| "rootfile ohne Pfad".into());
@@ -106,12 +104,18 @@ pub(crate) fn parse_opf(opf: &str) -> Result<(Meta, Option<String>), super::BoxE
     let mut current: Option<(String, HashMap<String, String>)> = None;
     let mut text = String::new();
 
-    let mut reader = Reader::from_str(opf);
-    reader.config_mut().trim_text(true);
+    let mut pieces = Pieces::new(opf).trimmed();
     loop {
-        match reader.read_event()? {
+        let event = match pieces.read()? {
+            Piece::Text(t) => {
+                text.push_str(&t);
+                continue;
+            }
+            Piece::Other(event) => event,
+        };
+        match event {
             Event::Start(e) => {
-                let name = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+                let name = e.local_name().as_ref().to_owned();
                 let a = attrs(&e);
                 if name == "item" {
                     collect_item(&mut items, &a);
@@ -125,13 +129,12 @@ pub(crate) fn parse_opf(opf: &str) -> Result<(Meta, Option<String>), super::BoxE
             Event::Empty(e) => {
                 let a = attrs(&e);
                 match e.local_name().as_ref() {
-                    b"item" => collect_item(&mut items, &a),
-                    b"meta" => collect_meta(&mut series, &mut cover_id, &a),
+                    "item" => collect_item(&mut items, &a),
+                    "meta" => collect_meta(&mut series, &mut cover_id, &a),
                     _ => {}
                 }
             }
-            Event::Text(t) => text.push_str(&t.unescape().unwrap_or_default()),
-            Event::CData(c) => text.push_str(&String::from_utf8_lossy(&c.into_inner())),
+            Event::CData(c) => text.push_str(&c),
             Event::End(_) => {
                 if let Some((name, a)) = current.take() {
                     let value = text.trim().to_string();
@@ -488,5 +491,21 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// `Tom &amp; Jerry` kommt von der Bibliothek in drei Teilen; gelesen wird es am Stück
+    #[test]
+    fn references_in_text_and_attributes_are_resolved() {
+        let opf = r#"<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title> Tom &amp; Jerry &#8211; Band&#x20;1 </dc:title><dc:creator>J&#252;rgen M&#xFC;ller</dc:creator>
+<dc:description>erste&nbsp;Zeile</dc:description><dc:publisher><![CDATA[Simon & Schuster]]></dc:publisher>
+<meta name="calibre:series" content="Katz &amp; Maus"/></metadata></package>"#;
+        let (m, _) = parse_opf(opf).unwrap();
+        assert_eq!(m.title.as_deref(), Some("Tom & Jerry – Band 1"));
+        assert_eq!(m.authors, ["Jürgen Müller"]);
+        assert_eq!(m.publisher.as_deref(), Some("Simon & Schuster"));
+        assert_eq!(m.series[0].name, "Katz & Maus");
+        // `&nbsp;` kennt XML ohne DTD nicht: Der Text gilt wie bisher als unlesbar
+        assert_eq!(m.description, None);
     }
 }

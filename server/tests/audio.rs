@@ -372,9 +372,9 @@ async fn separate_discs_become_one_book_and_keep_progress() {
         ),
     ] {
         for id in &ids {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO {table} ({columns}) VALUES ({values})"
-            ))
+            )))
             .bind(id)
             .execute(db)
             .await

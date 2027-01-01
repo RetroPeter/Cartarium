@@ -96,6 +96,9 @@ async fn opds_catalog_with_device_password() {
         "{xml}"
     );
 
+    let (s, _) = get_with(&ctx, "/opds/shelves", &[basic("peter", "eReader-123")]).await;
+    assert_eq!(s, StatusCode::OK);
+
     let (s, xml) = get_with(&ctx, "/opds/all", &[basic("Peter", "eReader-123")]).await;
     assert_eq!(s, StatusCode::OK);
     assert!(

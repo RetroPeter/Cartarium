@@ -339,7 +339,7 @@ pub fn koreader_hash(path: &Path) -> Option<String> {
         }
         hasher.update(&buf[..n]);
     }
-    Some(format!("{:x}", hasher.finalize()))
+    Some(crate::hex(&hasher.finalize()))
 }
 
 #[cfg(test)]

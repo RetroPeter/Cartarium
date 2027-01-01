@@ -386,7 +386,7 @@ pub async fn shelves(
     OpdsUser(user): OpdsUser,
 ) -> ApiResult<Response> {
     let rows: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT id, name FROM shelves WHERE user_id = ? ORDER BY name COLLATE NOCASE",
+        "SELECT id, name FROM shelves WHERE user_id = ? ORDER BY name COLLATE FOLDED",
     )
     .bind(user.id)
     .fetch_all(&state.db)

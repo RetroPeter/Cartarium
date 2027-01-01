@@ -247,7 +247,7 @@ pub async fn missing_books(
     let items: Vec<MissingBook> = sqlx::query_as(
         "SELECT b.id, b.library_id, b.title, f.path, b.missing_since FROM books b
          LEFT JOIN book_files f ON f.book_id = b.id AND f.position = 0
-         WHERE b.missing_since IS NOT NULL ORDER BY b.missing_since DESC, b.sort_title",
+         WHERE b.missing_since IS NOT NULL ORDER BY b.missing_since DESC, b.sort_title COLLATE FOLDED",
     )
     .fetch_all(&state.db)
     .await?;

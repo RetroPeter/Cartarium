@@ -46,7 +46,7 @@ fn file_path(state: &AppState, id: i64) -> std::path::PathBuf {
 }
 
 pub async fn list(State(state): State<AppState>, user: CurrentUser) -> ApiResult<Json<Vec<Font>>> {
-    let fonts = sqlx::query_as("SELECT id, name, format, created_at FROM fonts WHERE user_id = ? ORDER BY name COLLATE NOCASE")
+    let fonts = sqlx::query_as("SELECT id, name, format, created_at FROM fonts WHERE user_id = ? ORDER BY name COLLATE FOLDED")
         .bind(user.id)
         .fetch_all(&state.db)
         .await?;

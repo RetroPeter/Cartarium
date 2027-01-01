@@ -2,6 +2,7 @@
 
 use super::{Fields, WriteResult, finish, temp_path, write_text};
 use crate::media::epub;
+use crate::xml::{self, Piece, Pieces};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, Writer};
 use std::collections::HashSet;
@@ -12,45 +13,45 @@ use std::path::Path;
 const COVER_ID: &str = "cartarium-cover";
 const COVER_FILE: &str = "cartarium-cover.jpg";
 
-fn attr(e: &BytesStart, key: &[u8]) -> Option<String> {
+fn attr(e: &BytesStart, key: &str) -> Option<String> {
     e.attributes()
         .flatten()
         .find(|a| a.key.local_name().as_ref() == key)
-        .and_then(|a| a.unescape_value().ok().map(|v| v.into_owned()))
+        .and_then(|a| xml::value(&a))
 }
 
 /// Kennungen der Einträge, die neu geschrieben werden: alle Titel und Verfasser, dazu die
 /// Übersetzer unter den Mitwirkenden. Verweise darauf (`<meta refines="#id">`: Rolle,
 /// Sortierform, Art des Titels) gehen mit ihnen, sonst zeigten sie ins Leere.
 fn replaced_ids(opf: &str) -> WriteResult<HashSet<String>> {
-    let mut reader = Reader::from_str(opf);
+    let mut pieces = Pieces::new(opf);
     let mut ids = HashSet::new();
     // Ob ein Mitwirkender Übersetzer ist, sagt in EPUB 3 erst der Text seines Rollen-Verweises
     let mut role_of = None;
     loop {
-        match reader.read_event()? {
-            Event::Start(e) | Event::Empty(e) => {
-                let id = attr(&e, b"id");
+        match pieces.read()? {
+            Piece::Other(Event::Start(e) | Event::Empty(e)) => {
+                let id = attr(&e, "id");
                 role_of = None;
                 match e.local_name().as_ref() {
-                    b"title" | b"creator" => ids.extend(id),
-                    b"contributor" if attr(&e, b"role").as_deref() == Some("trl") => ids.extend(id),
-                    b"meta" if attr(&e, b"property").as_deref() == Some("role") => {
-                        role_of = attr(&e, b"refines")
+                    "title" | "creator" => ids.extend(id),
+                    "contributor" if attr(&e, "role").as_deref() == Some("trl") => ids.extend(id),
+                    "meta" if attr(&e, "property").as_deref() == Some("role") => {
+                        role_of = attr(&e, "refines")
                             .and_then(|r| r.strip_prefix('#').map(str::to_owned));
                     }
                     _ => {}
                 }
             }
-            Event::Text(t) => {
+            Piece::Text(t) => {
                 if let Some(id) = role_of.take()
-                    && t.unescape()?.trim() == "trl"
+                    && t.trim() == "trl"
                 {
                     ids.insert(id);
                 }
             }
-            Event::Eof => return Ok(ids),
-            _ => {}
+            Piece::Other(Event::Eof) => return Ok(ids),
+            Piece::Other(_) => {}
         }
     }
 }
@@ -59,22 +60,22 @@ fn replaced_ids(opf: &str) -> WriteResult<HashSet<String>> {
 fn replaced(e: &BytesStart, f: &Fields, gone: &HashSet<String>) -> bool {
     let publisher = f.publisher.is_some();
     match e.local_name().as_ref() {
-        b"title" | b"creator" | b"description" | b"language" | b"date" | b"subject" => true,
-        b"publisher" => publisher,
+        "title" | "creator" | "description" | "language" | "date" | "subject" => true,
+        "publisher" => publisher,
         // Nur Übersetzer; andere Mitwirkende (Illustration, Herausgabe …) bleiben
-        b"contributor" => {
-            attr(e, b"role").as_deref() == Some("trl")
-                || attr(e, b"id").is_some_and(|id| gone.contains(&id))
+        "contributor" => {
+            attr(e, "role").as_deref() == Some("trl")
+                || attr(e, "id").is_some_and(|id| gone.contains(&id))
         }
-        b"meta" => {
-            matches!(attr(e, b"name").as_deref(), Some("calibre:series" | "calibre:series_index"))
+        "meta" => {
+            matches!(attr(e, "name").as_deref(), Some("calibre:series" | "calibre:series_index"))
                 // Das alte Cover-Verweis weicht dem eigenen
-                || f.cover.is_some() && attr(e, b"name").as_deref() == Some("cover")
+                || f.cover.is_some() && attr(e, "name").as_deref() == Some("cover")
                 || matches!(
-                    attr(e, b"property").as_deref(),
+                    attr(e, "property").as_deref(),
                     Some("belongs-to-collection" | "group-position" | "collection-type")
                 )
-                || attr(e, b"refines")
+                || attr(e, "refines")
                     .is_some_and(|r| r.strip_prefix('#').is_some_and(|id| gone.contains(id)))
         }
         _ => false,
@@ -84,16 +85,13 @@ fn replaced(e: &BytesStart, f: &Fields, gone: &HashSet<String>) -> bool {
 /// Manifest-Eintrag: das eigene Cover von früher fällt weg, andere verlieren „cover-image“.
 /// `None`: weglassen.
 fn manifest_item(e: &BytesStart) -> Option<BytesStart<'static>> {
-    if attr(e, b"id").as_deref() == Some(COVER_ID) {
+    if attr(e, "id").as_deref() == Some(COVER_ID) {
         return None;
     }
-    let mut item = BytesStart::new(String::from_utf8_lossy(e.name().as_ref()).into_owned());
+    let mut item = BytesStart::new(e.name().as_ref().to_owned());
     for a in e.attributes().flatten() {
-        let key = String::from_utf8_lossy(a.key.as_ref()).into_owned();
-        let value = a
-            .unescape_value()
-            .map(|v| v.into_owned())
-            .unwrap_or_default();
+        let key = a.key.as_ref().to_owned();
+        let value = xml::value(&a).unwrap_or_default();
         if key == "properties" {
             let rest: Vec<&str> = value
                 .split_whitespace()
@@ -248,7 +246,7 @@ pub(super) fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
         if let Some((start, inner, text)) = &mut identifier {
             match event {
                 Event::End(end) => {
-                    let unique = attr(start, b"id").is_some_and(|id| Some(id) == unique_id);
+                    let unique = attr(start, "id").is_some_and(|id| Some(id) == unique_id);
                     match f
                         .isbn
                         .as_deref()
@@ -272,8 +270,12 @@ pub(super) fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
                 }
                 Event::Eof => return Err("OPF endet unerwartet".into()),
                 other => {
-                    if let Event::Text(t) = &other {
-                        text.push_str(&t.unescape().unwrap_or_default());
+                    match &other {
+                        Event::Text(t) => text.push_str(t),
+                        Event::GeneralRef(r) => {
+                            text.push_str(&xml::reference(r).unwrap_or_default())
+                        }
+                        _ => {}
                     }
                     inner.push(other);
                 }
@@ -281,11 +283,11 @@ pub(super) fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
             continue;
         }
         match &event {
-            Event::Start(e) if e.local_name().as_ref() == b"package" => {
-                unique_id = attr(e, b"unique-identifier");
+            Event::Start(e) if e.local_name().as_ref() == "package" => {
+                unique_id = attr(e, "unique-identifier");
             }
-            Event::Start(e) if e.local_name().as_ref() == b"metadata" => in_metadata = true,
-            Event::Start(e) if in_metadata && e.local_name().as_ref() == b"identifier" => {
+            Event::Start(e) if e.local_name().as_ref() == "metadata" => in_metadata = true,
+            Event::Start(e) if in_metadata && e.local_name().as_ref() == "identifier" => {
                 identifier = Some((e.clone(), Vec::new(), String::new()));
                 continue;
             }
@@ -294,7 +296,7 @@ pub(super) fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
                 continue;
             }
             Event::Empty(e) if in_metadata && replaced(e, f, &gone) => continue,
-            Event::End(e) if e.local_name().as_ref() == b"metadata" => {
+            Event::End(e) if e.local_name().as_ref() == "metadata" => {
                 write_fields(&mut writer, f)?;
                 if let Some(isbn) = f.isbn.as_deref().filter(|_| !isbn_written) {
                     let id = BytesStart::new("dc:identifier")
@@ -304,7 +306,7 @@ pub(super) fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
                 in_metadata = false;
             }
             Event::Start(e) | Event::Empty(e)
-                if f.cover.is_some() && e.local_name().as_ref() == b"item" =>
+                if f.cover.is_some() && e.local_name().as_ref() == "item" =>
             {
                 let empty = matches!(event, Event::Empty(_));
                 match manifest_item(e) {
@@ -315,7 +317,7 @@ pub(super) fn rewrite_opf(opf: &str, f: &Fields) -> WriteResult<Vec<u8>> {
                 }
                 continue;
             }
-            Event::End(e) if f.cover.is_some() && e.local_name().as_ref() == b"manifest" => {
+            Event::End(e) if f.cover.is_some() && e.local_name().as_ref() == "manifest" => {
                 writer.write_event(Event::Empty(BytesStart::new("item").with_attributes([
                     ("id", COVER_ID),
                     ("href", COVER_FILE),
@@ -350,12 +352,12 @@ pub fn write_epub(path: &Path, f: &Fields) -> WriteResult<()> {
         // Reihenfolge und Komprimierung bleiben erhalten (mimetype muss zuerst und unkomprimiert sein).
         for i in 0..source.len() {
             let entry = source.by_index_raw(i)?;
-            if entry.name() == opf_path {
-                let name = entry.name().to_owned();
+            let name = entry.name()?.into_owned();
+            if name == opf_path {
                 drop(entry);
                 out.start_file(name, zip::write::SimpleFileOptions::default())?;
                 out.write_all(&new_opf)?;
-            } else if f.cover.is_some() && entry.name() == cover_path {
+            } else if f.cover.is_some() && name == cover_path {
                 // Das eigene Cover von früher wird unten ersetzt
             } else {
                 out.raw_copy_file(entry)?;
@@ -497,5 +499,23 @@ mod tests {
         // Ein zweites Schreiben ersetzt die eigenen Einträge, statt sie zu verdoppeln
         let again = String::from_utf8(rewrite_opf(&out, &f).unwrap()).unwrap();
         assert_eq!(again.matches("belongs-to-collection").count(), 2, "{again}");
+    }
+
+    /// Was wir nicht neu schreiben, bleibt Zeichen für Zeichen stehen, auch `&amp;` und Co.
+    #[test]
+    fn untouched_elements_keep_their_references() {
+        let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Alt</dc:title><dc:rights>M&#252;ller &amp; S&ouml;hne</dc:rights><dc:contributor opf:file-as="A &amp; B" opf:role="ill">A &amp; B</dc:contributor></metadata><manifest><item id="a" href="a&amp;b.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#;
+        let f = Fields {
+            title: "Neu".into(),
+            ..Fields::default()
+        };
+        let out = String::from_utf8(rewrite_opf(opf, &f).unwrap()).unwrap();
+        for kept in [
+            "<dc:rights>M&#252;ller &amp; S&ouml;hne</dc:rights>",
+            r#"<dc:contributor opf:file-as="A &amp; B" opf:role="ill">A &amp; B</dc:contributor>"#,
+            r#"href="a&amp;b.xhtml""#,
+        ] {
+            assert!(out.contains(kept), "{kept} fehlt in {out}");
+        }
     }
 }

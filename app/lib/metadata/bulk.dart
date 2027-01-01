@@ -106,8 +106,7 @@ bool _sameSeries(List<SeriesRef> a, List<SeriesRef> b) =>
 /// Änderungen für alle Bücher in der gegebenen Reihenfolge; Bücher ohne Änderung fallen weg.
 /// Die Feldnamen der Änderungen sind die Schlüssel der Felder (`authors`, `series` …).
 List<Planned> planBulk(List<BookDetail> books, BulkFields f) => [
-  for (final (i, b) in books.indexed)
-    if (_bulkOne(b, f, i) case final p?) p,
+  for (final (i, b) in books.indexed) ?_bulkOne(b, f, i),
 ];
 
 Planned? _bulkOne(BookDetail b, BulkFields f, int position) {

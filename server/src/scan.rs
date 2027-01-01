@@ -6,7 +6,7 @@ use crate::now;
 use crate::state::AppState;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use crate::media::BoxError;
 
@@ -21,18 +21,17 @@ pub(crate) struct FileInfo {
 impl FileInfo {
     pub(crate) fn read(path: &Path) -> std::io::Result<Self> {
         let md = std::fs::metadata(path)?;
-        Ok(Self::new(path, &md))
+        Ok(Self::new(path, md.len(), md.modified()))
     }
 
-    pub(crate) fn new(path: &Path, md: &std::fs::Metadata) -> Self {
-        let modified = md
-            .modified()
+    pub(crate) fn new(path: &Path, size: u64, modified: std::io::Result<SystemTime>) -> Self {
+        let modified = modified
             .ok()
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_secs() as i64);
         Self {
             path: path.to_path_buf(),
-            size: md.len() as i64,
+            size: size as i64,
             modified,
         }
     }
@@ -159,10 +158,26 @@ pub async fn scan_library(state: AppState, library_id: i64) {
                 tracing::warn!("Automatischer Abgleich nach dem Scan: {}", e.code);
             }
         }
-        Err(e) => tracing::error!("Scan von Bibliothek {library_id} fehlgeschlagen: {e}"),
+        // Wer eine Bibliothek löscht, während sie eingelesen wird oder darauf wartet, bricht
+        // den Scan damit ab: kein Fehler. Scheitert die Nachfrage selbst, gilt es als Fehler.
+        Err(e) => {
+            if deleted(&state, library_id).await {
+                tracing::info!("Bibliothek {library_id} wurde gelöscht, Einlesen beendet ({e})");
+            } else {
+                tracing::error!("Scan von Bibliothek {library_id} fehlgeschlagen: {e}");
+            }
+        }
     }
     unlock(&state, library_id);
     release_memory();
+}
+
+async fn deleted(state: &AppState, library_id: i64) -> bool {
+    sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM libraries WHERE id = ?)")
+        .bind(library_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(false)
 }
 
 /// glibc behält freigegebenen Heap nach großen Scans; malloc_trim gibt ihn ans System zurück.
@@ -379,7 +394,7 @@ fn collect(roots: &[String], mode: Mode) -> (Vec<Unit>, usize) {
                     continue;
                 }
             };
-            let info = FileInfo::new(entry.path(), &md);
+            let info = FileInfo::new(entry.path(), md.len(), md.modified());
             if kind.is_audio() {
                 let file = entry.path();
                 let group = match mode.audio_unit {
@@ -606,11 +621,13 @@ async fn apply_metadata(
             && take(column)
         {
             // Spaltenname stammt aus der festen Liste oben
-            sqlx::query(&format!("UPDATE books SET {column} = ? WHERE id = ?"))
-                .bind(value)
-                .bind(book_id)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE books SET {column} = ? WHERE id = ?"
+            )))
+            .bind(value)
+            .bind(book_id)
+            .execute(&mut *tx)
+            .await?;
         }
     }
     // Von Hand gelöschte Namen holt der Scan nicht aus der Datei zurück

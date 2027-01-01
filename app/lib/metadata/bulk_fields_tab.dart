@@ -97,10 +97,7 @@ class _BulkFieldsTabState extends State<BulkFieldsTab> {
   }
 
   BulkFields get _fields => BulkFields(
-    texts: {
-      for (final key in bulkTexts)
-        if (_changed(key) case final v?) key: v,
-    },
+    texts: {for (final key in bulkTexts) key: ?_changed(key)},
     lists: {
       for (final key in bulkLists)
         if (_changed(key) case final v?) key: splitList(v),

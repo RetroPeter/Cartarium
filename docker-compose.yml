@@ -40,6 +40,8 @@ services:
       # Was eine Bibliothek ist (E-Books, Comics, Hörbücher, Hörspiele), legst du beim
       # Anlegen in der App fest; die App schlägt es nach dem Ordnernamen vor.
     environment:
+      # Zeitzone: Die nächtliche Sicherung und der nächtliche Abgleich laufen gegen 3 Uhr
+      # dieser Zeit, im Sommer wie im Winter.
       - TZ=Europe/Berlin
       # Nur nötig, wenn oben andere Namen als books, comics, audiobooks und audiodramas
       # stehen: alle Namen von der rechten Seite nennen, mit Doppelpunkt getrennt.

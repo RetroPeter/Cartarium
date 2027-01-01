@@ -1,7 +1,8 @@
 use super::{BoxError, Meta, ReadResult, SeriesEntry, is_image_name, natural_cmp};
-use quick_xml::Reader;
+use crate::xml::{Piece, Pieces};
 use quick_xml::events::Event;
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -43,7 +44,7 @@ impl Archive {
 
     fn names(&self) -> Vec<String> {
         match self {
-            Self::Zip(zip) => zip.file_names().map(str::to_owned).collect(),
+            Self::Zip(zip) => zip.file_names().flatten().map(Cow::into_owned).collect(),
             Self::Rar(rar) => rar
                 .members()
                 .filter(|m| m.meta.has_payload())
@@ -266,7 +267,7 @@ pub(crate) fn repack_all(path: &Path, target: &Path) -> Result<Vec<PageDigest>, 
 /// Prüfsummen der Seiten einer CBZ in Lesereihenfolge
 pub(crate) fn page_digests(path: &Path) -> Result<Vec<PageDigest>, BoxError> {
     let mut zip = zip::ZipArchive::new(File::open(path)?)?;
-    page_names(zip.file_names().map(str::to_owned).collect())
+    page_names(zip.file_names().flatten().map(Cow::into_owned).collect())
         .iter()
         .map(|name| Ok(Sha256::digest(super::read_limited(zip.by_name(name)?)?).into()))
         .collect()
@@ -300,22 +301,15 @@ pub(crate) const COMIC_CREDITS: &[(&str, &str)] = &[
 /// Übernimmt Titel, Reihe, Nummer, Autor und weitere Mitwirkende, Handlungsbögen,
 /// Beschreibung, Datum, Sprache, Genres, Verlag und ISBN aus ComicInfo.xml.
 pub(crate) fn apply_comic_info(meta: &mut Meta, xml: &str) {
-    let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
+    let mut pieces = Pieces::new(xml).trimmed();
     let mut field = String::new();
     let (mut series, mut number) = (None, None);
     let (mut year, mut month, mut day) = (None, None, None);
     let (mut arcs, mut arc_numbers): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
-    while let Ok(event) = reader.read_event() {
-        match event {
-            Event::Start(e) => {
-                field = String::from_utf8_lossy(e.local_name().as_ref()).into_owned()
-            }
-            Event::Text(t) => {
-                let value = t.unescape().unwrap_or_default().trim().to_owned();
-                if value.is_empty() {
-                    continue;
-                }
+    while let Ok(piece) = pieces.read() {
+        match piece {
+            Piece::Other(Event::Start(e)) => field = e.local_name().as_ref().to_owned(),
+            Piece::Text(value) => {
                 let list = || {
                     value
                         .split(',')
@@ -345,9 +339,9 @@ pub(crate) fn apply_comic_info(meta: &mut Meta, xml: &str) {
                     }
                 }
             }
-            Event::End(_) => field.clear(),
-            Event::Eof => break,
-            _ => {}
+            Piece::Other(Event::End(_)) => field.clear(),
+            Piece::Other(Event::Eof) => break,
+            Piece::Other(_) => {}
         }
     }
     if let Some(name) = series {
@@ -368,7 +362,7 @@ pub(crate) fn apply_comic_info(meta: &mut Meta, xml: &str) {
 /// Seite `number` (ab 0) einer CBZ mit passendem Inhaltstyp, oder `None`, wenn es sie nicht gibt.
 pub fn read_page(path: &Path, number: usize) -> Option<(Vec<u8>, &'static str)> {
     let mut zip = zip::ZipArchive::new(File::open(path).ok()?).ok()?;
-    let pages = page_names(zip.file_names().map(str::to_owned).collect());
+    let pages = page_names(zip.file_names().flatten().map(Cow::into_owned).collect());
     let name = pages.get(number)?;
     let mime = match name
         .rsplit('.')
@@ -444,5 +438,19 @@ mod tests {
         assert_eq!(meta.authors, ["A", "B"]);
         assert_eq!(meta.tags, ["Horror", "Grusel"]);
         assert_eq!(meta.language.as_deref(), Some("de"));
+    }
+
+    #[test]
+    fn comic_info_resolves_references() {
+        let mut meta = super::Meta::default();
+        super::apply_comic_info(
+            &mut meta,
+            "<ComicInfo><Title>Tom &amp; Jerry</Title><Publisher> Simon &#38; Schuster </Publisher>\
+             <Writer>A &amp; B, C</Writer><Summary>a&nbsp;b</Summary></ComicInfo>",
+        );
+        assert_eq!(meta.title.as_deref(), Some("Tom & Jerry"));
+        assert_eq!(meta.publisher.as_deref(), Some("Simon & Schuster"));
+        assert_eq!(meta.authors, ["A & B", "C"]);
+        assert_eq!(meta.description, None);
     }
 }

@@ -87,7 +87,7 @@ pub async fn query(
             .push_bind(like_pattern(term))
             .push(" ESCAPE '\\'");
     }
-    qb.push(" GROUP BY e.id ORDER BY e.name COLLATE NOCASE, e.id LIMIT ")
+    qb.push(" GROUP BY e.id ORDER BY e.name COLLATE FOLDED, e.id LIMIT ")
         .push_bind(limit + 1)
         .push(" OFFSET ")
         .push_bind(offset);
@@ -180,11 +180,13 @@ async fn rename(
         return Err(ApiError::bad_request("invalid_name"));
     }
     let mut tx = state.db.begin().await?;
-    let old: Option<String> =
-        sqlx::query_scalar(&format!("SELECT name FROM {} WHERE id = ?", names.table()))
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let old: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT name FROM {} WHERE id = ?",
+        names.table()
+    )))
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
     let (kept, books) = crate::names::rename(&mut tx, names, id, name)
         .await?
         .ok_or(ApiError::not_found("name_not_found"))?;

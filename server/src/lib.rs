@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod automatch;
 pub mod backup;
+pub mod collate;
 pub mod comic_cache;
 pub mod config;
 pub mod convert;
@@ -21,6 +22,7 @@ pub mod scan;
 pub mod state;
 pub mod throttle;
 pub mod web;
+pub mod xml;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -32,10 +34,35 @@ use routes::{
 };
 use tower_http::set_header::SetResponseHeaderLayer;
 
+/// Hex in Kleinbuchstaben, wie Prüfsummen in der Datenbank und im Zwischenspeicher stehen
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// Nächtliche Arbeiten (Sicherung, Abgleich) laufen in dieser Stunde der Ortszeit.
+pub const NIGHT_HOUR: i64 = 3;
+
+/// Stunde (0–23) in der Zeitzone des Servers, samt Sommerzeit. Die Zeitzone kommt aus `TZ`
+/// (docker-compose.yml setzt sie); ohne sie gilt UTC.
+pub fn local_hour(now: i64) -> i64 {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        let mut tm = std::mem::MaybeUninit::<libc::tm>::uninit();
+        // SAFETY: localtime_r liest `now`, schreibt nur in `tm` und ist threadsicher;
+        // gelesen wird `tm` erst, wenn der Aufruf es gefüllt hat (Rückgabe nicht null).
+        unsafe {
+            if !libc::localtime_r(&(now as libc::time_t), tm.as_mut_ptr()).is_null() {
+                return i64::from(tm.assume_init().tm_hour);
+            }
+        }
+    }
+    now.rem_euclid(86_400) / 3600
 }
 
 pub fn app(state: state::AppState) -> Router {
@@ -288,4 +315,36 @@ pub fn app(state: state::AppState) -> Router {
         ))
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Läuft ein zweites Mal als eigener Prozess mit gesetzter Zeitzone: glibc liest `TZ` nur einmal.
+    #[test]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    fn local_hour_follows_the_time_zone_and_summer_time() {
+        const NOON_JANUARY: i64 = 1_767_268_800; // 01.01.2026 12:00 UTC
+        const NOON_JULY: i64 = 1_782_907_200; // 01.07.2026 12:00 UTC
+        if std::env::var("CARTARIUM_TEST_TZ").is_ok() {
+            assert_eq!(super::local_hour(NOON_JANUARY), 13);
+            assert_eq!(super::local_hour(NOON_JULY), 14);
+            // 3 Uhr Ortszeit ist im Winter 2 Uhr UTC, im Sommer 1 Uhr UTC
+            assert_eq!(
+                super::local_hour(NOON_JANUARY - 10 * 3600),
+                super::NIGHT_HOUR
+            );
+            assert_eq!(super::local_hour(NOON_JULY - 11 * 3600), super::NIGHT_HOUR);
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::local_hour_follows_the_time_zone_and_summer_time",
+            ])
+            .env("TZ", "Europe/Berlin")
+            .env("CARTARIUM_TEST_TZ", "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
 }

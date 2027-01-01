@@ -15,7 +15,7 @@ use std::sync::Mutex;
 const CACHE_SECS: i64 = 10 * 60;
 
 pub fn md5_hex(text: &str) -> String {
-    format!("{:x}", Md5::digest(text.as_bytes()))
+    crate::hex(&Md5::digest(text.as_bytes()))
 }
 
 #[derive(Default)]

@@ -437,8 +437,7 @@ List<Area> orderedAreas(List<String> order) {
   ];
   final byName = {for (final a in movable) a.name: a};
   return [
-    for (final n in order)
-      if (byName.remove(n) case final a?) a,
+    for (final n in order) ?byName.remove(n),
     ...movable.where((a) => byName.containsKey(a.name)),
   ];
 }

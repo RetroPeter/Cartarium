@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -186,11 +187,28 @@ class CoverCompare extends StatelessWidget {
   final double? width;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final small = square ? 120.0 : 90.0;
+      // Platz je Cover: Pfeil in der Mitte (56) und Rahmen samt Abstand (12) abgezogen
+      final room = (box.maxWidth - 56) / 2 - 12;
+      final wanted = width ?? small;
+      // Handy oder zu schmal: die kleine Größe; groß zeigt sie das Antippen
+      final shown = box.maxWidth >= 600 && wanted <= room
+          ? wanted
+          : math.min(small, room);
+      // Beschriftungen können breiter sein als ein kleines Cover: dann eher verkleinern als abschneiden
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: _compare(context, math.max(shown, 40)),
+      );
+    },
+  );
+
+  Widget _compare(BuildContext context, double width) {
     final l = context.l;
     final skin = context.skin;
     final label = TextStyle(color: skin.muted, fontSize: 12);
-    final width = this.width ?? (square ? 120.0 : 90.0);
     final height = square ? width : width * 1.5;
     const gap = EdgeInsets.all(4);
     // Beide Cover gleich groß, mittig, Beschriftung in gleich hoher Zeile darunter
@@ -211,7 +229,7 @@ class CoverCompare extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           column(

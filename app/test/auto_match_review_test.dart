@@ -1,4 +1,7 @@
 import 'package:cartarium/metadata/auto_match_review.dart';
+import 'package:cartarium/metadata/match_widgets.dart';
+import 'package:cartarium/widgets/cover.dart';
+import 'package:flutter/material.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/test_app.dart';
@@ -141,6 +144,45 @@ void main() {
         expect(find.text('Metadaten suchen'), findsNothing);
         expect(find.textContaining('2 von 2'), findsOneWidget);
         expect(t.takeException(), isNull);
+        await server.close();
+      });
+    },
+  );
+
+  testWidgets(
+    'Handy: beide Cover passen nebeneinander, klein statt abgeschnitten',
+    (t) async {
+      useTestServer(t, size: const Size(390, 844));
+      await t.runAsync(() async {
+        final server = await TestServer.start((r) {
+          final reply = answer(r.uri);
+          if (r.uri.path != '/api/v1/auto-match') return reply;
+          // Hörbuch mit Cover beim Treffer: der Vergleich zeigt beide Cover
+          final items = (reply! as Map)['items'] as List;
+          for (final item in items.cast<Map<String, Object?>>()) {
+            item['kind'] = 'audiobook';
+            ((item['candidate']! as Map)['result']! as Map)['cover_url'] =
+                'http://127.0.0.1:1/cover.jpg';
+          }
+          return reply;
+        });
+        await t.pumpWidget(await server.app(const AutoMatchReviewPage()));
+        await settle(t);
+        expect(t.takeException(), isNull);
+        final compare = find.byType(CoverCompare);
+        expect(compare, findsOneWidget);
+        final left = t.getRect(compare).left;
+        final right = t.getRect(compare).right;
+        // Rechtes Cover ganz zu sehen: alles innerhalb der Bildschirmbreite
+        for (final cover in [BookCover, HitCover]) {
+          final rect = t.getRect(
+            find.descendant(of: compare, matching: find.byType(cover)).first,
+          );
+          expect(rect.left, greaterThanOrEqualTo(left));
+          expect(rect.right, lessThanOrEqualTo(right));
+          expect(rect.right, lessThanOrEqualTo(390));
+          expect(rect.width, lessThanOrEqualTo(120));
+        }
         await server.close();
       });
     },

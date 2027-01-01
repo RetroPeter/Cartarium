@@ -37,10 +37,10 @@ impl Names {
 }
 
 async fn name_id(tx: &mut SqliteConnection, names: Names, name: &str) -> sqlx::Result<i64> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO {} (name) VALUES (?) ON CONFLICT(name) DO UPDATE SET name = name RETURNING id",
         names.table()
-    ))
+    )))
     .bind(name)
     .fetch_one(tx)
     .await
@@ -96,10 +96,12 @@ pub async fn set_entries(
     entries: &[SeriesEntry],
 ) -> sqlx::Result<()> {
     let (link, column) = names.link();
-    sqlx::query(&format!("DELETE FROM {link} WHERE book_id = ?"))
-        .bind(book_id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM {link} WHERE book_id = ?"
+    )))
+    .bind(book_id)
+    .execute(&mut *tx)
+    .await?;
     for (pos, name) in cleaned(entries.iter().map(|s| s.name.as_str()))
         .into_iter()
         .enumerate()
@@ -109,9 +111,9 @@ pub async fn set_entries(
             .find(|s| s.name.trim() == name)
             .and_then(|s| s.number);
         let id = name_id(tx, names, name).await?;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO {link} (book_id, {column}, number, position) VALUES (?, ?, ?, ?)"
-        ))
+        )))
         .bind(book_id)
         .bind(id)
         .bind(number)
@@ -160,11 +162,12 @@ pub async fn rename(
     new: &str,
 ) -> sqlx::Result<Option<(i64, Vec<i64>)>> {
     let table = names.table();
-    let Some(old): Option<String> =
-        sqlx::query_scalar(&format!("SELECT name FROM {table} WHERE id = ?"))
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
+    let Some(old): Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT name FROM {table} WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
     else {
         return Ok(None);
     };
@@ -172,42 +175,46 @@ pub async fn rename(
         return Ok(Some((id, Vec::new())));
     }
     let (link, column) = names.link();
-    let books: Vec<i64> = sqlx::query_scalar(&format!(
+    let books: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT book_id FROM {link} WHERE {column} = ?"
-    ))
+    )))
     .bind(id)
     .fetch_all(&mut *tx)
     .await?;
     if let Names::Tags = names {
         remember_tag_rename(tx, &old, new).await?;
     }
-    let target: Option<i64> = sqlx::query_scalar(&format!(
+    let target: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT id FROM {table} WHERE name = ? AND id <> ?"
-    ))
+    )))
     .bind(new)
     .bind(id)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(target) = target else {
-        sqlx::query(&format!("UPDATE {table} SET name = ? WHERE id = ?"))
-            .bind(new)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET name = ? WHERE id = ?"
+        )))
+        .bind(new)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
         return Ok(Some((id, books)));
     };
     // Bücher, die beide Namen haben, behalten den Eintrag des Ziels; der Rest geht mit dem alten Namen
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE OR IGNORE {link} SET {column} = ? WHERE {column} = ?"
-    ))
+    )))
     .bind(target)
     .bind(id)
     .execute(&mut *tx)
     .await?;
-    sqlx::query(&format!("DELETE FROM {table} WHERE id = ?"))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM {table} WHERE id = ?"
+    )))
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     Ok(Some((target, books)))
 }
 
@@ -315,26 +322,29 @@ pub async fn remove(
     id: i64,
 ) -> sqlx::Result<Option<(String, Vec<i64>)>> {
     let table = names.table();
-    let Some(name): Option<String> =
-        sqlx::query_scalar(&format!("SELECT name FROM {table} WHERE id = ?"))
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
+    let Some(name): Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT name FROM {table} WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
     else {
         return Ok(None);
     };
     let (link, column) = names.link();
-    let books: Vec<i64> = sqlx::query_scalar(&format!(
+    let books: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT book_id FROM {link} WHERE {column} = ?"
-    ))
+    )))
     .bind(id)
     .fetch_all(&mut *tx)
     .await?;
     // Verknüpfungen fallen per ON DELETE CASCADE mit weg
-    sqlx::query(&format!("DELETE FROM {table} WHERE id = ?"))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM {table} WHERE id = ?"
+    )))
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("INSERT OR IGNORE INTO removed_names (kind, name) VALUES (?, ?)")
         .bind(table)
         .bind(&name)
@@ -350,11 +360,11 @@ pub async fn entries_of(
     book_id: i64,
 ) -> sqlx::Result<Vec<SeriesEntry>> {
     let (link, column) = names.link();
-    let rows: Vec<(String, Option<f64>)> = sqlx::query_as(&format!(
+    let rows: Vec<(String, Option<f64>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT n.name, x.number FROM {link} x JOIN {} n ON n.id = x.{column}
          WHERE x.book_id = ? ORDER BY x.position",
         names.table()
-    ))
+    )))
     .bind(book_id)
     .fetch_all(db)
     .await?;
@@ -367,7 +377,7 @@ pub async fn entries_of(
 /// Schlagwörter eines Buchs, alphabetisch.
 pub async fn tags_of(db: impl sqlx::SqliteExecutor<'_>, book_id: i64) -> sqlx::Result<Vec<String>> {
     sqlx::query_scalar(
-        "SELECT t.name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.book_id = ? ORDER BY t.name COLLATE NOCASE",
+        "SELECT t.name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE bt.book_id = ? ORDER BY t.name COLLATE FOLDED",
     )
     .bind(book_id)
     .fetch_all(db)

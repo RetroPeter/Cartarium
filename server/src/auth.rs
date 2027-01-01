@@ -2,15 +2,12 @@ use crate::error::{ApiError, ApiResult};
 use crate::now;
 use crate::state::AppState;
 use argon2::Argon2;
-use argon2::password_hash::{
-    PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng,
-};
+use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use axum::Json;
 use axum::extract::{ConnectInfo, FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use base64::Engine;
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
@@ -46,7 +43,7 @@ pub struct Tokens {
 pub async fn hash_password(password: String) -> ApiResult<String> {
     tokio::task::spawn_blocking(move || {
         Argon2::default()
-            .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng))
+            .hash_password(password.as_bytes())
             .map(|h| h.to_string())
     })
     .await
@@ -108,7 +105,7 @@ pub(crate) async fn dummy_hash() -> String {
 
 pub fn random_token() -> String {
     let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::fill(&mut bytes);
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
@@ -403,4 +400,38 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiRes
             .await?;
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Ein Hash, wie ihn ältere Versionen gespeichert haben. Er muss nach jedem Wechsel der
+    /// Bibliothek weiter gelten, sonst kommt nach dem Update niemand mehr hinein.
+    #[tokio::test]
+    async fn a_stored_password_hash_still_verifies() {
+        let stored = "$argon2id$v=19$m=19456,t=2,p=1$Y+A5OJwUw1WG6jkpZD/aMQ$szUNfpfemndYKdzkR+IIkGoNMlEUSxcLR2tR3f6loAI";
+        assert!(super::verify_password("geheim12345".into(), stored.into()).await);
+        assert!(!super::verify_password("geheim12346".into(), stored.into()).await);
+    }
+
+    /// Neue Hashes behalten Verfahren und Aufwand; ein Wechsel der Bibliothek darf sie nicht
+    /// unbemerkt schwächen.
+    #[tokio::test]
+    async fn a_new_hash_keeps_its_strength() {
+        let hash = super::hash_password("geheim12345".into()).await.unwrap();
+        assert!(
+            hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"),
+            "{hash}"
+        );
+        assert!(super::verify_password("geheim12345".into(), hash).await);
+    }
+
+    /// Sitzungen liegen als SHA-256 des Tokens in der Datenbank: gleicher Wert, sonst sind
+    /// nach dem Update alle Geräte abgemeldet.
+    #[test]
+    fn a_token_digest_stays_the_same() {
+        assert_eq!(
+            super::digest("abc"),
+            "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"
+        );
+    }
 }

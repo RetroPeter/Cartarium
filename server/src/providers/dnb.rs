@@ -122,6 +122,7 @@ fn abridgement(texts: &[&Option<String>]) -> Option<String> {
 /// 020 ISBN, 041 Sprache, 100/700 Personen, 245 Titel und Untertitel, 250 Auflage,
 /// 264/260 Verlag und Jahr, 300 Umfang, 490 Reihe.
 pub fn parse(xml: &str) -> Vec<Candidate> {
+    use crate::xml::Piece;
     use quick_xml::events::Event;
     #[derive(Default)]
     struct Rec {
@@ -141,50 +142,51 @@ pub fn parse(xml: &str) -> Vec<Candidate> {
         /// 300 $a, z. B. „319 Seiten“ oder „2 CDs (ca. 150 Min.)“
         extent: Option<String>,
     }
-    let mut reader = quick_xml::Reader::from_str(xml);
+    let mut pieces = crate::xml::Pieces::new(xml);
     let mut out = Vec::new();
     let mut rec: Option<Rec> = None;
     // aktuelles Datenfeld: Tag und gesammelte Unterfelder (Code, Text)
     let mut field: Option<(String, Vec<(u8, String)>)> = None;
     let mut code: Option<u8> = None;
     loop {
-        let ev = match reader.read_event() {
-            Ok(Event::Eof) | Err(_) => break,
-            Ok(ev) => ev,
+        let piece = match pieces.read() {
+            Ok(Piece::Other(Event::Eof)) | Err(_) => break,
+            Ok(piece) => piece,
         };
-        match ev {
-            Event::Start(e) => match e.local_name().as_ref() {
-                b"record" if e.attributes().flatten().any(|a| a.key.as_ref() == b"type") => {
+        match piece {
+            Piece::Other(Event::Start(e)) => match e.local_name().as_ref() {
+                "record" if e.attributes().flatten().any(|a| a.key.as_ref() == "type") => {
                     rec = Some(Rec::default())
                 }
-                b"datafield" => {
+                "datafield" => {
                     let tag = e
                         .attributes()
                         .flatten()
-                        .find(|a| a.key.as_ref() == b"tag")
-                        .map(|a| String::from_utf8_lossy(&a.value).into_owned());
+                        .find(|a| a.key.as_ref() == "tag")
+                        .map(|a| a.value.into_owned());
                     field = tag.map(|t| (t, Vec::new()));
                 }
-                b"subfield" => {
+                "subfield" => {
                     code = e
                         .attributes()
                         .flatten()
-                        .find(|a| a.key.as_ref() == b"code")
-                        .and_then(|a| a.value.first().copied());
+                        .find(|a| a.key.as_ref() == "code")
+                        .and_then(|a| a.value.bytes().next());
                 }
                 _ => {}
             },
-            Event::Text(t) => {
+            Piece::Text(t) => {
+                // Leer heißt hier: Text mit einem Verweis, den XML nicht kennt
                 if let (Some(c), Some((_, subs))) = (code, field.as_mut())
-                    && let Ok(t) = t.unescape()
+                    && !t.is_empty()
                 {
                     // Die DNB markiert Artikel mit unsichtbaren Sortierzeichen (U+0098/U+009C)
                     subs.push((c, crate::media::text::clean(&t)));
                 }
             }
-            Event::End(e) => match e.local_name().as_ref() {
-                b"subfield" => code = None,
-                b"datafield" => {
+            Piece::Other(Event::End(e)) => match e.local_name().as_ref() {
+                "subfield" => code = None,
+                "datafield" => {
                     if let (Some((tag, subs)), Some(r)) = (field.take(), rec.as_mut()) {
                         let get =
                             |c: u8| subs.iter().find(|(k, _)| *k == c).map(|(_, v)| v.clone());
@@ -258,7 +260,7 @@ pub fn parse(xml: &str) -> Vec<Candidate> {
                         }
                     }
                 }
-                b"record" => {
+                "record" => {
                     if let Some(r) = rec.take()
                         && let Some(title) = r.title.filter(|t| !t.is_empty())
                     {
@@ -418,5 +420,16 @@ mod tests {
             c[0].subtitle, None,
             "„Band 9“ ist die Nummer, kein Untertitel"
         );
+    }
+
+    #[test]
+    fn references_do_not_cut_a_subfield_short() {
+        let xml = r#"<records><record><recordData><record type="Bibliographic">
+<datafield tag="245"><subfield code="a">Tom &amp; Jerry</subfield></datafield>
+<datafield tag="264"><subfield code="b">Simon &amp; Schuster</subfield><subfield code="c">2012</subfield></datafield>
+</record></recordData></record></records>"#;
+        let c = parse(xml);
+        assert_eq!(c[0].title, "Tom & Jerry");
+        assert_eq!(c[0].publisher.as_deref(), Some("Simon & Schuster"));
     }
 }

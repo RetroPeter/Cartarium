@@ -3,7 +3,7 @@
 
 # Flutter fest auf die Version, mit der die App entwickelt wird (pubspec.lock passt dazu)
 FROM debian:bookworm-slim AS web
-ARG FLUTTER_VERSION=3.50.3
+ARG FLUTTER_VERSION=3.50.4
 RUN apt-get update && apt-get install -y --no-install-recommends git curl unzip xz-utils ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git /flutter
@@ -25,16 +25,17 @@ COPY server/migrations migrations
 COPY server/src src
 RUN cargo build --release --locked && cp target/release/cartarium-server /cartarium-server
 
-# PDFium zeichnet die erste PDF-Seite als Cover. Feste Version, passend zu pdfium-render
-# (Feature pdfium_8179), und geprüft per Prüfsumme.
+# PDFium zeichnet die erste PDF-Seite als Cover. Feste Version, geprüft per Prüfsumme.
+# pdfium-render kennt als neueste Schnittstelle pdfium_8179; 8244 exportiert dieselben Funktionen
+# und eine mehr. Vor dem nächsten Anheben wieder die exportierten Funktionen vergleichen.
 FROM debian:bookworm-slim AS pdfium
 ARG TARGETARCH
-ARG PDFIUM=8179
+ARG PDFIUM=8244
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 RUN set -e; case "$TARGETARCH" in \
-      arm64) arch=arm64; sum=18bb6d568257b28d14f6c3b8bfb48caf73d4615b319ca4d43b424c2a03431d9f ;; \
-      *)     arch=x64;   sum=b4766a6bf2856efbcc6c3cc7d6ae9022bdc6bb36ddc1acdd92d1f1873f773f4b ;; \
+      arm64) arch=arm64; sum=b9337879acbcac2d0369d7ff4b8d55a8bb6a32bfa1a77736743bcb5c2c64bfda ;; \
+      *)     arch=x64;   sum=ad5d71bf468039425f6022ddcb1e4e30059dba4f5b72c65a22cd1f9b4d9aff44 ;; \
     esac; \
     curl -fsSL -o /pdfium.tgz "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$PDFIUM/pdfium-linux-$arch.tgz"; \
     echo "$sum  /pdfium.tgz" | sha256sum -c -; \

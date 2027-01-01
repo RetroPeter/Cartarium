@@ -136,7 +136,8 @@
 - **Administration:** find duplicate and missing books, log of administrative
   actions, overview of running scans, blocked genres per user (e.g. for children's
   accounts)
-- **Backups:** the server backs up its database every night and after changes
+- **Backups:** the server backs up its database every night (around 3 a.m., in the time
+  zone set as `TZ` in `docker-compose.yml`) and after changes
   (the last 7 of each kind) in `data/backups`; restore from the settings
 - **Custom fonts** for the app's EPUB reader
 - **Appearance:** light, dark or OLED black, or following the system. Menu entries can
@@ -147,6 +148,10 @@
 
 The server is provided as a Docker image:
 `ghcr.io/retropeter/cartarium:latest`.
+
+The image is available for Intel/AMD (x86-64) and for ARM (arm64), such as Raspberry Pi 4
+and 5 with a 64-bit system, NAS devices with an ARM64 processor and Macs with Apple silicon.
+Docker picks the matching variant by itself. 32-bit systems are not supported.
 
 ### Synology NAS (Container Manager)
 
@@ -251,8 +256,10 @@ address to its log. The entries stay as long as Docker keeps the container log.
 All builds start with a release tag `vX.Y.Z`, none by hand.
 
 `.github/workflows/docker.yml` builds the server image. Before that, `cargo clippy` (warnings count as
-errors) and `cargo test` run; if either fails, no image is built. The image is
-published as `ghcr.io/retropeter/cartarium` with `latest` and the version number.
+errors) and `cargo test` run; if either fails, no image is built. The variants for
+Intel/AMD and for ARM are each built on a machine of their own kind and have to start
+there once. Both are published together as `ghcr.io/retropeter/cartarium` with `latest`
+and the version number; if the ARM variant fails, the Intel/AMD one is published alone.
 
 The Android app is built with every release: `android-release.yml` starts on a release
 tag `vX.Y.Z` and attaches the signed APK with `SHA256SUMS` to the GitHub release. Version

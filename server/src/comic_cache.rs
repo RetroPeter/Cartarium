@@ -45,7 +45,7 @@ pub fn readable(dir: &Path, original: &Path) -> Result<PathBuf, BoxError> {
 fn cached(dir: &Path, original: &Path) -> std::io::Result<PathBuf> {
     let stat = original.metadata()?;
     let key = format!("{original:?} {} {:?}", stat.len(), stat.modified()?);
-    Ok(dir.join(format!("{:x}.cbz", Sha256::digest(key))))
+    Ok(dir.join(format!("{}.cbz", crate::hex(&Sha256::digest(key)))))
 }
 
 /// Die umgepackte Fassung wird nicht mehr gebraucht: Das Original ist jetzt selbst eine CBZ.

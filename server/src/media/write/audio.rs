@@ -30,9 +30,9 @@ fn set_tags(tag: &mut Tag, f: &Fields, unit: AudioUnit) {
     // „Year“, sondern das Aufnahmedatum); dieselbe Reihenfolge liest audio::read.
     let mut set = |keys: &[ItemKey], value: Option<String>| match value.filter(|v| !v.is_empty()) {
         Some(v) => {
-            let _ = keys.iter().any(|k| tag.insert_text(k.clone(), v.clone()));
+            let _ = keys.iter().any(|k| tag.insert_text(*k, v.clone()));
         }
-        None => keys.iter().for_each(|k| tag.remove_key(k)),
+        None => keys.iter().for_each(|k| tag.remove_key(*k)),
     };
     set(&[ItemKey::AlbumArtist], Some(f.authors.join("; ")));
     set(&[ItemKey::Composer], Some(f.narrators.join("; ")));
@@ -75,7 +75,7 @@ pub fn write_audio(paths: &[PathBuf], f: &Fields, unit: AudioUnit) -> WriteResul
             let check = crate::media::audio::read_tags(&temp)?;
             let title = check
                 .primary_tag()
-                .and_then(|t| t.get_string(&title_key(unit)))
+                .and_then(|t| t.get_string(title_key(unit)))
                 .map(str::to_owned);
             if title.as_deref() != Some(f.title.as_str()) {
                 return Err("Prüfung der neuen Fassung fehlgeschlagen".into());
@@ -180,7 +180,7 @@ mod tests {
     /// Was die Lesefunktion je Angabe nacheinander abfragt (siehe audio::read)
     fn first(tag: &Tag, keys: &[ItemKey]) -> Option<String> {
         keys.iter()
-            .find_map(|k| tag.get_string(k))
+            .find_map(|k| tag.get_string(*k))
             .map(str::to_owned)
     }
 

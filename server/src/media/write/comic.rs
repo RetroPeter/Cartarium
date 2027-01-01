@@ -4,6 +4,7 @@ use super::{Fields, WriteResult, finish, temp_path, write_text};
 use crate::media::comic::{self, COMIC_CREDITS};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, Writer};
+use std::borrow::Cow;
 use std::fs::File;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
@@ -28,9 +29,8 @@ const COMIC_FIELDS: &[&str] = &[
     "StoryArcNumber",
 ];
 
-fn comic_field(name: &[u8]) -> bool {
-    let name = String::from_utf8_lossy(name);
-    COMIC_FIELDS.contains(&name.as_ref()) || COMIC_CREDITS.iter().any(|(field, _)| *field == name)
+fn comic_field(name: &str) -> bool {
+    COMIC_FIELDS.contains(&name) || COMIC_CREDITS.iter().any(|(field, _)| *field == name)
 }
 
 /// Neue ComicInfo.xml aus der alten (falls vorhanden) und den Angaben
@@ -140,8 +140,9 @@ pub fn set_comic_info(path: &Path, info: &[u8], title: &str) -> WriteResult<()> 
 
 fn info_name(zip: &zip::ZipArchive<File>) -> Option<String> {
     zip.file_names()
+        .flatten()
         .find(|n| n.eq_ignore_ascii_case("ComicInfo.xml"))
-        .map(str::to_owned)
+        .map(Cow::into_owned)
 }
 
 fn replace_info(
@@ -156,7 +157,7 @@ fn replace_info(
         let mut out = zip::ZipWriter::new(File::create(&temp)?);
         for i in 0..source.len() {
             let entry = source.by_index_raw(i)?;
-            if Some(entry.name()) != info_name.as_deref() {
+            if entry.name().ok().as_deref() != info_name.as_deref() {
                 out.raw_copy_file(entry)?;
             }
         }
@@ -257,5 +258,20 @@ mod tests {
             "{out}"
         );
         assert!(!out.contains("<Day>"), "{out}");
+    }
+
+    #[test]
+    fn foreign_fields_keep_their_references() {
+        let old = r#"<?xml version="1.0"?><ComicInfo><Title>Alt</Title><Notes>a &amp; b &#252;</Notes><Web>http://x/?a=1&amp;b=2</Web></ComicInfo>"#;
+        let f = Fields {
+            title: "Neu".into(),
+            ..Fields::default()
+        };
+        let out = String::from_utf8(comic_info(Some(old), &f).unwrap()).unwrap();
+        assert!(
+            out.contains("<Notes>a &amp; b &#252;</Notes>")
+                && out.contains("<Web>http://x/?a=1&amp;b=2</Web>"),
+            "{out}"
+        );
     }
 }

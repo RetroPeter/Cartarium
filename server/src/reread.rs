@@ -143,9 +143,9 @@ async fn fill(
     for (column, value) in [("subtitle", &meta.subtitle), ("edition", &meta.edition)] {
         if let Some(value) = value.as_deref().filter(|_| open(column)) {
             // Spaltenname stammt aus der festen Liste oben
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE books SET {column} = ? WHERE id = ? AND {column} IS NULL"
-            ))
+            )))
             .bind(value)
             .bind(book_id)
             .execute(&mut *tx)

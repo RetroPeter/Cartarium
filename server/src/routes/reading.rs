@@ -76,9 +76,9 @@ pub async fn list(
     Path(book): Path<i64>,
 ) -> ApiResult<Json<Vec<Annotation>>> {
     require_visible(&state.db, &user, book).await?;
-    let rows = sqlx::query_as(&format!(
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} WHERE user_id = ? AND book_id = ? ORDER BY created_at"
-    ))
+    )))
     .bind(user.id)
     .bind(book)
     .fetch_all(&state.db)
@@ -201,10 +201,10 @@ pub async fn notebook(
     user: CurrentUser,
     Query(q): Query<NotebookQuery>,
 ) -> ApiResult<Response> {
-    let rows: Vec<Annotation> = sqlx::query_as(&format!(
+    let rows: Vec<Annotation> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} WHERE user_id = ? AND book_id IN (SELECT b.id FROM books b WHERE b.missing_since IS NULL AND (? OR b.library_id IN
             (SELECT library_id FROM library_access WHERE user_id = ?))) ORDER BY book_id, created_at"
-    ))
+    )))
     .bind(user.id)
     .bind(user.is_admin)
     .bind(user.id)

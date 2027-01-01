@@ -41,7 +41,7 @@ async fn load(db: &SqlitePool, id: i64) -> ApiResult<User> {
     .fetch_all(db)
     .await?;
     user.blocked_tags = sqlx::query_scalar(
-        "SELECT t.name FROM user_blocked_tags ub JOIN tags t ON t.id = ub.tag_id WHERE ub.user_id = ? ORDER BY t.name COLLATE NOCASE",
+        "SELECT t.name FROM user_blocked_tags ub JOIN tags t ON t.id = ub.tag_id WHERE ub.user_id = ? ORDER BY t.name COLLATE FOLDED",
     )
     .bind(id)
     .fetch_all(db)
@@ -182,7 +182,7 @@ pub async fn change_password(
 }
 
 pub async fn list(State(state): State<AppState>, _: Admin) -> ApiResult<Json<Vec<User>>> {
-    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM users ORDER BY username")
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM users ORDER BY username COLLATE FOLDED")
         .fetch_all(&state.db)
         .await?;
     let mut users = Vec::with_capacity(ids.len());

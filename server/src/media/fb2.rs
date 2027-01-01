@@ -2,9 +2,10 @@
 //! `<publish-info>`, Cover aus dem eingebetteten `<binary>`.
 
 use super::{Meta, ReadResult, SeriesEntry, read_limited};
+use crate::xml::{self, Piece, Pieces};
 use base64::Engine;
-use quick_xml::Reader;
 use quick_xml::events::Event;
+use std::borrow::Cow;
 use std::io::Read;
 use std::path::Path;
 
@@ -19,8 +20,9 @@ pub fn read(path: &Path) -> ReadResult {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?)?;
         let name = zip
             .file_names()
+            .flatten()
             .find(|n| n.to_ascii_lowercase().ends_with(".fb2"))
-            .map(str::to_owned)
+            .map(Cow::into_owned)
             .ok_or("keine .fb2 im Archiv")?;
         read_limited(zip.by_name(&name)?)?
     } else {
@@ -38,9 +40,10 @@ pub fn read(path: &Path) -> ReadResult {
 
 pub fn parse(xml: &[u8]) -> ReadResult {
     let mut meta = Meta::default();
-    let mut reader = Reader::from_reader(xml);
-    reader.config_mut().trim_text(true);
-    let mut buf = Vec::new();
+    // Alte FB2 sind oft kein UTF-8 (Windows-1251): Die Datei bleibt lesbar, und Text mit
+    // Ersatzzeichen zählt unten als leer, statt als Zeichensalat zu erscheinen
+    let xml = String::from_utf8_lossy(xml);
+    let mut pieces = Pieces::new(&xml).trimmed();
     // Pfad der offenen Elemente (nur lokale Namen)
     let mut path: Vec<String> = Vec::new();
     let mut author = (String::new(), String::new(), String::new());
@@ -48,17 +51,17 @@ pub fn parse(xml: &[u8]) -> ReadResult {
     let mut cover_id: Option<String> = None;
     let mut binary: Option<(String, String)> = None;
     loop {
-        match reader.read_event_into(&mut buf)? {
-            Event::Start(e) => {
-                let name = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+        match pieces.read()? {
+            Piece::Other(Event::Start(e)) => {
+                let name = e.local_name().as_ref().to_owned();
                 if name == "binary" {
                     let id = attr(&e, "id").unwrap_or_default();
                     binary = Some((id, String::new()));
                 }
                 path.push(name);
             }
-            Event::Empty(e) => {
-                let name = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+            Piece::Other(Event::Empty(e)) => {
+                let name = e.local_name().as_ref().to_owned();
                 let in_title = path.iter().any(|p| p == "title-info");
                 if in_title && name == "sequence" {
                     let number = attr(&e, "number").and_then(|n| n.parse().ok());
@@ -70,8 +73,8 @@ pub fn parse(xml: &[u8]) -> ReadResult {
                     cover_id = attr(&e, "href").map(|h| h.trim_start_matches('#').to_owned());
                 }
             }
-            Event::Text(t) => {
-                let text = t.unescape().map(|c| c.into_owned()).unwrap_or_default();
+            Piece::Text(text) => {
+                let text = readable(text).unwrap_or_default();
                 let leaf = path.last().map(String::as_str).unwrap_or_default();
                 let in_title = path.iter().any(|p| p == "title-info");
                 let in_publish = path.iter().any(|p| p == "publish-info");
@@ -96,8 +99,8 @@ pub fn parse(xml: &[u8]) -> ReadResult {
                     _ => {}
                 }
             }
-            Event::End(e) => {
-                let name = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+            Piece::Other(Event::End(e)) => {
+                let name = e.local_name().as_ref().to_owned();
                 if name == "author" && path.iter().any(|p| p == "title-info") {
                     let full = [&author.0, &author.1, &author.2]
                         .into_iter()
@@ -119,10 +122,9 @@ pub fn parse(xml: &[u8]) -> ReadResult {
                 }
                 path.pop();
             }
-            Event::Eof => break,
-            _ => {}
+            Piece::Other(Event::Eof) => break,
+            Piece::Other(_) => {}
         }
-        buf.clear();
     }
     if !description.is_empty() {
         meta.description = Some(description);
@@ -130,12 +132,17 @@ pub fn parse(xml: &[u8]) -> ReadResult {
     Ok(meta)
 }
 
+/// `None` für Text, der kein UTF-8 war
+fn readable(text: String) -> Option<String> {
+    (!text.contains('\u{FFFD}')).then_some(text)
+}
+
 fn attr(e: &quick_xml::events::BytesStart, key: &str) -> Option<String> {
-    e.attributes().flatten().find_map(|a| {
-        (a.key.local_name().as_ref() == key.as_bytes())
-            .then(|| a.unescape_value().ok().map(|v| v.into_owned()))
-            .flatten()
-    })
+    e.attributes()
+        .flatten()
+        .find(|a| a.key.local_name().as_ref() == key)
+        .and_then(|a| xml::value(&a))
+        .and_then(readable)
 }
 
 #[cfg(test)]
@@ -157,5 +164,27 @@ mod tests {
         assert_eq!(m.published.as_deref(), Some("1972"));
         assert_eq!(m.tags, vec!["sf"]);
         assert_eq!(m.cover.as_deref(), Some(&[0xFF, 0xD8, 0xFF][..]));
+    }
+
+    #[test]
+    fn references_are_resolved_and_foreign_encodings_give_no_gibberish() {
+        let m = super::parse(
+            b"<FictionBook><description><title-info><book-title>Tom &amp; Jerry</book-title>\
+              <sequence name=\"Katz &amp; Maus\" number=\"2\"/></title-info></description></FictionBook>",
+        )
+        .unwrap();
+        assert_eq!(m.title.as_deref(), Some("Tom & Jerry"));
+        assert_eq!(m.series[0].name, "Katz & Maus");
+
+        // Windows-1251: Der kyrillische Titel ist kein UTF-8, Sprache und Nummer sind lesbar
+        let m = super::parse(
+            b"<?xml version=\"1.0\" encoding=\"windows-1251\"?><FictionBook><description><title-info>\
+              <book-title>\xCF\xE8\xEA\xED\xE8\xEA</book-title><lang>ru</lang>\
+              <sequence name=\"\xCC\xE8\xF0\" number=\"3\"/></title-info></description></FictionBook>",
+        )
+        .unwrap();
+        assert_eq!(m.title.as_deref(), Some(""));
+        assert_eq!(m.language.as_deref(), Some("ru"));
+        assert!(m.series.is_empty());
     }
 }

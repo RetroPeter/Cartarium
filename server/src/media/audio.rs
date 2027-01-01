@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 
 /// Tags und Eigenschaften einer Datei. Scheitert das genaue Lesen an einem kaputten Feld
 /// (oft ein ungültiges Datum), wird großzügig gelesen: Nur dieses Feld fällt dann weg.
-pub(crate) fn read_tags(path: &Path) -> lofty::error::Result<TaggedFile> {
+pub(crate) fn read_tags(path: &Path) -> Result<TaggedFile, super::BoxError> {
     // Die Art steht am Inhalt fest, nicht an der Endung: Beim Schreiben ist es eine Arbeitskopie
     Probe::open(path)?.guess_file_type()?.read().or_else(|_| {
-        Probe::open(path)?
+        Ok(Probe::open(path)?
             .options(ParseOptions::new().parsing_mode(ParsingMode::Relaxed))
             .guess_file_type()?
-            .read()
+            .read()?)
     })
 }
 
@@ -39,14 +39,14 @@ pub fn read(files: &[PathBuf], unit: AudioUnit) -> ReadResult {
         if i == 0
             && let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag())
         {
-            let text = |k: &ItemKey| {
+            let text = |k: ItemKey| {
                 tag.get_string(k)
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::to_owned)
             };
-            let album = text(&ItemKey::AlbumTitle);
-            let track = text(&ItemKey::TrackTitle);
+            let album = text(ItemKey::AlbumTitle);
+            let track = text(ItemKey::TrackTitle);
             match unit {
                 // Das Album ist der Buchtitel; bei einer einzelnen Datei notfalls ihr Titel.
                 AudioUnit::Folder => {
@@ -71,14 +71,14 @@ pub fn read(files: &[PathBuf], unit: AudioUnit) -> ReadResult {
             }
             // Mehrere Namen stehen durch „;“ getrennt in einem Feld (so schreibt sie auch write_audio).
             meta.authors =
-                split_list(text(&ItemKey::AlbumArtist).or_else(|| text(&ItemKey::TrackArtist)));
-            meta.narrators = split_list(text(&ItemKey::Composer));
-            meta.tags = split_list(text(&ItemKey::Genre));
-            meta.description = text(&ItemKey::Description).or_else(|| text(&ItemKey::Comment));
-            meta.published = text(&ItemKey::Year).or_else(|| text(&ItemKey::RecordingDate));
-            meta.publisher = text(&ItemKey::Publisher).or_else(|| text(&ItemKey::Label));
-            meta.language = text(&ItemKey::Language);
-            meta.subtitle = text(&ItemKey::TrackSubtitle);
+                split_list(text(ItemKey::AlbumArtist).or_else(|| text(ItemKey::TrackArtist)));
+            meta.narrators = split_list(text(ItemKey::Composer));
+            meta.tags = split_list(text(ItemKey::Genre));
+            meta.description = text(ItemKey::Description).or_else(|| text(ItemKey::Comment));
+            meta.published = text(ItemKey::Year).or_else(|| text(ItemKey::RecordingDate));
+            meta.publisher = text(ItemKey::Publisher).or_else(|| text(ItemKey::Label));
+            meta.language = text(ItemKey::Language);
+            meta.subtitle = text(ItemKey::TrackSubtitle);
             meta.cover = tag.pictures().first().map(|p| p.data().to_vec());
         }
     }

@@ -40,6 +40,26 @@ void main() {
       404,
     );
 
+    // Jede Datei des Lesers muss in der App stecken: ein Ordner, der in pubspec.yaml fehlt,
+    // fällt sonst erst am Handy auf (etwa leere gescannte PDF-Seiten ohne den Ordner wasm)
+    final files = Directory(
+      'web/reader',
+    ).listSync(recursive: true).whereType<File>().toList();
+    expect(files.length, greaterThan(200));
+    for (final file in files) {
+      final path = file.path.replaceFirst('web/reader/', '');
+      final got = await get(reader.pageUrl.replaceFirst('index.html', path));
+      expect(got.$1, 200, reason: path);
+      expect(got.$3.length, file.lengthSync(), reason: path);
+    }
+    final wasm = await get(
+      reader.pageUrl.replaceFirst(
+        'index.html',
+        'foliate/vendor/pdfjs/wasm/jbig2.wasm',
+      ),
+    );
+    expect(wasm.$2, 'application/wasm');
+
     // Für den Browsertest: Adresse ausgeben und eine Weile laufen lassen
     final keep = Platform.environment['KEEP_READER'];
     if (keep != null) {

@@ -59,7 +59,7 @@ async fn reads_like_cbz(name: &str, write: impl Fn(&std::path::Path)) {
     let (_, readable) = get(&ctx, &token, &b, "file?readable=true").await;
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(readable)).unwrap();
     let names: Vec<_> = (0..3)
-        .map(|i| zip.by_index(i).unwrap().name().to_owned())
+        .map(|i| zip.by_index(i).unwrap().name().unwrap().into_owned())
         .collect();
     assert_eq!(zip.len(), 3);
     assert!(names.contains(&"000002.png".to_owned()), "{names:?}");

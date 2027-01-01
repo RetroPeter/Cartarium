@@ -54,10 +54,10 @@ async fn load(state: &AppState, id: i64) -> ApiResult<Library> {
             .bind(id)
             .fetch_all(&state.db)
             .await?;
-    let (book_count, audio_count) = sqlx::query_as(&format!(
+    let (book_count, audio_count) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*), COUNT(CASE WHEN kind IN {AUDIO_KINDS} THEN 1 END)
          FROM books WHERE library_id = ? AND missing_since IS NULL"
-    ))
+    )))
     .bind(id)
     .fetch_one(&state.db)
     .await?;
@@ -82,7 +82,7 @@ pub async fn list(
     user: CurrentUser,
 ) -> ApiResult<Json<Vec<Library>>> {
     let ids: Vec<i64> = sqlx::query_scalar(
-        "SELECT id FROM libraries WHERE ? OR id IN (SELECT library_id FROM library_access WHERE user_id = ?) ORDER BY name",
+        "SELECT id FROM libraries WHERE ? OR id IN (SELECT library_id FROM library_access WHERE user_id = ?) ORDER BY name COLLATE FOLDED",
     )
     .bind(user.is_admin)
     .bind(user.id)
@@ -231,10 +231,10 @@ pub async fn update(
     }
     if let Some(kind) = audio_kind {
         // Hörbuch oder Hörspiel ist nur ein Etikett: sofort umstellen, der Hörstand bleibt
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE books SET kind = ?1 WHERE library_id = ?2 AND kind IN {AUDIO_KINDS};
              UPDATE libraries SET audio_kind = ?1 WHERE id = ?2"
-        ))
+        )))
         .bind(kind)
         .bind(id)
         .execute(&mut *tx)
@@ -242,11 +242,11 @@ pub async fn update(
     }
     if let Some(unit) = audio_unit {
         // Anders aufteilen heißt neu einlesen: Änderungsdatum zurücksetzen wie bei „Neu einlesen“
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE book_files SET modified_at = 0 WHERE book_id IN
                 (SELECT id FROM books WHERE library_id = ?2 AND kind IN {AUDIO_KINDS});
              UPDATE libraries SET audio_unit = ?1 WHERE id = ?2"
-        ))
+        )))
         .bind(unit)
         .bind(id)
         .execute(&mut *tx)
